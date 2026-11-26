@@ -5,50 +5,63 @@ const { AppError, sendError } = require('../utils/apiResponse');
 function formatDuplicateKeyMessage(err) {
   const keyPattern = err.keyPattern || {};
   const keys = Object.keys(keyPattern);
+  const msg = String(err.message || '');
 
-  if (keys.includes('spaceId') && keys.includes('bookingDate') && keys.includes('shiftId')) {
+  if (
+    (keys.includes('spaceId') && keys.includes('bookingDate') && keys.includes('shiftId')) ||
+    msg.includes('spaceId_1_bookingDate_1_shiftId_1')
+  ) {
     return {
       errorCode: 'SPACE_ALREADY_BOOKED',
       message: 'Không gian học này đã được đặt trong ca học bạn chọn',
     };
   }
-  if (keys.includes('participantIds') && keys.includes('bookingDate') && keys.includes('shiftId')) {
+  if (
+    (keys.includes('participantIds') && keys.includes('bookingDate') && keys.includes('shiftId')) ||
+    msg.includes('participantIds_1_bookingDate_1_shiftId_1')
+  ) {
     return {
       errorCode: 'PARTICIPANT_SHIFT_CONFLICT',
       message: 'Bạn hoặc thành viên trong nhóm đã có lịch đặt chỗ khác trùng ca học này',
     };
   }
-  if (keys.includes('bookCopyId')) {
+  if (keys.includes('bookCopyId') || msg.includes('bookCopyId_1')) {
     return {
       errorCode: 'COPY_ALREADY_BORROWED',
       message: 'Bản sao sách vật lý này hiện đang được mượn',
     };
   }
-  if (keys.includes('borrowerId') && keys.includes('bookTitleId')) {
+  if (
+    (keys.includes('borrowerId') && keys.includes('bookTitleId')) ||
+    msg.includes('borrowerId_1_bookTitleId_1')
+  ) {
     return {
       errorCode: 'BOOK_ALREADY_BORROWED',
       message: 'Bạn đang mượn một bản sao khác của đầu sách này',
     };
   }
-  if (keys.includes('userId') && keys.includes('bookTitleId')) {
+  if (
+    (keys.includes('userId') && keys.includes('bookTitleId')) ||
+    msg.includes('userId_1_bookTitleId_1')
+  ) {
     return {
       errorCode: 'RESERVATION_DUPLICATE',
       message: 'Bạn đã đặt giữ hoặc đang xếp hàng chờ cho đầu sách này',
     };
   }
-  if (keys.includes('email')) {
+  if (keys.includes('email') || msg.includes('email_1')) {
     return {
       errorCode: 'EMAIL_EXISTS',
       message: 'Email đã được sử dụng trong hệ thống',
     };
   }
-  if (keys.includes('studentCode')) {
+  if (keys.includes('studentCode') || msg.includes('studentCode_1')) {
     return {
       errorCode: 'STUDENT_CODE_EXISTS',
       message: 'Mã sinh viên / cán bộ đã tồn tại trong hệ thống',
     };
   }
-  if (keys.includes('fileHashSha256')) {
+  if (keys.includes('fileHashSha256') || msg.includes('fileHashSha256_1')) {
     return {
       errorCode: 'DUPLICATE_FILE',
       message: 'Tài liệu PDF này đã tồn tại trong kho số',

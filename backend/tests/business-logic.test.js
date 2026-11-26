@@ -1,0 +1,1075 @@
+process.env.NODE_ENV = 'test';
+process.env.MONGO_URI = 'mongodb://127.0.0.1:27017/smartlib_ck_test';
+process.env.DEMO_FAST_TIMERS = 'false';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const bcrypt = require('bcryptjs');
+const jwt = require('jsonwebtoken');
+const request = require('supertest');
+const mongoose = require('mongoose');
+const { PDFDocument, StandardFonts } = require('pdf-lib');
+
+const env = require('../src/config/env');
+const { connectDB, disconnectDB, ensureDefaultPolicy } = require('../src/config/db');
+const models = require('../src/models');
+const app = require('../src/app');
+const { generateStudentQrToken } = require('../src/shared/utils/qrToken');
+const { computeReservationExpiry, formatLocalDate } = require('../src/shared/utils/datePolicy');
+const { embedText } = require('../src/shared/services/aiProvider.service');
+const { expireOverdueReservations } = require('../src/modules/m1-loans/m1.cron');
+const { runNoShowSweep } = require('../src/modules/m2-spaces/m2.service');
+const { triggerDocumentIngestion } = require('../src/modules/m4-rag-ai');
+
+const {
+  User,
+  SystemPolicy,
+  BookTitle,
+  BookCopy,
+  BookReservation,
+  LoanTicket,
+  LoanItem,
+  FineLedger,
+  StudySpace,
+  ShiftTemplate,
+  SpaceBooking,
+  DigitalDocument,
+  Notification,
+} = models;
+
+const createdTestFiles = [];
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function addDaysYmd(days) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return formatLocalDate(d);
+}
+
+async function loginAs(email, password) {
+  const res = await request(app).post('/api/v1/auth/login').send({ email, password });
+  assert.equal(res.status, 200, `Login failed for ${email}: ${JSON.stringify(res.body)}`);
+  return res.body.data.token;
+}
+
+async function createSamplePdfBytes(pageLines = ['Sample Academic Library Page']) {
+  const pdfDoc = await PDFDocument.create();
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+  for (const text of pageLines) {
+    const page = pdfDoc.addPage([595, 842]);
+    page.drawText(text, { x: 50, y: 760, size: 12, font });
+  }
+  const bytes = await pdfDoc.save();
+  return Buffer.from(bytes);
+}
+
+async function createRomanOffsetOsPdf(filePath) {
+  const pdfDoc = await PDFDocument.create();
+  const font = await pdfDoc.embedFont(StandardFonts.Helvetica);
+
+  const pages = [
+    { footer: 'Page i', body: 'BIA GIAO TRINH HE DIEU HANH & KIEN TRUC MAY TINH' },
+    { footer: 'Page ii', body: 'Loi cam on Khoa Cong nghe Thong tin.' },
+    { footer: 'Page iii', body: 'Tom tat noi dung giao trinh He dieu hanh.' },
+    { footer: 'Page iv', body: 'Muc luc: Chuong 1 Tien trinh... 1; Chuong 2 Deadlock & 2PL... 3' },
+    { footer: 'Page v', body: 'Danh muc hinh ve va bang bieu he dieu hanh.' },
+    { footer: 'Page vi', body: 'Ky hieu chuyen nganh PCB, 2PL, TLB.' },
+    {
+      footer: 'Page 1',
+      body: 'Chuong 1: Quan ly Tien trinh. Process Control Block (PCB) luu trang thai tien trinh, Program Counter va thanh ghi CPU. Context Switch chuyen ngu canh giua cac tien trinh.',
+    },
+    {
+      footer: 'Page 2',
+      body: '1.2 Lap lich CPU: FCFS, Shortest Job First (SJF) va Round-Robin (RR) voi time quantum q.',
+    },
+    {
+      footer: 'Page 3',
+      body: 'Chuong 2: Dong bo hoa va Deadlock. Bon dieu kien Coffman gay Deadlock: Mutual Exclusion, Hold and Wait, No Preemption, Circular Wait.',
+    },
+    {
+      footer: 'Page 4',
+      body: '2.2 Two-Phase Locking (2PL) gom Growing Phase (chi xin khoa) va Shrinking Phase (chi nha khoa), dam bao tinh kha tuan tu xung dot.',
+    },
+    {
+      footer: 'Page 5',
+      body: 'Chuong 3: Bo nho ao (Virtual Memory), Page Fault va bang trang Page Table.',
+    },
+    {
+      footer: 'Page 6',
+      body: '3.2 Thay the trang LRU va Belady Anomaly trong FIFO.',
+    },
+  ];
+
+  for (const p of pages) {
+    const page = pdfDoc.addPage([595, 842]);
+    page.drawText(p.body, { x: 50, y: 760, size: 11, font });
+    page.drawText(p.footer, { x: 260, y: 36, size: 10, font });
+  }
+
+  const bytes = await pdfDoc.save();
+  await fs.promises.writeFile(filePath, bytes);
+  const hash = crypto.createHash('sha256').update(bytes).digest('hex');
+  return { fileSizeBytes: bytes.length, fileHashSha256: hash, pageCount: pages.length };
+}
+
+const ctx = {
+  tokens: {},
+  users: {},
+  books: {},
+  copies: {},
+  spaces: {},
+  shifts: {},
+  docs: {},
+};
+
+test.before(async () => {
+  await connectDB(process.env.MONGO_URI);
+  await mongoose.connection.dropDatabase();
+  await Promise.all(Object.values(models).map((m) => m.syncIndexes()));
+  await ensureDefaultPolicy();
+
+  const passwordHash = await bcrypt.hash('Test@1234', 10);
+  const userSpecs = [
+    { key: 'admin', studentCode: 'ADMIN01', fullName: 'Quản trị Hệ thống', email: 'admin@test.edu', role: 'ADMIN' },
+    { key: 'librarian', studentCode: 'LIB01', fullName: 'Thủ thư Kiểm thử', email: 'lib@test.edu', role: 'LIBRARIAN' },
+    { key: 'lecturer', studentCode: 'GV001', fullName: 'Giảng viên Test', email: 'gv@test.edu', role: 'LECTURER' },
+    { key: 'sv1', studentCode: 'SV001', fullName: 'Sinh viên Một', email: 'sv1@test.edu', role: 'STUDENT' },
+    { key: 'sv2', studentCode: 'SV002', fullName: 'Sinh viên Hai', email: 'sv2@test.edu', role: 'STUDENT' },
+    { key: 'sv3', studentCode: 'SV003', fullName: 'Sinh viên Ba', email: 'sv3@test.edu', role: 'STUDENT' },
+    { key: 'sv4', studentCode: 'SV004', fullName: 'Sinh viên Bốn', email: 'sv4@test.edu', role: 'STUDENT' },
+    { key: 'sv5', studentCode: 'SV005', fullName: 'Sinh viên Năm', email: 'sv5@test.edu', role: 'STUDENT' },
+    { key: 'sv6', studentCode: 'SV006', fullName: 'Sinh viên Sáu', email: 'sv6@test.edu', role: 'STUDENT', reputationScore: 75 },
+    { key: 'svSus', studentCode: 'SVSUS', fullName: 'Sinh viên Bị Khóa', email: 'svsus@test.edu', role: 'STUDENT', status: 'SUSPENDED' },
+  ];
+
+  for (const spec of userSpecs) {
+    const u = await User.create({
+      studentCode: spec.studentCode,
+      fullName: spec.fullName,
+      email: spec.email,
+      passwordHash,
+      role: spec.role,
+      status: spec.status || 'ACTIVE',
+      reputationScore: spec.reputationScore ?? 100,
+      qrSecretSeed: crypto.randomBytes(16).toString('hex'),
+    });
+    ctx.users[spec.key] = u;
+    if (spec.status !== 'SUSPENDED') {
+      ctx.tokens[spec.key] = await loginAs(spec.email, 'Test@1234');
+    }
+  }
+
+  // BookTitles & Copies
+  const titleSpecs = [
+    { key: 'osOut', isbn: '9786040001016', title: 'Giáo trình Hệ Điều Hành & Kiến trúc Máy tính', authors: ['PGS.TS. Nguyễn Văn An'], category: 'Hệ điều hành', keywords: ['Operating Systems', 'PCB', 'Deadlock', '2PL'] },
+    { key: 'osSub', isbn: '9780133591620', title: 'Operating System Concepts (Silberschatz)', authors: ['Abraham Silberschatz'], category: 'Hệ điều hành', keywords: ['Process', 'CPU Scheduling', 'Deadlock'] },
+    { key: 'cnpm', isbn: '9780132350884', title: 'Clean Code & Software Architecture', authors: ['Robert C. Martin'], category: 'Công nghệ phần mềm', keywords: ['SOLID', 'Clean Code', 'Architecture'] },
+    { key: 'db', isbn: '9780321884497', title: 'Database Systems and Two-Phase Locking', authors: ['Ramez Elmasri'], category: 'Cơ sở dữ liệu', keywords: ['Database', 'SQL', 'ACID', '2PL'] },
+    { key: 'net', isbn: '9780133594140', title: 'Computer Networking Top-Down Approach', authors: ['Kurose & Ross'], category: 'Mạng máy tính', keywords: ['TCP', 'HTTP', 'Network'] },
+    { key: 'ai', isbn: '9780134610993', title: 'Artificial Intelligence & RAG Systems', authors: ['Stuart Russell'], category: 'Trí tuệ nhân tạo', keywords: ['AI', 'RAG', 'Search'] },
+  ];
+
+  for (let i = 0; i < titleSpecs.length; i += 1) {
+    const spec = titleSpecs[i];
+    const emb = await embedText(`${spec.title} ${spec.category} ${spec.keywords.join(' ')}`);
+    const book = await BookTitle.create({
+      isbn: spec.isbn,
+      title: spec.title,
+      authors: spec.authors,
+      category: spec.category,
+      keywords: spec.keywords,
+      description: `Tài liệu chuyên ngành ${spec.category}: ${spec.title}`,
+      defaultShelfLocation: { floor: 1, zone: 'Khu CNTT', rack: `Kệ 0${i + 1}`, shelf: 'Ngăn 1' },
+      embedding: emb,
+    });
+    ctx.books[spec.key] = book;
+  }
+
+  // Copies for osOut: 1 BORROWED copy + 1 active LoanItem so earliestReturnDate & 0 availableCopies hold
+  const osCopy = await BookCopy.create({
+    bookTitleId: ctx.books.osOut._id,
+    copyCode: 'TEST-OS-01',
+    status: 'BORROWED',
+    borrowType: 'CIRCULATING',
+    price: 150000,
+  });
+  ctx.copies.osOut = osCopy;
+  const ticketOs = await LoanTicket.create({
+    ticketCode: 'LT-TEST-OS-01',
+    borrowerId: ctx.users.sv5._id,
+    issuedByLibrarianId: ctx.users.librarian._id,
+    totalItems: 1,
+  });
+  await LoanItem.create({
+    ticketId: ticketOs._id,
+    borrowerId: ctx.users.sv5._id,
+    bookTitleId: ctx.books.osOut._id,
+    bookCopyId: osCopy._id,
+    dueDate: new Date(Date.now() + 3 * 86400000),
+    status: 'BORROWED',
+  });
+  await BookTitle.findByIdAndUpdate(ctx.books.osOut._id, { totalCopies: 1, availableCopies: 0 });
+
+  // Copies for osSub (available substitute + T1 reservation + T5 waitlist)
+  ctx.copies.osSub1 = await BookCopy.create({
+    bookTitleId: ctx.books.osSub._id,
+    copyCode: 'TEST-OSSUB-01',
+    status: 'AVAILABLE',
+    borrowType: 'CIRCULATING',
+    price: 200000,
+  });
+  ctx.copies.osSub2 = await BookCopy.create({
+    bookTitleId: ctx.books.osSub._id,
+    copyCode: 'TEST-OSSUB-02',
+    status: 'AVAILABLE',
+    borrowType: 'CIRCULATING',
+    price: 200000,
+  });
+  await BookTitle.findByIdAndUpdate(ctx.books.osSub._id, { totalCopies: 2, availableCopies: 2 });
+
+  // Copies for cnpm (2 circulating + 1 REFERENCE_ONLY)
+  ctx.copies.cnpm1 = await BookCopy.create({
+    bookTitleId: ctx.books.cnpm._id,
+    copyCode: 'TEST-CNPM-01',
+    status: 'AVAILABLE',
+    borrowType: 'CIRCULATING',
+    price: 80000,
+  });
+  ctx.copies.cnpm2 = await BookCopy.create({
+    bookTitleId: ctx.books.cnpm._id,
+    copyCode: 'TEST-CNPM-02',
+    status: 'AVAILABLE',
+    borrowType: 'CIRCULATING',
+    price: 80000,
+  });
+  ctx.copies.cnpmRef = await BookCopy.create({
+    bookTitleId: ctx.books.cnpm._id,
+    copyCode: 'TEST-CNPM-REF',
+    status: 'AVAILABLE',
+    borrowType: 'REFERENCE_ONLY',
+    price: 80000,
+  });
+  await BookTitle.findByIdAndUpdate(ctx.books.cnpm._id, { totalCopies: 3, availableCopies: 2 });
+
+  // Copies for db, net, ai
+  ctx.copies.db1 = await BookCopy.create({
+    bookTitleId: ctx.books.db._id,
+    copyCode: 'TEST-DB-01',
+    status: 'AVAILABLE',
+    borrowType: 'CIRCULATING',
+    price: 200000,
+  });
+  await BookTitle.findByIdAndUpdate(ctx.books.db._id, { totalCopies: 1, availableCopies: 1 });
+
+  ctx.copies.net1 = await BookCopy.create({
+    bookTitleId: ctx.books.net._id,
+    copyCode: 'TEST-NET-01',
+    status: 'AVAILABLE',
+    borrowType: 'CIRCULATING',
+    price: 150000,
+  });
+  await BookTitle.findByIdAndUpdate(ctx.books.net._id, { totalCopies: 1, availableCopies: 1 });
+
+  ctx.copies.ai1 = await BookCopy.create({
+    bookTitleId: ctx.books.ai._id,
+    copyCode: 'TEST-AI-01',
+    status: 'AVAILABLE',
+    borrowType: 'CIRCULATING',
+    price: 120000,
+  });
+  await BookTitle.findByIdAndUpdate(ctx.books.ai._id, { totalCopies: 1, availableCopies: 1 });
+
+  // StudySpaces & Shifts
+  ctx.spaces.seat1 = await StudySpace.create({
+    code: 'T-G01',
+    name: 'Ghế đơn T1-01',
+    type: 'INDIVIDUAL_SEAT',
+    floor: 1,
+    zone: 'Yên tĩnh',
+    minCapacity: 1,
+    maxCapacity: 1,
+  });
+  ctx.spaces.seat2 = await StudySpace.create({
+    code: 'T-G02',
+    name: 'Ghế đơn T1-02',
+    type: 'INDIVIDUAL_SEAT',
+    floor: 1,
+    zone: 'Yên tĩnh',
+    minCapacity: 1,
+    maxCapacity: 1,
+  });
+  ctx.spaces.room1 = await StudySpace.create({
+    code: 'T-R301',
+    name: 'Phòng nhóm R301',
+    type: 'GROUP_ROOM',
+    floor: 3,
+    zone: 'Thảo luận',
+    minCapacity: 3,
+    maxCapacity: 8,
+  });
+  ctx.spaces.room2 = await StudySpace.create({
+    code: 'T-R302',
+    name: 'Phòng nhóm R302',
+    type: 'GROUP_ROOM',
+    floor: 3,
+    zone: 'Thảo luận',
+    minCapacity: 3,
+    maxCapacity: 8,
+  });
+
+  const now = new Date();
+  const activeStart = new Date(now.getTime() - 5 * 60000);
+  const activeEnd = new Date(now.getTime() + 115 * 60000);
+  // Keep activeStart/activeEnd safely on same day if near midnight
+  const activeStartStr = activeStart.getDate() === now.getDate() ? `${pad2(activeStart.getHours())}:${pad2(activeStart.getMinutes())}` : '00:00';
+  const activeEndStr = activeEnd.getDate() === now.getDate() ? `${pad2(activeEnd.getHours())}:${pad2(activeEnd.getMinutes())}` : '23:59';
+
+  ctx.shifts.shift1 = await ShiftTemplate.create({
+    shiftCode: 'SHIFT_1',
+    name: 'Ca 1',
+    startTime: '07:30',
+    endTime: '09:30',
+    order: 1,
+  });
+  ctx.shifts.shift2 = await ShiftTemplate.create({
+    shiftCode: 'SHIFT_2',
+    name: 'Ca 2',
+    startTime: '09:45',
+    endTime: '11:45',
+    order: 2,
+  });
+  ctx.shifts.liveShift = await ShiftTemplate.create({
+    shiftCode: 'SHIFT_LIVE',
+    name: 'Ca Hiện Tại',
+    startTime: activeStartStr,
+    endTime: activeEndStr,
+    order: 3,
+  });
+
+  // Seed 12-page Roman-offset OS PDF linked to osOut and ingest via M4
+  await fs.promises.mkdir(env.storagePdfsDir, { recursive: true });
+  const osPdfName = `test-os-roman-${Date.now()}.pdf`;
+  const osPdfPath = path.join(env.storagePdfsDir, osPdfName);
+  createdTestFiles.push(osPdfPath);
+  const osPdfMeta = await createRomanOffsetOsPdf(osPdfPath);
+
+  const osDoc = await DigitalDocument.create({
+    title: 'Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Bản chuẩn',
+    authors: ['PGS.TS. Nguyễn Văn An'],
+    docType: 'TEXTBOOK',
+    category: 'Hệ điều hành',
+    publishYear: 2025,
+    linkedBookTitleId: ctx.books.osOut._id,
+    fileStorageKey: osPdfName,
+    originalFileName: osPdfName,
+    fileSizeBytes: osPdfMeta.fileSizeBytes,
+    fileHashSha256: osPdfMeta.fileHashSha256,
+    pageCount: osPdfMeta.pageCount,
+    accessLevel: 'STREAM_ONLY',
+    previewPageLimit: 10,
+    uploadedById: ctx.users.librarian._id,
+    embedding: await embedText('Giáo trình Hệ Điều Hành Kiến trúc Máy tính PCB Context Switch Deadlock Two-Phase Locking 2PL'),
+  });
+  await triggerDocumentIngestion(osDoc._id, { sync: true });
+  ctx.docs.osDoc = await DigitalDocument.findById(osDoc._id).lean();
+  assert.equal(ctx.docs.osDoc.ingestionStatus, 'READY');
+});
+
+test.after(async () => {
+  for (const fp of createdTestFiles) {
+    if (fs.existsSync(fp)) {
+      await fs.promises.unlink(fp).catch(() => {});
+    }
+  }
+  await mongoose.connection.dropDatabase().catch(() => {});
+  await disconnectDB();
+});
+
+test('[T1] Online Reservation outside opening hours calculates next open morning expiry & cron releases expired holds', async () => {
+  const todayStr = formatLocalDate(new Date());
+  const defaultPolicy = await SystemPolicy.findOne({ key: 'DEFAULT_POLICY' }).lean();
+
+  // Pure calculation check at 22:15 on an open weekday (Thu 2026-11-26)
+  const nightHold = computeReservationExpiry(new Date('2026-11-26T22:15:00'), defaultPolicy);
+  assert.equal(formatLocalDate(nightHold), '2026-11-27');
+  assert.equal(nightHold.getHours(), 11);
+  assert.equal(nightHold.getMinutes(), 30);
+
+  // Mark today as a holiday via Admin Policy API so live POST /reservations runs outside open hours
+  const policyRes = await request(app)
+    .put('/api/v1/admin/policies')
+    .set('Authorization', `Bearer ${ctx.tokens.admin}`)
+    .send({ holidays: [{ date: todayStr, name: 'Test Holiday' }] });
+  assert.equal(policyRes.status, 200);
+
+  const resHold = await request(app)
+    .post('/api/v1/reservations')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ bookTitleId: String(ctx.books.osSub._id) });
+
+  assert.equal(resHold.status, 201);
+  assert.equal(resHold.body.data.reservation.status, 'HOLDING');
+  const assignedCopyId = resHold.body.data.reservation.assignedCopyId;
+  const expiresAt = new Date(resHold.body.data.reservation.expiresAt);
+  assert.ok(formatLocalDate(expiresAt) > todayStr, 'Expiry must shift to next open day');
+  assert.equal(expiresAt.getHours(), 11);
+  assert.equal(expiresAt.getMinutes(), 30);
+
+  const lockedCopy = await BookCopy.findById(assignedCopyId).lean();
+  assert.equal(lockedCopy.status, 'RESERVED');
+
+  // Force reservation expired and run M1 expiry cron
+  await BookReservation.findByIdAndUpdate(resHold.body.data.reservation._id, {
+    $set: { expiresAt: new Date(Date.now() - 60000) },
+  });
+  const cronOut = await expireOverdueReservations(new Date());
+  assert.ok(cronOut.expiredCount >= 1);
+
+  const afterRes = await BookReservation.findById(resHold.body.data.reservation._id).lean();
+  const afterCopy = await BookCopy.findById(assignedCopyId).lean();
+  assert.equal(afterRes.status, 'EXPIRED');
+  assert.equal(afterCopy.status, 'AVAILABLE');
+
+  // Restore holidays
+  await request(app)
+    .put('/api/v1/admin/policies')
+    .set('Authorization', `Bearer ${ctx.tokens.admin}`)
+    .send({ holidays: [] });
+});
+
+test('[T2] Pre-Loan Guards block duplicate BookTitle, REFERENCE_ONLY, quota exceeded, overdue borrower, fine exceeded, and suspended user', async () => {
+  const sv1Qr = generateStudentQrToken(ctx.users.sv1);
+  const svSusQr = generateStudentQrToken(ctx.users.svSus);
+
+  // 1) Duplicate BookTitle in same basket
+  const dupBasket = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: sv1Qr, copyCodes: ['TEST-CNPM-01', 'TEST-CNPM-02'] });
+  assert.equal(dupBasket.status, 400);
+  assert.equal(dupBasket.body.errorCode, 'DUPLICATE_BOOK_TITLE_IN_BASKET');
+
+  // 2) REFERENCE_ONLY copy blocked
+  const refBlock = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: sv1Qr, copyCodes: ['TEST-CNPM-REF'] });
+  assert.equal(refBlock.status, 400);
+  assert.equal(refBlock.body.errorCode, 'REFERENCE_ONLY_BOOK');
+
+  // 3) Suspended user blocked
+  const susBlock = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: svSusQr, copyCodes: ['TEST-CNPM-01'] });
+  assert.equal(susBlock.status, 403);
+  assert.equal(susBlock.body.errorCode, 'USER_SUSPENDED');
+
+  // 4) Unpaid fine > maxUnpaidFineAllowed blocked
+  await User.findByIdAndUpdate(ctx.users.sv1._id, { $set: { unpaidFineTotal: 90000 } });
+  const fineBlock = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: sv1Qr, copyCodes: ['TEST-CNPM-01'] });
+  assert.equal(fineBlock.status, 400);
+  assert.equal(fineBlock.body.errorCode, 'UNPAID_FINE_EXCEEDED');
+  await User.findByIdAndUpdate(ctx.users.sv1._id, { $set: { unpaidFineTotal: 0 } });
+
+  // 5) Quota exceeded (temporarily set maxBorrowBooksStudent = 1, try 2 titles)
+  await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxBorrowBooksStudent: 1 } });
+  const quotaBlock = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: sv1Qr, copyCodes: ['TEST-CNPM-01', 'TEST-DB-01'] });
+  assert.equal(quotaBlock.status, 400);
+  assert.equal(quotaBlock.body.errorCode, 'BORROW_LIMIT_EXCEEDED');
+  await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxBorrowBooksStudent: 5 } });
+
+  // 6) Borrower already has an OVERDUE LoanItem -> blocked (sv5 check)
+  const sv5Qr = generateStudentQrToken(ctx.users.sv5);
+  await LoanItem.updateOne({ borrowerId: ctx.users.sv5._id, status: 'BORROWED' }, { $set: { status: 'OVERDUE' } });
+  const overdueBlock = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: sv5Qr, copyCodes: ['TEST-CNPM-01'] });
+  assert.equal(overdueBlock.status, 400);
+  assert.equal(overdueBlock.body.errorCode, 'HAS_OVERDUE_LOANS');
+  await LoanItem.updateOne({ borrowerId: ctx.users.sv5._id, status: 'OVERDUE' }, { $set: { status: 'BORROWED' } });
+});
+
+test('[T3] Dynamic 60s Student QR works when fresh and rejects forged or expired (>60s) tokens with QR_EXPIRED', async () => {
+  const qrRes = await request(app)
+    .get('/api/v1/auth/qr-token')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(qrRes.status, 200);
+  const freshToken = qrRes.body.data.token;
+
+  const previewOk = await request(app)
+    .post('/api/v1/loans/preview-student-qr')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: freshToken });
+  assert.equal(previewOk.status, 200);
+  assert.equal(previewOk.body.data.user.studentCode, 'SV001');
+
+  const expiredToken = jwt.sign(
+    { uid: String(ctx.users.sv1._id), studentCode: 'SV001', nonce: 'old' },
+    env.qrHmacSecret,
+    { algorithm: 'HS256', expiresIn: -10 }
+  );
+  const expiredRes = await request(app)
+    .post('/api/v1/loans/preview-student-qr')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: expiredToken });
+  assert.equal(expiredRes.status, 400);
+  assert.equal(expiredRes.body.errorCode, 'QR_EXPIRED');
+
+  const forgedRes = await request(app)
+    .post('/api/v1/loans/preview-student-qr')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: 'tampered.invalid.token' });
+  assert.equal(forgedRes.status, 400);
+  assert.equal(forgedRes.body.errorCode, 'QR_EXPIRED');
+});
+
+test('[T4] Partial return without student QR + holiday/Sunday-skipped fine + fineCapPercent cap + FineLedger & VietQR unblock', async () => {
+  const sv2Qr = generateStudentQrToken(ctx.users.sv2);
+  const checkoutRes = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({
+      studentQrToken: sv2Qr,
+      copyCodes: ['TEST-CNPM-01', 'TEST-DB-01', 'TEST-NET-01'],
+    });
+  assert.equal(checkoutRes.status, 201);
+  assert.equal(checkoutRes.body.data.items.length, 3);
+
+  // Set finePerDay=10000, fineCapPercent=50, maxUnpaidFineAllowed=20000, and mark yesterday as a holiday
+  const yesterday = new Date();
+  yesterday.setDate(yesterday.getDate() - 1);
+  const yesterdayStr = formatLocalDate(yesterday);
+  await SystemPolicy.updateOne(
+    { key: 'DEFAULT_POLICY' },
+    {
+      $set: {
+        finePerDay: 10000,
+        fineCapPercent: 50,
+        maxUnpaidFineAllowed: 20000,
+        holidays: [{ date: yesterdayStr, name: 'Mid-Overdue Holiday' }],
+      },
+    }
+  );
+
+  // Backdate TEST-CNPM-01 (price 80,000 -> 50% cap = 40,000) by 12 days (raw overdue >= 90,000 -> capped at 40,000)
+  const twelveDaysAgo = new Date();
+  twelveDaysAgo.setDate(twelveDaysAgo.getDate() - 12);
+  await LoanItem.updateOne(
+    { bookCopyId: ctx.copies.cnpm1._id, status: 'BORROWED' },
+    { $set: { dueDate: twelveDaysAgo } }
+  );
+
+  // Partial return ONLY TEST-CNPM-01 without student QR
+  const ret1 = await request(app)
+    .post('/api/v1/loans/return-copy')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ copyCode: 'TEST-CNPM-01', conditionIn: 'GOOD' });
+  assert.equal(ret1.status, 200);
+  assert.equal(ret1.body.data.loanItem.status, 'RETURNED');
+  assert.equal(ret1.body.data.copy.status, 'AVAILABLE');
+  assert.equal(ret1.body.data.overdueFine, 40000, 'Overdue fine must be capped at 50% of 80,000đ');
+
+  // Verify TEST-NET-01 is still BORROWED on the same ticket
+  const stillOpen = await LoanItem.findOne({ bookCopyId: ctx.copies.net1._id, status: 'BORROWED' }).lean();
+  assert.ok(stillOpen);
+
+  // Verify fine ledger UNPAID & sv2 blocked from new checkout
+  const fineId = ret1.body.data.finesCreated[0]._id;
+  const blockedCheckout = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv2), copyCodes: ['TEST-AI-01'] });
+  assert.equal(blockedCheckout.status, 400);
+  assert.equal(blockedCheckout.body.errorCode, 'UNPAID_FINE_EXCEEDED');
+
+  // Also test exact holiday + Sunday exclusion on TEST-DB-01: due 4 days ago, containing yesterday (holiday) and any Sunday
+  const fourDaysAgo = new Date();
+  fourDaysAgo.setDate(fourDaysAgo.getDate() - 4);
+  // Count expected open days using Sunday & yesterday holiday
+  let expectedOpen = 0;
+  for (let i = 3; i >= 0; i -= 1) {
+    const d = new Date();
+    d.setDate(d.getDate() - i);
+    const ymd = formatLocalDate(d);
+    if (d.getDay() !== 0 && ymd !== yesterdayStr) expectedOpen += 1;
+  }
+  await LoanItem.updateOne(
+    { bookCopyId: ctx.copies.db1._id, status: 'BORROWED' },
+    { $set: { dueDate: fourDaysAgo } }
+  );
+  const ret2 = await request(app)
+    .post('/api/v1/loans/return-copy')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ copyCode: 'TEST-DB-01', conditionIn: 'GOOD' });
+  assert.equal(ret2.status, 200);
+  assert.equal(ret2.body.data.overdueDays, expectedOpen);
+  assert.equal(ret2.body.data.overdueFine, expectedOpen * 10000);
+
+  // Pay both fines via VietQR mock -> sv2 unblocked -> checkout TEST-AI-01 succeeds
+  const pay1 = await request(app)
+    .post(`/api/v1/fines/${fineId}/pay-vietqr-mock`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`)
+    .send({});
+  assert.equal(pay1.status, 200);
+  if (ret2.body.data.finesCreated[0]?._id) {
+    await request(app)
+      .post(`/api/v1/fines/${ret2.body.data.finesCreated[0]._id}/pay-vietqr-mock`)
+      .set('Authorization', `Bearer ${ctx.tokens.sv2}`)
+      .send({});
+  }
+
+  const unblockedCheckout = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv2), copyCodes: ['TEST-AI-01'] });
+  assert.equal(unblockedCheckout.status, 201);
+
+  // Clean up returns & reset policy
+  await request(app)
+    .post('/api/v1/loans/return-copy')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ copyCode: 'TEST-NET-01', conditionIn: 'GOOD' });
+  await request(app)
+    .post('/api/v1/loans/return-copy')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ copyCode: 'TEST-AI-01', conditionIn: 'GOOD' });
+  await SystemPolicy.updateOne(
+    { key: 'DEFAULT_POLICY' },
+    { $set: { finePerDay: 5000, fineCapPercent: 100, maxUnpaidFineAllowed: 50000, holidays: [] } }
+  );
+});
+
+test('[T5] Loan renewal succeeds normally and is blocked on maxRenewals, overdue, or active WAITLISTED reservation', async () => {
+  await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxRenewals: 1 } });
+
+  const sv3Qr = generateStudentQrToken(ctx.users.sv3);
+  const coRes = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: sv3Qr, copyCodes: ['TEST-DB-01'] });
+  assert.equal(coRes.status, 201);
+  const dbItemId = coRes.body.data.items[0]._id;
+
+  // 1) Valid renewal
+  const renew1 = await request(app)
+    .post(`/api/v1/loans/items/${dbItemId}/renew`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv3}`);
+  assert.equal(renew1.status, 200);
+  assert.equal(renew1.body.data.renewalCount, 1);
+
+  // 2) Exceed maxRenewals
+  const renew2 = await request(app)
+    .post(`/api/v1/loans/items/${dbItemId}/renew`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv3}`);
+  assert.equal(renew2.status, 400);
+  assert.equal(renew2.body.errorCode, 'MAX_RENEWALS_REACHED');
+
+  // 3) Raise maxRenewals to 3, then have sv4 WAITLIST db -> blocked by WAITLIST_EXISTS_CANNOT_RENEW
+  await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxRenewals: 3 } });
+  const waitRes = await request(app)
+    .post('/api/v1/reservations')
+    .set('Authorization', `Bearer ${ctx.tokens.sv4}`)
+    .send({ bookTitleId: String(ctx.books.db._id) });
+  assert.equal(waitRes.status, 201);
+  assert.equal(waitRes.body.data.reservation.status, 'WAITLISTED');
+
+  const renewBlockedByWaitlist = await request(app)
+    .post(`/api/v1/loans/items/${dbItemId}/renew`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv3}`);
+  assert.equal(renewBlockedByWaitlist.status, 409);
+  assert.equal(renewBlockedByWaitlist.body.errorCode, 'WAITLIST_EXISTS_CANNOT_RENEW');
+
+  // Cancel sv4 waitlist, set dueDate in the past -> blocked by CANNOT_RENEW_OVERDUE
+  await request(app)
+    .delete(`/api/v1/reservations/${waitRes.body.data.reservation._id}`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv4}`);
+  await LoanItem.findByIdAndUpdate(dbItemId, { $set: { dueDate: new Date(Date.now() - 86400000) } });
+
+  const renewBlockedOverdue = await request(app)
+    .post(`/api/v1/loans/items/${dbItemId}/renew`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv3}`);
+  assert.equal(renewBlockedOverdue.status, 400);
+  assert.equal(renewBlockedOverdue.body.errorCode, 'CANNOT_RENEW_OVERDUE');
+
+  // Clean up
+  await LoanItem.findByIdAndUpdate(dbItemId, { $set: { dueDate: new Date(Date.now() + 86400000) } });
+  await request(app)
+    .post('/api/v1/loans/return-copy')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ copyCode: 'TEST-DB-01', conditionIn: 'GOOD' });
+  await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxRenewals: 2 } });
+});
+
+test('[T6] Race Condition (Promise.all x5) allows exactly 1 winner (201) and 4 conflicts (409) for both SpaceBooking and LoanCheckout', async () => {
+  const tomorrowStr = addDaysYmd(1);
+  const contenders = ['sv1', 'sv2', 'sv3', 'sv4', 'sv5'];
+
+  // Part A: 5 simultaneous requests for the exact same seat + date + shift
+  const bookingResponses = await Promise.all(
+    contenders.map((key) =>
+      request(app)
+        .post('/api/v1/bookings')
+        .set('Authorization', `Bearer ${ctx.tokens[key]}`)
+        .send({
+          spaceId: String(ctx.spaces.seat1._id),
+          bookingDate: tomorrowStr,
+          shiftId: String(ctx.shifts.shift1._id),
+          purpose: 'Race condition seat test',
+        })
+    )
+  );
+  const bookingStatuses = bookingResponses.map((r) => r.status).sort((a, b) => a - b);
+  assert.deepEqual(bookingStatuses, [201, 409, 409, 409, 409]);
+
+  // Clean up the winning booking
+  const winnerBooking = bookingResponses.find((r) => r.status === 201);
+  await SpaceBooking.deleteOne({ _id: winnerBooking.body.data._id });
+
+  // Part B: 5 simultaneous checkouts for the exact same physical copy TEST-AI-01
+  const checkoutResponses = await Promise.all(
+    contenders.map((key) =>
+      request(app)
+        .post('/api/v1/loans/checkout')
+        .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+        .send({
+          studentQrToken: generateStudentQrToken(ctx.users[key]),
+          copyCodes: ['TEST-AI-01'],
+        })
+    )
+  );
+  const checkoutStatuses = checkoutResponses.map((r) => r.status).sort((a, b) => a - b);
+  assert.deepEqual(checkoutStatuses, [201, 409, 409, 409, 409]);
+
+  const activeAiLoans = await LoanItem.countDocuments({
+    bookCopyId: ctx.copies.ai1._id,
+    status: { $in: ['BORROWED', 'OVERDUE'] },
+  });
+  assert.equal(activeAiLoans, 1);
+
+  // Return TEST-AI-01 cleanly
+  await request(app)
+    .post('/api/v1/loans/return-copy')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ copyCode: 'TEST-AI-01', conditionIn: 'GOOD' });
+});
+
+test('[T7] Cross-Space Participant Overlap (participantIds Multikey Index) blocks invited member booked elsewhere in same shift', async () => {
+  const dayAfterStr = addDaysYmd(2);
+
+  // SV1 books individual seat in shift2
+  const seatBook = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      spaceId: String(ctx.spaces.seat1._id),
+      bookingDate: dayAfterStr,
+      shiftId: String(ctx.shifts.shift2._id),
+      purpose: 'Individual seat booking',
+    });
+  assert.equal(seatBook.status, 201);
+
+  // SV2 tries to invite SV1 (plus SV3) to Group Room in the exact same shift2 -> 409 PARTICIPANT_SHIFT_CONFLICT
+  const groupOverlap = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`)
+    .send({
+      spaceId: String(ctx.spaces.room1._id),
+      bookingDate: dayAfterStr,
+      shiftId: String(ctx.shifts.shift2._id),
+      memberStudentCodes: ['SV001', 'SV003'],
+      purpose: 'Group overlap test',
+    });
+  assert.equal(groupOverlap.status, 409);
+  assert.equal(groupOverlap.body.errorCode, 'PARTICIPANT_SHIFT_CONFLICT');
+
+  await SpaceBooking.deleteOne({ _id: seatBook.body.data._id });
+});
+
+test('[T8] Group Room requires 2 distinct QR check-ins & real NO_SHOW cron (-15 rep < 70) triggers 7-day booking ban', async () => {
+  const todayStr = formatLocalDate(new Date());
+
+  // 1) Book Group Room on liveShift (now is inside shift window)
+  const groupBook = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      spaceId: String(ctx.spaces.room1._id),
+      bookingDate: todayStr,
+      shiftId: String(ctx.shifts.liveShift._id),
+      memberStudentCodes: ['SV002', 'SV003'],
+      purpose: 'Group check-in test',
+    });
+  assert.equal(groupBook.status, 201);
+  const bookingId = groupBook.body.data._id;
+
+  // First member check-in (sv1) -> PARTIAL (still CONFIRMED)
+  const c1 = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/checkin-qr`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv1) });
+  assert.equal(c1.status, 200);
+  assert.equal(c1.body.data.checkedInCount, 1);
+  assert.equal(c1.body.data.isFullyCheckedIn, false);
+  assert.equal(c1.body.data.booking.status, 'CONFIRMED');
+
+  // Same user scanning twice is rejected
+  const cDup = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/checkin-qr`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv1) });
+  assert.equal(cDup.status, 400);
+  assert.equal(cDup.body.errorCode, 'DUPLICATE_CHECKIN_PARTICIPANT');
+
+  // Second distinct member check-in (sv2) -> CHECKED_IN
+  const c2 = await request(app)
+    .post(`/api/v1/bookings/${bookingId}/checkin-qr`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv2) });
+  assert.equal(c2.status, 200);
+  assert.equal(c2.body.data.checkedInCount, 2);
+  assert.equal(c2.body.data.isFullyCheckedIn, true);
+  assert.equal(c2.body.data.booking.status, 'CHECKED_IN');
+
+  // 2) Create an expired CONFIRMED booking for sv6 (reputationScore: 75) on yesterday's shift1 and run real NO_SHOW sweep
+  const yesterdayStr = addDaysYmd(-1);
+  const expiredBooking = await SpaceBooking.create({
+    spaceId: ctx.spaces.seat2._id,
+    bookingDate: yesterdayStr,
+    shiftId: ctx.shifts.shift1._id,
+    hostUserId: ctx.users.sv6._id,
+    memberUserIds: [],
+    purpose: 'No-show test',
+    status: 'CONFIRMED',
+  });
+
+  const sweepRes = await runNoShowSweep();
+  assert.ok(sweepRes.noShowCount >= 1);
+
+  const afterSweepBooking = await SpaceBooking.findById(expiredBooking._id).lean();
+  assert.equal(afterSweepBooking.status, 'NO_SHOW');
+
+  const sv6After = await User.findById(ctx.users.sv6._id).lean();
+  assert.equal(sv6After.reputationScore, 60); // 75 - 15
+  assert.ok(sv6After.bookingBanUntil && new Date(sv6After.bookingBanUntil) > new Date());
+
+  // Attempt new booking while banned -> 403 BOOKING_BANNED
+  const bannedAttempt = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${ctx.tokens.sv6}`)
+    .send({
+      spaceId: String(ctx.spaces.seat2._id),
+      bookingDate: addDaysYmd(1),
+      shiftId: String(ctx.shifts.shift2._id),
+      purpose: 'Should fail banned',
+    });
+  assert.equal(bannedAttempt.status, 403);
+  assert.equal(bannedAttempt.body.errorCode, 'BOOKING_BANNED');
+
+  await SpaceBooking.deleteOne({ _id: bookingId });
+});
+
+test('[T9] Emergency Maintenance triggers Auto-Relocate to equivalent free space and creates SPACE_RELOCATED notification', async () => {
+  const futureDate = addDaysYmd(3);
+  const bookRes = await request(app)
+    .post('/api/v1/bookings')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      spaceId: String(ctx.spaces.room1._id),
+      bookingDate: futureDate,
+      shiftId: String(ctx.shifts.shift1._id),
+      memberStudentCodes: ['SV002', 'SV003'],
+      purpose: 'Auto relocate test',
+    });
+  assert.equal(bookRes.status, 201);
+  const bookingId = bookRes.body.data._id;
+
+  const maintRes = await request(app)
+    .patch(`/api/v1/spaces/${ctx.spaces.room1._id}/maintenance`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ status: 'MAINTENANCE', maintenanceReason: 'Hỏng điều hòa' });
+  assert.equal(maintRes.status, 200);
+  assert.equal(maintRes.body.data.relocatedCount, 1);
+
+  const relocatedBooking = await SpaceBooking.findById(bookingId).lean();
+  assert.equal(String(relocatedBooking.spaceId), String(ctx.spaces.room2._id));
+  assert.equal(String(relocatedBooking.relocatedFromSpaceId), String(ctx.spaces.room1._id));
+  assert.equal(relocatedBooking.status, 'CONFIRMED');
+
+  const notif = await Notification.findOne({
+    userId: ctx.users.sv1._id,
+    type: 'SPACE_RELOCATED',
+  }).lean();
+  assert.ok(notif, 'Expected SPACE_RELOCATED notification for participant');
+
+  // Restore room1 ACTIVE & clean up booking
+  await request(app)
+    .patch(`/api/v1/spaces/${ctx.spaces.room1._id}/maintenance`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ status: 'ACTIVE' });
+  await SpaceBooking.deleteOne({ _id: bookingId });
+});
+
+test('[T10] Digital Document enforces PUBLIC_PREVIEW page slice, STREAM_ONLY auth/no-download, and SHA-256 deduplication', async () => {
+  const pages12 = Array.from({ length: 12 }, (_, i) => `Digital Security Test Page ${i + 1}`);
+  const pdfBuffer = await createSamplePdfBytes(pages12);
+
+  // Upload PUBLIC_PREVIEW (previewPageLimit: 4)
+  const up1 = await request(app)
+    .post('/api/v1/digital-docs')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .field('title', 'Tài liệu Bảo mật PDF 12 Trang')
+    .field('category', 'An toàn thông tin')
+    .field('docType', 'LECTURE_NOTES')
+    .field('accessLevel', 'PUBLIC_PREVIEW')
+    .field('previewPageLimit', '4')
+    .attach('file', pdfBuffer, 'security-12p.pdf');
+
+  assert.equal(up1.status, 201);
+  const uploadedDocId = up1.body.data._id;
+  createdTestFiles.push(path.join(env.storagePdfsDir, up1.body.data.fileStorageKey));
+
+  // Unauthenticated stream -> strictly 4 sliced pages
+  const previewStream = await request(app)
+    .get(`/api/v1/digital-docs/${uploadedDocId}/stream`)
+    .buffer(true)
+    .parse((res, cb) => {
+      const chunks = [];
+      res.on('data', (c) => chunks.push(c));
+      res.on('end', () => cb(null, Buffer.concat(chunks)));
+    });
+  assert.equal(previewStream.status, 200);
+  const slicedPdf = await PDFDocument.load(previewStream.body);
+  assert.equal(slicedPdf.getPageCount(), 4, 'Unauthenticated PUBLIC_PREVIEW must slice strictly to previewPageLimit=4');
+
+  // Download blocked for PUBLIC_PREVIEW
+  const dlBlocked = await request(app)
+    .get(`/api/v1/digital-docs/${uploadedDocId}/download`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(dlBlocked.status, 403);
+
+  // Duplicate SHA-256 upload blocked with 409 DUPLICATE_FILE
+  const upDup = await request(app)
+    .post('/api/v1/digital-docs')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .field('title', 'Bản trùng SHA-256')
+    .field('category', 'An toàn thông tin')
+    .attach('file', pdfBuffer, 'duplicate.pdf');
+  assert.equal(upDup.status, 409);
+  assert.equal(upDup.body.errorCode, 'DUPLICATE_FILE');
+
+  // STREAM_ONLY doc blocks unauthenticated stream with 401 and blocks download with 403
+  const streamUnauth = await request(app).get(`/api/v1/digital-docs/${ctx.docs.osDoc._id}/stream`);
+  assert.equal(streamUnauth.status, 401);
+
+  const dlStreamOnly = await request(app)
+    .get(`/api/v1/digital-docs/${ctx.docs.osDoc._id}/download`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(dlStreamOnly.status, 403);
+
+  // Wait briefly for async ingestion on uploadedDocId before test ends so no background timer hangs
+  for (let i = 0; i < 20; i += 1) {
+    const d = await DigitalDocument.findById(uploadedDocId).select('ingestionStatus').lean();
+    if (d && ['READY', 'FAILED'].includes(d.ingestionStatus)) break;
+    await new Promise((r) => setTimeout(r, 150));
+  }
+});
+
+test('[T11] AI RAG cites exact physical pdfPageNumber (7 for Printed Page 1 after 6 Roman pages) and refuses out-of-scope queries', async () => {
+  // Printed Page 1 = PDF Page 7 (Process Control Block PCB & Context Switch)
+  const askRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/ask`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ question: 'Process Control Block (PCB) và Context Switch hoạt động như thế nào?' });
+
+  assert.equal(askRes.status, 200);
+  assert.equal(askRes.body.data.isAnsweredInBook, true);
+  assert.ok(Array.isArray(askRes.body.data.citations) && askRes.body.data.citations.length > 0);
+  assert.ok(
+    askRes.body.data.citations.some((c) => c.pdfPageNumber === 7),
+    `Expected citation on physical pdfPageNumber=7, got ${JSON.stringify(askRes.body.data.citations)}`
+  );
+
+  // Out-of-scope query must be rejected cleanly with zero citations
+  const oosRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/ask`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ question: 'Hướng dẫn chi tiết cách nấu phở bò truyền thống Hà Nội?' });
+  assert.equal(oosRes.status, 200);
+  assert.equal(oosRes.body.data.isAnsweredInBook, false);
+  assert.deepEqual(oosRes.body.data.citations, []);
+});
+
+test('[T12] AI Syllabus Matcher returns IN_STOCK shelf, OUT_OF_STOCK earliestReturn + PDF + substitutes + demandMissCount, and Dynamic Policy takes immediate effect', async () => {
+  const beforeBook = await BookTitle.findById(ctx.books.osOut._id).lean();
+  const prevMissCount = beforeBook.demandMissCount || 0;
+
+  const syllabusText = [
+    'Mã học phần: IT301',
+    'Tên môn học: Hệ điều hành & Công nghệ Phần mềm',
+    'Tài liệu tham khảo:',
+    `1. ${ctx.books.osOut.title} - PGS.TS. Nguyễn Văn An (ISBN: ${ctx.books.osOut.isbn})`,
+    `2. ${ctx.books.cnpm.title} - Robert C. Martin (ISBN: ${ctx.books.cnpm.isbn})`,
+    'Kế hoạch giảng dạy:',
+    'Tuần 1: Quản lý Tiến trình, PCB và lập lịch CPU',
+    'Tuần 2: Clean Code và SOLID Software Architecture',
+    'Tuần 3: Nghệ thuật gốm sứ Raku và kỹ thuật men cổ truyền Kyoto Nhật Bản',
+  ].join('\n');
+
+  const sylRes = await request(app)
+    .post('/api/v1/syllabus/analyze')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ syllabusText, courseCode: 'IT301', courseName: 'Hệ điều hành & CNPM' });
+
+  assert.equal(sylRes.status, 201);
+  const recs = sylRes.body.data.matchedRecommendations;
+  const unmatched = sylRes.body.data.unmatchedTopics;
+
+  const outItem = recs.find((r) => String(r.bookTitleId) === String(ctx.books.osOut._id));
+  const inItem = recs.find((r) => String(r.bookTitleId) === String(ctx.books.cnpm._id));
+
+  assert.ok(outItem, 'Expected out-of-stock OS book in recommendations');
+  assert.equal(outItem.availabilityStatus, 'OUT_OF_STOCK');
+  assert.ok(outItem.earliestReturnDate, 'Expected earliestReturnDate on OUT_OF_STOCK book');
+  assert.equal(String(outItem.digitalDocumentId), String(ctx.docs.osDoc._id));
+  assert.ok(Array.isArray(outItem.substituteBooks) && outItem.substituteBooks.length > 0, 'Expected substituteBooks');
+
+  assert.ok(inItem, 'Expected in-stock CNPM book in recommendations');
+  assert.equal(inItem.availabilityStatus, 'IN_STOCK');
+  assert.ok(inItem.shelfLocationLabel && inItem.shelfLocationLabel.length > 0);
+
+  assert.ok(unmatched.length >= 1, 'Expected unmatched topic recorded for missing Kyoto pottery topic');
+  const afterBook = await BookTitle.findById(ctx.books.osOut._id).lean();
+  assert.equal(afterBook.demandMissCount, prevMissCount + 1);
+
+  // Dynamic SystemPolicy: Admin lowers maxBorrowBooksStudent to 1 -> immediate enforcement on next checkout
+  const polUpd = await request(app)
+    .put('/api/v1/admin/policies')
+    .set('Authorization', `Bearer ${ctx.tokens.admin}`)
+    .send({ maxBorrowBooksStudent: 1 });
+  assert.equal(polUpd.status, 200);
+  assert.equal(polUpd.body.data.maxBorrowBooksStudent, 1);
+
+  const coBlocked = await request(app)
+    .post('/api/v1/loans/checkout')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({
+      studentQrToken: generateStudentQrToken(ctx.users.sv4),
+      copyCodes: ['TEST-CNPM-01', 'TEST-DB-01'],
+    });
+  assert.equal(coBlocked.status, 400);
+  assert.equal(coBlocked.body.errorCode, 'BORROW_LIMIT_EXCEEDED');
+});

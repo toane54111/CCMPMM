@@ -145,8 +145,11 @@ async function createReservation(user, { bookTitleId }) {
       { session }
     );
 
+    await renumberWaitlist(book._id, session);
+    const refreshed = await BookReservation.findById(created[0]._id).session(session).lean();
+
     return {
-      reservation: created[0].toObject(),
+      reservation: refreshed || created[0].toObject(),
       copy: null,
     };
   });

@@ -17,13 +17,37 @@ const VIETNAMESE_STOPWORDS = new Set([
   'la', 'gi', 'nhu', 'the', 'nao', 'trong', 'tai', 'lieu', 'giao', 'trinh',
   'sach', 'giai', 'thich', 'cho', 'toi', 've', 'co', 'khong', 'cua', 'va',
   'cac', 'nhung', 'nay', 'do', 'duoc', 'mot', 'hai', 'ba', 'chuong', 'trang',
-  'hay', 'neu', 'tom', 'tat', 'hoi', 'dap', 'bao', 'nhieu', 'sao', 'tai', 'vi',
+  'hay', 'neu', 'tom', 'tat', 'hoi', 'dap', 'bao', 'nhieu', 'sao', 'vi',
+  'huong', 'dan', 'chi', 'tiet', 'cach', 'lam', 'hoat', 'dong', 'biet',
   'what', 'how', 'why', 'when', 'where', 'who', 'which', 'is', 'are', 'the',
   'and', 'for', 'with', 'about', 'explain', 'in', 'of', 'to', 'a', 'an',
 ]);
 
+const SHORT_DOMAIN_TOKENS = new Set(['ai', 'os', 'db', 'io', 'qa', 'qc', 'ml', 'rr']);
+
 function extractContentTokens(text = '') {
-  return tokenize(text).filter((tok) => !VIETNAMESE_STOPWORDS.has(tok) && tok.length >= 2);
+  return Array.from(
+    new Set(
+      tokenize(text).filter(
+        (tok) => !VIETNAMESE_STOPWORDS.has(tok) && (tok.length >= 3 || SHORT_DOMAIN_TOKENS.has(tok))
+      )
+    )
+  );
+}
+
+function computeContentOverlap(contentTokens = [], text = '') {
+  if (!contentTokens || contentTokens.length === 0) {
+    return { hits: 0, coverage: 0 };
+  }
+  const chunkTokenSet = new Set(tokenize(text));
+  let hits = 0;
+  for (const tok of contentTokens) {
+    if (chunkTokenSet.has(tok)) hits += 1;
+  }
+  return {
+    hits,
+    coverage: hits / contentTokens.length,
+  };
 }
 
 function splitSentences(text = '') {
@@ -372,8 +396,13 @@ function buildDeterministicRagAnswer({ doc, question, ranked }) {
 
   scoredSentences.sort((a, b) => b.combined - a.combined);
   const best = scoredSentences[0];
+  const bestChunkOverlap = computeContentOverlap(contentTokens, ranked[0]?.item?.content || '');
 
-  if (!best || (best.kwScore < 0.2 && ranked[0].keywordScore < 0.25 && ranked[0].cosineScore < 0.22)) {
+  if (
+    !best ||
+    best.kwScore < 0.28 ||
+    (contentTokens.length >= 3 && bestChunkOverlap.hits < 2 && bestChunkOverlap.coverage < 0.3)
+  ) {
     return {
       isAnsweredInBook: false,
       answerMarkdown: `Xin lỗi, câu hỏi **"${question}"** nằm ngoài phạm vi kiến thức được trình bày trong tài liệu *"${doc.title}"*. Tôi chỉ trả lời dựa trên nội dung có trong giáo trình để đảm bảo không suy diễn sai lệch.`,
@@ -461,9 +490,19 @@ async function askDocumentQuestion({ userId, docId, question, chapterIndex = nul
         ...retrievedChunks.map((c) => computeKeywordScore(contentTokens.join(' '), c.content))
       )
     : bestKeyword;
+  const maxOverlap = contentTokens.length > 0
+    ? retrievedChunks.reduce(
+        (best, c) => {
+          const ov = computeContentOverlap(contentTokens, c.content);
+          return ov.coverage > best.coverage ? ov : best;
+        },
+        { hits: 0, coverage: 0 }
+      )
+    : { hits: 1, coverage: 1 };
 
   const isClearlyOutOfScope =
-    bestKeyword < 0.22 && contentKeywordScore < 0.2 && bestCosine < 0.25;
+    (contentTokens.length >= 2 && maxOverlap.hits < 2 && maxOverlap.coverage < 0.35 && bestCosine < 0.72) ||
+    (bestKeyword < 0.22 && contentKeywordScore < 0.25 && bestCosine < 0.35);
 
   let finalResult;
 

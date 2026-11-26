@@ -59,14 +59,21 @@ function resolveDefaultShift(shifts, targetDate, now = new Date()) {
 function mapMongoDuplicateError(err) {
   if (!err || err.code !== 11000) return err;
   const keys = Object.keys(err.keyPattern || {});
-  if (keys.includes('spaceId') && keys.includes('bookingDate') && keys.includes('shiftId')) {
+  const msg = String(err.message || '');
+  if (
+    (keys.includes('spaceId') && keys.includes('bookingDate') && keys.includes('shiftId')) ||
+    msg.includes('spaceId_1_bookingDate_1_shiftId_1')
+  ) {
     return new AppError(
       'Không gian học này đã có người đặt trong ca học bạn chọn',
       409,
       'SPACE_ALREADY_BOOKED'
     );
   }
-  if (keys.includes('participantIds') && keys.includes('bookingDate') && keys.includes('shiftId')) {
+  if (
+    (keys.includes('participantIds') && keys.includes('bookingDate') && keys.includes('shiftId')) ||
+    msg.includes('participantIds_1_bookingDate_1_shiftId_1')
+  ) {
     return new AppError(
       'Bạn hoặc thành viên trong nhóm đã có lịch đặt chỗ khác trùng ca học này',
       409,
@@ -1261,7 +1268,12 @@ async function runNoShowSweep({ bookingId, includeCurrentShift = false } = {}) {
     }
 
     // 2. Check NO_SHOW deadline
-    const isWalkIn = booking.createdAt && new Date(booking.createdAt) > new Date(shiftStart.getTime() + graceMs);
+    const shiftEnd = combineYmdAndHhmm(booking.bookingDate, shift.endTime);
+    const isPastShiftEnd = now > shiftEnd;
+    const isWalkIn =
+      !isPastShiftEnd &&
+      booking.createdAt &&
+      new Date(booking.createdAt) > new Date(shiftStart.getTime() + graceMs);
     const deadline = isWalkIn
       ? new Date(new Date(booking.createdAt).getTime() + graceMs)
       : new Date(shiftStart.getTime() + graceMs);
