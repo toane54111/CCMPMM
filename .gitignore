@@ -1,0 +1,28 @@
+# Dependencies
+node_modules/
+*/node_modules/
+
+# Environment
+.env
+.env.local
+.env.*.local
+backend/.env
+frontend/.env
+
+# Build outputs
+dist/
+build/
+frontend/dist/
+coverage/
+
+# Logs & OS
+*.log
+npm-debug.log*
+.DS_Store
+Thumbs.db
+
+# Uploaded / Runtime files
+backend/uploads/*
+!backend/uploads/.gitkeep
+backend/storage/pdfs/*
+!backend/storage/pdfs/.gitkeep

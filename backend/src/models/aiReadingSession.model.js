@@ -1,0 +1,76 @@
+const mongoose = require('mongoose');
+
+const citationSchema = new mongoose.Schema(
+  {
+    pdfPageNumber: { type: Number, required: true, min: 1 },
+    printedPageLabel: { type: String, default: '' },
+    quoteSnippet: { type: String, default: '' },
+  },
+  { _id: false }
+);
+
+const messageSchema = new mongoose.Schema(
+  {
+    role: { type: String, enum: ['USER', 'ASSISTANT'], required: true },
+    mode: { type: String, enum: ['QA', 'EXPLAIN_SELECTION', 'QUIZ'], default: 'QA' },
+    content: { type: String, required: true },
+    isAnsweredInBook: { type: Boolean, default: true },
+    citations: { type: [citationSchema], default: [] },
+    suggestedFollowUps: { type: [String], default: [] },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: false }
+);
+
+const quizAttemptSchema = new mongoose.Schema(
+  {
+    chapterIndex: { type: Number, default: null },
+    questions: [
+      {
+        questionId: { type: String, required: true },
+        prompt: { type: String, required: true },
+        options: { type: [String], required: true },
+        correctOptionIndex: { type: Number, required: true },
+        selectedOptionIndex: { type: Number, default: null },
+        explanation: { type: String, default: '' },
+        sourcePdfPage: { type: Number, required: true, min: 1 },
+        quoteSnippet: { type: String, default: '' },
+      },
+    ],
+    score: { type: Number, default: null },
+    totalQuestions: { type: Number, default: 0 },
+    submittedAt: { type: Date, default: null },
+    createdAt: { type: Date, default: Date.now },
+  },
+  { _id: true }
+);
+
+const aiReadingSessionSchema = new mongoose.Schema(
+  {
+    userId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'User',
+      required: true,
+      index: true,
+    },
+    documentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DigitalDocument',
+      required: true,
+      index: true,
+    },
+    messages: {
+      type: [messageSchema],
+      default: [],
+    },
+    quizAttempts: {
+      type: [quizAttemptSchema],
+      default: [],
+    },
+  },
+  { timestamps: true }
+);
+
+aiReadingSessionSchema.index({ userId: 1, documentId: 1 }, { unique: true });
+
+module.exports = mongoose.model('AiReadingSession', aiReadingSessionSchema);
