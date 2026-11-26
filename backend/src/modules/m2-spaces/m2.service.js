@@ -76,7 +76,7 @@ function mapMongoDuplicateError(err) {
   return err;
 }
 
-async function populateBookingQuery(query) {
+function populateBookingQuery(query) {
   return query
     .populate('spaceId', 'code name type floor zone minCapacity maxCapacity amenities status mapCoordinates')
     .populate('shiftId', 'shiftCode name startTime endTime order')
