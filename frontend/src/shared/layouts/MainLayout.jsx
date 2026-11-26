@@ -7,6 +7,7 @@ import {
   Dropdown,
   Layout,
   List,
+  Menu,
   Modal,
   Popover,
   Space,
@@ -113,14 +114,6 @@ export default function MainLayout({ children }) {
           key: '/spaces/kiosk',
           icon: <ScanOutlined />,
           label: <Link to="/spaces/kiosk">Kiosk Check-in Không gian</Link>,
-        }
-      );
-    }
-
-    if (isAdmin) {
-      items.push(
-        {
-          type: 'divider',
         },
         {
           key: '/admin/analytics',
@@ -131,7 +124,12 @@ export default function MainLayout({ children }) {
           key: '/admin/policies',
           icon: <SettingOutlined />,
           label: <Link to="/admin/policies">Chính sách Hệ thống</Link>,
-        },
+        }
+      );
+    }
+
+    if (isAdmin) {
+      items.push(
         {
           key: '/admin/users',
           icon: <TeamOutlined />,
@@ -153,10 +151,12 @@ export default function MainLayout({ children }) {
   }, [isAdmin, isStaff]);
 
   const selectedKey = useMemo(() => {
-    const match = navItems.find(
-      (item) => item?.key && location.pathname.startsWith(item.key)
+    const matches = navItems.filter(
+      (item) => item?.key && (location.pathname === item.key || location.pathname.startsWith(`${item.key}/`))
     );
-    return match ? [match.key] : [];
+    if (matches.length === 0) return [];
+    matches.sort((a, b) => b.key.length - a.key.length);
+    return [matches[0].key];
   }, [location.pathname, navItems]);
 
   const notificationContent = (

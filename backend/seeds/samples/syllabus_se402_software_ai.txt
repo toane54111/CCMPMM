@@ -1,0 +1,11 @@
+Mã học phần: SE402
+Tên học phần: Công nghệ Phần mềm Hiện đại & Hệ thống AI
+
+Tài liệu tham khảo:
+1. Giáo trình Công nghệ Phần mềm Mới & Kiến trúc Microservices (ISBN: 9786040002020)
+2. Trí tuệ Nhân tạo & Kiến trúc RAG Trích dẫn Trang (ISBN: 9786040004048)
+
+Kế hoạch giảng dạy:
+Tuần 1: Quy trình Agile, Scrum và Clean Architecture
+Tuần 2: Thiết kế Cơ sở dữ liệu Phân tán và Giao dịch ACID
+Tuần 3: Embedding Vector, Hybrid Search BM25 và Hệ thống RAG trích dẫn trang

@@ -1,0 +1,59 @@
+import axiosClient, { getApiBaseUrl } from '../../shared/api/axiosClient';
+
+export async function listDigitalDocs(params = {}) {
+  const cleanParams = {};
+  Object.entries(params).forEach(([key, val]) => {
+    if (val !== undefined && val !== null && val !== '') {
+      cleanParams[key] = val;
+    }
+  });
+  const res = await axiosClient.get('/digital-docs', { params: cleanParams });
+  return res?.data || { items: [], total: 0, categories: [] };
+}
+
+export async function getDigitalDoc(docId) {
+  const res = await axiosClient.get(`/digital-docs/${docId}`);
+  return res?.data || null;
+}
+
+export async function getBookOptions() {
+  const res = await axiosClient.get('/digital-docs/book-options');
+  return res?.data?.items || [];
+}
+
+export async function uploadDigitalDoc(formData) {
+  const res = await axiosClient.post('/digital-docs', formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+    timeout: 60000,
+  });
+  return res?.data || null;
+}
+
+export async function getReadingProgress(docId) {
+  const res = await axiosClient.get(`/digital-docs/${docId}/progress`);
+  return res?.data || { lastReadPage: 1, bookmarks: [], highlights: [] };
+}
+
+export async function saveReadingProgress(docId, payload) {
+  const res = await axiosClient.put(`/digital-docs/${docId}/progress`, payload);
+  return res?.data || null;
+}
+
+export function buildStreamPdfUrl(docId, token, preview = false) {
+  const base = getApiBaseUrl();
+  const params = new URLSearchParams();
+  if (token) params.set('token', token);
+  if (preview) params.set('preview', '1');
+  const qs = params.toString();
+  return `${base}/digital-docs/${docId}/stream${qs ? `?${qs}` : ''}`;
+}
+
+export function buildDownloadPdfUrl(docId, token) {
+  const base = getApiBaseUrl();
+  const params = new URLSearchParams();
+  if (token) params.set('token', token);
+  const qs = params.toString();
+  return `${base}/digital-docs/${docId}/download${qs ? `?${qs}` : ''}`;
+}

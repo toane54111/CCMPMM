@@ -1,0 +1,153 @@
+const fs = require('fs');
+const path = require('path');
+const express = require('express');
+const multer = require('multer');
+const env = require('../../config/env');
+const { sendSuccess, asyncHandler, AppError } = require('../../shared/utils/apiResponse');
+const { authenticate } = require('../../shared/middlewares/auth.middleware');
+const { authorize } = require('../../shared/middlewares/rbac.middleware');
+const { validate } = require('../../shared/middlewares/validate.middleware');
+const {
+  updatePoliciesSchema,
+  updateUserStatusSchema,
+  updateUserReputationSchema,
+} = require('./syllabus.validator');
+const syllabusService = require('./syllabus.service');
+const adminService = require('./admin.service');
+
+if (!fs.existsSync(env.uploadsDir)) {
+  fs.mkdirSync(env.uploadsDir, { recursive: true });
+}
+
+const storage = multer.diskStorage({
+  destination: (_req, _file, cb) => cb(null, env.uploadsDir),
+  filename: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const unique = `${Date.now()}-${Math.round(Math.random() * 1e6)}${ext}`;
+    cb(null, unique);
+  },
+});
+
+const upload = multer({
+  storage,
+  limits: { fileSize: 15 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (['.pdf', '.docx', '.txt', '.md'].includes(ext)) {
+      return cb(null, true);
+    }
+    return cb(new AppError('Chỉ hỗ trợ file .pdf, .docx, .txt hoặc .md', 400, 'INVALID_FILE_TYPE'));
+  },
+});
+
+const router = express.Router();
+
+// ==========================================
+// M5 - AI Syllabus Matcher Endpoints
+// ==========================================
+router.post(
+  '/syllabus/analyze',
+  authenticate,
+  upload.single('file'),
+  asyncHandler(async (req, res) => {
+    const result = await syllabusService.analyzeAndMatchSyllabus({
+      userId: req.user._id,
+      file: req.file || null,
+      syllabusText: req.body?.syllabusText || '',
+      courseCode: req.body?.courseCode || '',
+      courseName: req.body?.courseName || '',
+    });
+    return sendSuccess(res, result, 'Phân tích đề cương và đối chiếu kho sách thành công', 201);
+  })
+);
+
+router.get(
+  '/syllabus/history',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const items = await syllabusService.getSyllabusHistory(req.user, {
+      scope: req.query.scope,
+      limit: req.query.limit,
+    });
+    return sendSuccess(res, items, 'Lấy lịch sử phân tích đề cương thành công');
+  })
+);
+
+router.get(
+  '/syllabus/:id',
+  authenticate,
+  asyncHandler(async (req, res) => {
+    const item = await syllabusService.getSyllabusById(req.params.id, req.user);
+    return sendSuccess(res, item, 'Lấy chi tiết phân tích đề cương thành công');
+  })
+);
+
+// ==========================================
+// M5 - Admin Policies, Users & Analytics
+// ==========================================
+router.get(
+  '/admin/policies',
+  authenticate,
+  authorize('ADMIN', 'LIBRARIAN'),
+  asyncHandler(async (_req, res) => {
+    const policy = await adminService.getAdminPolicies();
+    return sendSuccess(res, policy, 'Lấy chính sách hệ thống thành công');
+  })
+);
+
+router.put(
+  '/admin/policies',
+  authenticate,
+  authorize('ADMIN', 'LIBRARIAN'),
+  validate(updatePoliciesSchema),
+  asyncHandler(async (req, res) => {
+    const updated = await adminService.updateAdminPolicies(req.body);
+    return sendSuccess(res, updated, 'Cập nhật chính sách hệ thống thành công');
+  })
+);
+
+router.get(
+  '/admin/users',
+  authenticate,
+  authorize('ADMIN'),
+  asyncHandler(async (req, res) => {
+    const data = await adminService.listAdminUsers(req.query);
+    return sendSuccess(res, data, 'Lấy danh sách người dùng thành công');
+  })
+);
+
+router.patch(
+  '/admin/users/:id/status',
+  authenticate,
+  authorize('ADMIN'),
+  validate(updateUserStatusSchema),
+  asyncHandler(async (req, res) => {
+    const updated = await adminService.updateAdminUserStatus(req.params.id, req.body, req.user);
+    return sendSuccess(res, updated, 'Cập nhật trạng thái tài khoản thành công');
+  })
+);
+
+router.patch(
+  '/admin/users/:id/reputation',
+  authenticate,
+  authorize('ADMIN'),
+  validate(updateUserReputationSchema),
+  asyncHandler(async (req, res) => {
+    const updated = await adminService.updateAdminUserReputation(req.params.id, req.body, req.user);
+    return sendSuccess(res, updated, 'Điều chỉnh điểm uy tín thành công');
+  })
+);
+
+router.get(
+  '/admin/analytics/dashboard',
+  authenticate,
+  authorize('ADMIN', 'LIBRARIAN'),
+  asyncHandler(async (req, res) => {
+    const data = await adminService.getAnalyticsDashboard({ days: req.query.days });
+    return sendSuccess(res, data, 'Lấy dữ liệu thống kê điều hành thành công');
+  })
+);
+
+module.exports = {
+  router,
+};

@@ -1,0 +1,111 @@
+const express = require('express');
+const { authenticate, optionalAuthenticate } = require('../../shared/middlewares/auth.middleware');
+const { authorize } = require('../../shared/middlewares/rbac.middleware');
+const { validate } = require('../../shared/middlewares/validate.middleware');
+const controller = require('./m1.controller');
+const validator = require('./m1.validator');
+const { registerCronJobs } = require('./m1.cron');
+
+const router = express.Router();
+
+// Catalog & Inventory
+router.get('/books', optionalAuthenticate, controller.listBooks);
+router.get('/books/:id', optionalAuthenticate, controller.getBookDetail);
+router.post(
+  '/books',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.createBookSchema),
+  controller.createBook
+);
+router.put(
+  '/books/:id',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.updateBookSchema),
+  controller.updateBook
+);
+router.post(
+  '/books/:id/copies',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.createCopiesSchema),
+  controller.createBookCopies
+);
+router.get(
+  '/books/:id/copies/qr-sheet',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  controller.getBookCopiesQrSheet
+);
+router.patch(
+  '/copies/:copyId',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.updateCopySchema),
+  controller.updateBookCopy
+);
+router.get(
+  '/copies/by-code/:code',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  controller.lookupCopyByCode
+);
+
+// Reservations
+router.post(
+  '/reservations',
+  authenticate,
+  validate(validator.createReservationSchema),
+  controller.createReservation
+);
+router.get('/reservations/my', authenticate, controller.getMyReservations);
+router.delete('/reservations/:id', authenticate, controller.cancelReservation);
+
+// Loans & POS
+router.post(
+  '/loans/preview-student-qr',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.previewStudentQrSchema),
+  controller.previewStudentQr
+);
+router.post(
+  '/loans/checkout',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.checkoutSchema),
+  controller.checkoutLoans
+);
+router.post(
+  '/loans/return-copy',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.returnCopySchema),
+  controller.returnCopy
+);
+router.post('/loans/items/:itemId/renew', authenticate, controller.renewLoanItem);
+router.get('/loans/my', authenticate, controller.getMyLoans);
+router.get('/loans/all', authenticate, authorize('LIBRARIAN', 'ADMIN'), controller.getAllLoans);
+
+// Fines
+router.get('/fines/my', authenticate, controller.getMyFines);
+router.get('/fines/all', authenticate, authorize('LIBRARIAN', 'ADMIN'), controller.getAllFines);
+router.post(
+  '/fines/:id/pay-vietqr-mock',
+  authenticate,
+  validate(validator.finePaymentSchema),
+  controller.payFineVietQrMock
+);
+router.post(
+  '/fines/:id/pay-cash',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.finePaymentSchema),
+  controller.payFineCash
+);
+
+module.exports = {
+  router,
+  registerCronJobs,
+};

@@ -1,0 +1,861 @@
+const fs = require('fs');
+const path = require('path');
+const mammoth = require('mammoth');
+const { BookTitle, DigitalDocument, SyllabusAnalysis } = require('../../models');
+const { AppError } = require('../../shared/utils/apiResponse');
+const { getBookAvailabilityMap, formatShelfLocation } = require('../../shared/services/availability.service');
+const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
+const {
+  normalizeText,
+  tokenize,
+  computeKeywordScore,
+  hybridRankItems,
+} = require('../../shared/services/vectorSearch.service');
+
+let pdfjsLibPromise = null;
+async function getPdfJs() {
+  if (!pdfjsLibPromise) {
+    pdfjsLibPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
+  }
+  return pdfjsLibPromise;
+}
+
+const STOPWORDS = new Set([
+  'va', 'cua', 'cho', 'trong', 'voi', 'cac', 'nhung', 'mot', 'tai', 'tu', 'den',
+  'la', 've', 'theo', 'hoc', 'phan', 'mon', 'tuan', 'chuong', 'bai', 'gioi', 'thieu',
+  'tong', 'quan', 'co', 'ban', 'nang', 'cao', 'ung', 'dung', 'the', 'and', 'of', 'for',
+  'in', 'to', 'with', 'introduction', 'overview', 'chapter', 'week', 'module', 'topic',
+  'thuat', 'truyen', 'thong', 'nghe', 'su', 'cach', 'giai', 'phap', 'thiet', 'ke',
+]);
+
+const SHORT_DOMAIN_TOKENS = new Set(['ai', 'os', 'db', 'io', 'qa', 'qc', 'ml', 'ui', 'ux']);
+
+function isAdequateTopicMatch(week, rankEntry, item) {
+  if (!rankEntry || !item) return false;
+  const queryText = [week.topicTitle, ...(week.keywords || [])].filter(Boolean).join(' ');
+  const domainTokens = Array.from(
+    new Set(
+      tokenize(queryText).filter(
+        (t) => !STOPWORDS.has(t) && (t.length >= 3 || SHORT_DOMAIN_TOKENS.has(t))
+      )
+    )
+  );
+
+  const coreText = [
+    item.title,
+    item.category,
+    Array.isArray(item.keywords) ? item.keywords.join(' ') : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
+  const fullText = `${coreText} ${item.description || ''} ${item.tableOfContents || ''}`;
+
+  const coreTokenSet = new Set(tokenize(coreText));
+  const fullTokenSet = new Set(tokenize(fullText));
+
+  let coreHits = 0;
+  let fullHits = 0;
+  for (const tok of domainTokens) {
+    if (coreTokenSet.has(tok)) coreHits += 1;
+    if (fullTokenSet.has(tok)) fullHits += 1;
+  }
+
+  const coverage = domainTokens.length > 0 ? fullHits / domainTokens.length : 0;
+
+  // Require real domain overlap (prevents 1-word generic syllable false positives)
+  if (domainTokens.length >= 2) {
+    const hasSolidOverlap = coreHits >= 2 || (fullHits >= 2 && coverage >= 0.35);
+    const hasHighSemanticMatch = rankEntry.cosineScore >= 0.58 && coreHits >= 1;
+    return (
+      (hasSolidOverlap && rankEntry.keywordScore >= 0.9) ||
+      hasHighSemanticMatch
+    );
+  }
+
+  return coreHits >= 1 && rankEntry.keywordScore >= 1.2;
+}
+
+async function extractPdfTextFromFile(filePath) {
+  const pdfjs = await getPdfJs();
+  const rawBuffer = await fs.promises.readFile(filePath);
+  const loadingTask = pdfjs.getDocument({
+    data: new Uint8Array(rawBuffer),
+    useSystemFonts: true,
+    verbosity: 0,
+  });
+  const pdfDoc = await loadingTask.promise;
+  const pages = [];
+  const total = pdfDoc.numPages || 0;
+  for (let i = 1; i <= total; i += 1) {
+    const page = await pdfDoc.getPage(i);
+    const content = await page.getTextContent();
+    const strings = content.items.map((item) => item.str || '').filter(Boolean);
+    pages.push(strings.join(' '));
+  }
+  if (typeof pdfDoc.destroy === 'function') {
+    await pdfDoc.destroy();
+  }
+  return pages.join('\n');
+}
+
+async function extractSyllabusText(file, syllabusText = '') {
+  let fileText = '';
+  let sourceFileName = 'syllabus-text';
+
+  if (file) {
+    sourceFileName = file.originalname || path.basename(file.path);
+    const ext = path.extname(sourceFileName).toLowerCase();
+    try {
+      if (ext === '.pdf') {
+        fileText = await extractPdfTextFromFile(file.path);
+      } else if (ext === '.docx') {
+        const res = await mammoth.extractRawText({ path: file.path });
+        fileText = res?.value || '';
+      } else if (ext === '.txt' || ext === '.md') {
+        fileText = await fs.promises.readFile(file.path, 'utf8');
+      } else {
+        throw new AppError(
+          'Định dạng tệp không được hỗ trợ. Vui lòng tải lên .pdf, .docx hoặc .txt',
+          400,
+          'UNSUPPORTED_FILE_TYPE'
+        );
+      }
+    } finally {
+      fs.promises.unlink(file.path).catch(() => {});
+    }
+  }
+
+  const combined = [fileText.trim(), String(syllabusText || '').trim()].filter(Boolean).join('\n\n');
+  if (!combined || combined.length < 10) {
+    throw new AppError(
+      'Nội dung đề cương quá ngắn hoặc không thể đọc được. Vui lòng kiểm tra file hoặc dán nội dung đề cương.',
+      400,
+      'EMPTY_SYLLABUS'
+    );
+  }
+
+  return { rawText: combined, sourceFileName };
+}
+
+function extractKeywordsFromText(text, maxCount = 6) {
+  const tokens = tokenize(text).filter((t) => t.length >= 2 && !STOPWORDS.has(t));
+  const unique = [];
+  const seen = new Set();
+  for (const tok of tokens) {
+    if (!seen.has(tok)) {
+      seen.add(tok);
+      unique.push(tok);
+      if (unique.length >= maxCount) break;
+    }
+  }
+  return unique;
+}
+
+function parseReferenceLine(line) {
+  const cleaned = line
+    .replace(/^\s*(?:\[\d+\]|\d+[.)]|[-*•])\s*/, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (cleaned.length < 6) return null;
+
+  const isbnMatch = cleaned.match(/(?:ISBN(?:-1[03])?:?\s*)?((?:97[89][-\s]?)?(?:\d[-\s]?){9,12}[\dXx])/i);
+  const isbn = isbnMatch ? isbnMatch[1].replace(/[-\s]/g, '').toUpperCase() : '';
+
+  let withoutIsbn = isbnMatch ? cleaned.replace(isbnMatch[0], '').trim() : cleaned;
+  withoutIsbn = withoutIsbn.replace(/[,;.\-\s]+$/, '').trim();
+
+  let authors = '';
+  let rawTitle = withoutIsbn;
+
+  const dashSplit = withoutIsbn.split(/\s+[–—-]\s+/);
+  if (dashSplit.length >= 2) {
+    if (dashSplit[0].length <= 60 && dashSplit[1].length >= 6) {
+      authors = dashSplit[0].trim();
+      rawTitle = dashSplit.slice(1).join(' - ').trim();
+    }
+  } else {
+    const commaAuthor = withoutIsbn.match(/^([^.(]+)\s*\((?:19|20)\d{2}\)[.,:\s]+(.+)$/);
+    if (commaAuthor) {
+      authors = commaAuthor[1].trim();
+      rawTitle = commaAuthor[2].trim();
+    }
+  }
+
+  rawTitle = rawTitle.replace(/^["'“”]|["'“”]$/g, '').trim();
+  if (!rawTitle || rawTitle.length < 4) return null;
+
+  return {
+    rawTitle,
+    authors,
+    isbn,
+  };
+}
+
+function heuristicParseSyllabus(rawText, hints = {}) {
+  const lines = String(rawText)
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+
+  let courseCode = String(hints.courseCode || '').trim();
+  let courseName = String(hints.courseName || '').trim();
+
+  if (!courseCode) {
+    for (const line of lines.slice(0, 15)) {
+      const m = line.match(/(?:Mã\s*(?:môn|học\s*phần)|Course\s*Code)\s*[:\-]\s*([A-Z0-9_-]{3,16})/i);
+      if (m) {
+        courseCode = m[1].toUpperCase();
+        break;
+      }
+    }
+  }
+  if (!courseCode) {
+    const codeMatch = rawText.slice(0, 800).match(/\b([A-Z]{2,5}\d{3,4})\b/);
+    if (codeMatch) courseCode = codeMatch[1];
+  }
+
+  if (!courseName) {
+    for (const line of lines.slice(0, 15)) {
+      const m = line.match(/(?:Tên\s*(?:môn|học\s*phần)|Môn\s*học|Course\s*Name|Đề\s*cương)\s*[:\-]\s*(.+)/i);
+      if (m && m[1].trim().length >= 3) {
+        courseName = m[1].trim();
+        break;
+      }
+    }
+  }
+  if (!courseName && lines.length > 0) {
+    courseName = lines[0].replace(/^(?:ĐỀ CƯƠNG CHI TIẾT|SYLLABUS)\s*[:\-]?\s*/i, '').trim() || 'Đề cương môn học';
+  }
+
+  const extractedReferences = [];
+  const weeklyTopics = [];
+
+  let inRefsSection = false;
+  let inTopicsSection = false;
+
+  for (const line of lines) {
+    const norm = normalizeText(line);
+
+    if (
+      /^(tai lieu tham khao|giao trinh|tai lieu hoc tap|references|textbooks|bibliography)/.test(norm) ||
+      norm.includes('tai lieu tham khao') ||
+      norm.includes('giao trinh chinh')
+    ) {
+      inRefsSection = true;
+      inTopicsSection = false;
+      continue;
+    }
+
+    if (
+      /^(noi dung|ke hoach giang day|chuong trinh|chu de|weekly|schedule|course outline|phan bo)/.test(norm)
+    ) {
+      inTopicsSection = true;
+      inRefsSection = false;
+      continue;
+    }
+
+    const weekMatch = line.match(
+      /^(?:Tuần|Tuan|Week|Buổi|Buoi|Chương|Chuong|Chủ đề|Chu de|Module)\s*(\d+(?:\s*[-–]\s*\d+)?)\s*[:.\-–]?\s*(.+)$/i
+    );
+    if (weekMatch) {
+      inRefsSection = false;
+      const weekLabel = `Tuần ${weekMatch[1].replace(/\s+/g, '')}`;
+      const topicTitle = weekMatch[2].trim();
+      if (topicTitle.length >= 3) {
+        weeklyTopics.push({
+          weekLabel,
+          topicTitle,
+          keywords: extractKeywordsFromText(topicTitle),
+        });
+      }
+      continue;
+    }
+
+    const hasIsbn = /ISBN/i.test(line) || /\b97[89][\d-]{9,14}\b/.test(line);
+    if (inRefsSection || hasIsbn) {
+      const ref = parseReferenceLine(line);
+      if (ref) {
+        extractedReferences.push(ref);
+      }
+      continue;
+    }
+
+    if (inTopicsSection) {
+      const topicClean = line.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim();
+      if (topicClean.length >= 5) {
+        weeklyTopics.push({
+          weekLabel: `Chủ đề ${weeklyTopics.length + 1}`,
+          topicTitle: topicClean,
+          keywords: extractKeywordsFromText(topicClean),
+        });
+      }
+    }
+  }
+
+  if (weeklyTopics.length === 0) {
+    const candidateLines = lines
+      .filter((l) => l.length >= 8 && !/^(mã|tên|giảng viên|khoa|tín chỉ|course|instructor)/i.test(l))
+      .slice(0, 8);
+    candidateLines.forEach((l, idx) => {
+      const clean = l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim();
+      if (clean.length >= 5) {
+        weeklyTopics.push({
+          weekLabel: `Tuần ${idx + 1}`,
+          topicTitle: clean,
+          keywords: extractKeywordsFromText(clean),
+        });
+      }
+    });
+  }
+
+  return {
+    courseCode,
+    courseName,
+    extractedReferences: extractedReferences.slice(0, 20),
+    weeklyTopics: weeklyTopics.slice(0, 20),
+  };
+}
+
+async function parseSyllabusStructure(rawText, hints = {}) {
+  const clipped = String(rawText).slice(0, 14000);
+
+  const schema = {
+    type: 'object',
+    properties: {
+      courseCode: { type: 'string' },
+      courseName: { type: 'string' },
+      extractedReferences: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            rawTitle: { type: 'string' },
+            authors: { type: 'string' },
+            isbn: { type: 'string' },
+          },
+          required: ['rawTitle'],
+        },
+      },
+      weeklyTopics: {
+        type: 'array',
+        items: {
+          type: 'object',
+          properties: {
+            weekLabel: { type: 'string' },
+            topicTitle: { type: 'string' },
+            keywords: {
+              type: 'array',
+              items: { type: 'string' },
+            },
+          },
+          required: ['weekLabel', 'topicTitle'],
+        },
+      },
+    },
+    required: ['courseCode', 'courseName', 'extractedReferences', 'weeklyTopics'],
+  };
+
+  const systemPrompt =
+    'Bạn là trợ lý học vụ thư viện đại học. Hãy trích xuất chính xác mã môn, tên môn, danh sách giáo trình/tài liệu tham khảo (rawTitle, authors, isbn nếu có) và danh sách chủ đề từng tuần học (weekLabel, topicTitle, keywords) từ đề cương môn học. Chỉ trích xuất những gì có trong văn bản, không tự bịa thêm sách.';
+
+  const userPrompt = `Gợi ý từ người dùng: courseCode="${hints.courseCode || ''}", courseName="${hints.courseName || ''}".\n\nNội dung đề cương:\n${clipped}`;
+
+  const parsed = await generateStructuredJson({
+    systemPrompt,
+    userPrompt,
+    schema,
+    fallbackFn: () => heuristicParseSyllabus(rawText, hints),
+  });
+
+  const fallback = heuristicParseSyllabus(rawText, hints);
+
+  const courseCode = String(hints.courseCode || parsed?.courseCode || fallback.courseCode || '').trim();
+  const courseName = String(hints.courseName || parsed?.courseName || fallback.courseName || 'Đề cương môn học').trim();
+
+  const refsSource =
+    Array.isArray(parsed?.extractedReferences) && parsed.extractedReferences.length > 0
+      ? parsed.extractedReferences
+      : fallback.extractedReferences;
+
+  const topicsSource =
+    Array.isArray(parsed?.weeklyTopics) && parsed.weeklyTopics.length > 0
+      ? parsed.weeklyTopics
+      : fallback.weeklyTopics;
+
+  const extractedReferences = refsSource
+    .filter((r) => r && r.rawTitle && String(r.rawTitle).trim().length >= 3)
+    .map((r) => ({
+      rawTitle: String(r.rawTitle).trim(),
+      authors: String(r.authors || '').trim(),
+      isbn: String(r.isbn || '').replace(/[-\s]/g, '').trim(),
+      matchedInLibrary: false,
+    }));
+
+  const weeklyTopics = topicsSource
+    .filter((t) => t && t.topicTitle && String(t.topicTitle).trim().length >= 3)
+    .map((t, idx) => {
+      const topicTitle = String(t.topicTitle).trim();
+      const kw =
+        Array.isArray(t.keywords) && t.keywords.length > 0
+          ? t.keywords.map((k) => String(k).trim()).filter(Boolean)
+          : extractKeywordsFromText(topicTitle);
+      return {
+        weekLabel: String(t.weekLabel || `Tuần ${idx + 1}`).trim(),
+        topicTitle,
+        keywords: kw,
+      };
+    });
+
+  return {
+    courseCode,
+    courseName,
+    extractedReferences,
+    weeklyTopics,
+  };
+}
+
+function cleanIsbn(isbn = '') {
+  return String(isbn || '').replace(/[^0-9Xx]/g, '').toUpperCase();
+}
+
+function buildBookSearchableText(book) {
+  return [
+    book.title,
+    Array.isArray(book.authors) ? book.authors.join(' ') : '',
+    book.category,
+    Array.isArray(book.keywords) ? book.keywords.join(' ') : '',
+    book.description,
+    book.tableOfContents,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function buildDigitalSearchableText(doc) {
+  return [
+    doc.title,
+    Array.isArray(doc.authors) ? doc.authors.join(' ') : '',
+    doc.category,
+    Array.isArray(doc.keywords) ? doc.keywords.join(' ') : '',
+    doc.description,
+  ]
+    .filter(Boolean)
+    .join(' ');
+}
+
+function computeExplicitReferenceScore(ref, item) {
+  const normRefTitle = normalizeText(ref.rawTitle);
+  const normItemTitle = normalizeText(item.title);
+  if (!normRefTitle || !normItemTitle) return 0;
+
+  if (normRefTitle === normItemTitle) return 5.0;
+  if (normItemTitle.includes(normRefTitle) || normRefTitle.includes(normItemTitle)) {
+    return 3.8;
+  }
+
+  const titleScore = computeKeywordScore(ref.rawTitle, item.title);
+  const authorText = Array.isArray(item.authors) ? item.authors.join(' ') : '';
+  const authorScore = ref.authors ? computeKeywordScore(ref.authors, authorText) : 0;
+
+  const refTokens = new Set(tokenize(ref.rawTitle).filter((t) => !STOPWORDS.has(t)));
+  const itemTokens = new Set(tokenize(item.title).filter((t) => !STOPWORDS.has(t)));
+  let overlap = 0;
+  for (const t of refTokens) {
+    if (itemTokens.has(t)) overlap += 1;
+  }
+  const tokenCoverage = refTokens.size > 0 ? overlap / refTokens.size : 0;
+
+  if (tokenCoverage < 0.35 && titleScore < 1.2) {
+    return 0;
+  }
+  return titleScore + authorScore * 0.5 + tokenCoverage * 1.5;
+}
+
+async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode, courseName }) {
+  const { rawText, sourceFileName } = await extractSyllabusText(file, syllabusText);
+  const parsed = await parseSyllabusStructure(rawText, { courseCode, courseName });
+
+  const [allBooks, allDigitalDocs] = await Promise.all([
+    BookTitle.find({}).select('-textSearchLang').lean(),
+    DigitalDocument.find({}).select('-textSearchLang').lean(),
+  ]);
+
+  const bookMap = new Map(allBooks.map((b) => [String(b._id), b]));
+  const docByIdMap = new Map(allDigitalDocs.map((d) => [String(d._id), d]));
+  const docByBookIdMap = new Map();
+  for (const doc of allDigitalDocs) {
+    if (doc.linkedBookTitleId) {
+      docByBookIdMap.set(String(doc.linkedBookTitleId), doc);
+    }
+  }
+
+  // Candidate registry keyed by "book:<id>" or "doc:<id>"
+  const candidateMap = new Map();
+
+  function upsertCandidate({
+    key,
+    bookTitleId = null,
+    digitalDocumentId = null,
+    matchedTitle,
+    matchSource,
+    weekLabel,
+    relevanceScore,
+    aiReason,
+  }) {
+    const existing = candidateMap.get(key);
+    if (!existing) {
+      candidateMap.set(key, {
+        bookTitleId,
+        digitalDocumentId,
+        matchedTitle,
+        matchSource,
+        relevantWeeks: weekLabel ? [weekLabel] : [],
+        relevanceScore,
+        aiReason,
+      });
+      return;
+    }
+
+    if (matchSource === 'EXPLICIT_REFERENCE') {
+      existing.matchSource = 'EXPLICIT_REFERENCE';
+    }
+    if (weekLabel && !existing.relevantWeeks.includes(weekLabel)) {
+      existing.relevantWeeks.push(weekLabel);
+    }
+    if (relevanceScore > existing.relevanceScore) {
+      existing.relevanceScore = relevanceScore;
+      existing.aiReason = aiReason;
+    }
+    if (!existing.digitalDocumentId && digitalDocumentId) {
+      existing.digitalDocumentId = digitalDocumentId;
+    }
+  }
+
+  const outOfStockExplicitBookIds = new Set();
+
+  // TIER 1: Explicit References matching (ISBN, $text, fuzzy Vietnamese title/author)
+  for (const ref of parsed.extractedReferences) {
+    const refIsbn = cleanIsbn(ref.isbn);
+    let bestBook = null;
+    let bestBookScore = 0;
+
+    if (refIsbn) {
+      bestBook = allBooks.find((b) => cleanIsbn(b.isbn) === refIsbn) || null;
+      if (bestBook) bestBookScore = 10;
+    }
+
+    if (!bestBook) {
+      // Try Mongo $text prefilter if available, then score with normalized Vietnamese matcher
+      let textMatchedIds = new Set();
+      try {
+        const textResults = await BookTitle.find(
+          { $text: { $search: ref.rawTitle } },
+          { score: { $meta: 'textScore' } }
+        )
+          .sort({ score: { $meta: 'textScore' } })
+          .limit(5)
+          .select('_id')
+          .lean();
+        textMatchedIds = new Set(textResults.map((r) => String(r._id)));
+      } catch (_e) {
+        // Ignore if text index not ready
+      }
+
+      for (const book of allBooks) {
+        let score = computeExplicitReferenceScore(ref, book);
+        if (score > 0 && textMatchedIds.has(String(book._id))) {
+          score += 0.4;
+        }
+        if (score > bestBookScore) {
+          bestBookScore = score;
+          bestBook = book;
+        }
+      }
+    }
+
+    let bestDoc = null;
+    let bestDocScore = 0;
+    if (!bestBook || bestBookScore < 1.5) {
+      for (const doc of allDigitalDocs) {
+        const score = computeExplicitReferenceScore(ref, doc);
+        if (score > bestDocScore) {
+          bestDocScore = score;
+          bestDoc = doc;
+        }
+      }
+    }
+
+    if (bestBook && bestBookScore >= 1.25) {
+      ref.matchedInLibrary = true;
+      const linkedDoc = docByBookIdMap.get(String(bestBook._id));
+      upsertCandidate({
+        key: `book:${bestBook._id}`,
+        bookTitleId: bestBook._id,
+        digitalDocumentId: linkedDoc ? linkedDoc._id : null,
+        matchedTitle: bestBook.title,
+        matchSource: 'EXPLICIT_REFERENCE',
+        weekLabel: 'Tài liệu đề cương',
+        relevanceScore: Number(bestBookScore.toFixed(3)),
+        aiReason: refIsbn && cleanIsbn(bestBook.isbn) === refIsbn
+          ? `Khớp chính xác ISBN ${bestBook.isbn} trong danh mục đề cương`
+          : `Khớp tài liệu tham khảo "${ref.rawTitle}" trong đề cương`,
+      });
+      if ((bestBook.availableCopies || 0) === 0) {
+        outOfStockExplicitBookIds.add(String(bestBook._id));
+      }
+    } else if (bestDoc && bestDocScore >= 1.25) {
+      ref.matchedInLibrary = true;
+      if (bestDoc.linkedBookTitleId && bookMap.has(String(bestDoc.linkedBookTitleId))) {
+        const linkedBook = bookMap.get(String(bestDoc.linkedBookTitleId));
+        upsertCandidate({
+          key: `book:${linkedBook._id}`,
+          bookTitleId: linkedBook._id,
+          digitalDocumentId: bestDoc._id,
+          matchedTitle: linkedBook.title,
+          matchSource: 'EXPLICIT_REFERENCE',
+          weekLabel: 'Tài liệu đề cương',
+          relevanceScore: Number(bestDocScore.toFixed(3)),
+          aiReason: `Khớp bản số liên kết với giáo trình "${ref.rawTitle}"`,
+        });
+        if ((linkedBook.availableCopies || 0) === 0) {
+          outOfStockExplicitBookIds.add(String(linkedBook._id));
+        }
+      } else {
+        upsertCandidate({
+          key: `doc:${bestDoc._id}`,
+          bookTitleId: null,
+          digitalDocumentId: bestDoc._id,
+          matchedTitle: bestDoc.title,
+          matchSource: 'EXPLICIT_REFERENCE',
+          weekLabel: 'Tài liệu đề cương',
+          relevanceScore: Number(bestDocScore.toFixed(3)),
+          aiReason: `Khớp tài liệu số "${ref.rawTitle}" trong kho PDF`,
+        });
+      }
+    }
+  }
+
+  // TIER 2: Weekly topics Hybrid Vector + Keyword RRF matching
+  const unmatchedTopics = [];
+
+  for (const week of parsed.weeklyTopics) {
+    const queryText = [week.topicTitle, ...(week.keywords || [])].filter(Boolean).join(' ');
+    const queryEmbedding = await embedText(queryText);
+
+    const rankedBooks = hybridRankItems({
+      queryText,
+      queryEmbedding,
+      items: allBooks,
+      getText: buildBookSearchableText,
+      getEmbedding: (b) => b.embedding || [],
+      topK: 3,
+    }).filter((r) => isAdequateTopicMatch(week, r, r.item));
+
+    const rankedDocs = hybridRankItems({
+      queryText,
+      queryEmbedding,
+      items: allDigitalDocs,
+      getText: buildDigitalSearchableText,
+      getEmbedding: (d) => d.embedding || [],
+      topK: 2,
+    }).filter((r) => isAdequateTopicMatch(week, r, r.item));
+
+    if (rankedBooks.length === 0 && rankedDocs.length === 0) {
+      unmatchedTopics.push({
+        topicTitle: week.topicTitle,
+        suggestedPurchaseTitle: `Giáo trình / Tài liệu tham khảo: ${week.topicTitle}`,
+      });
+      continue;
+    }
+
+    for (const r of rankedBooks.slice(0, 2)) {
+      const book = r.item;
+      const linkedDoc = docByBookIdMap.get(String(book._id));
+      upsertCandidate({
+        key: `book:${book._id}`,
+        bookTitleId: book._id,
+        digitalDocumentId: linkedDoc ? linkedDoc._id : null,
+        matchedTitle: book.title,
+        matchSource: 'TOPIC_SEMANTIC',
+        weekLabel: `${week.weekLabel}: ${week.topicTitle}`,
+        relevanceScore: Number((r.score * 10 + r.keywordScore * 0.5 + r.cosineScore).toFixed(3)),
+        aiReason: `Phù hợp chủ đề ${week.weekLabel} (${week.topicTitle}) qua đối chiếu ngữ nghĩa & từ khóa`,
+      });
+    }
+
+    for (const r of rankedDocs.slice(0, 1)) {
+      const doc = r.item;
+      if (doc.linkedBookTitleId && candidateMap.has(`book:${doc.linkedBookTitleId}`)) {
+        continue;
+      }
+      if (doc.linkedBookTitleId && bookMap.has(String(doc.linkedBookTitleId))) {
+        const linkedBook = bookMap.get(String(doc.linkedBookTitleId));
+        upsertCandidate({
+          key: `book:${linkedBook._id}`,
+          bookTitleId: linkedBook._id,
+          digitalDocumentId: doc._id,
+          matchedTitle: linkedBook.title,
+          matchSource: 'TOPIC_SEMANTIC',
+          weekLabel: `${week.weekLabel}: ${week.topicTitle}`,
+          relevanceScore: Number((r.score * 10 + r.keywordScore * 0.5 + r.cosineScore).toFixed(3)),
+          aiReason: `Tài liệu số liên kết phù hợp ${week.weekLabel} (${week.topicTitle})`,
+        });
+      } else {
+        upsertCandidate({
+          key: `doc:${doc._id}`,
+          bookTitleId: null,
+          digitalDocumentId: doc._id,
+          matchedTitle: doc.title,
+          matchSource: 'TOPIC_SEMANTIC',
+          weekLabel: `${week.weekLabel}: ${week.topicTitle}`,
+          relevanceScore: Number((r.score * 10 + r.keywordScore * 0.5 + r.cosineScore).toFixed(3)),
+          aiReason: `Tài liệu PDF phù hợp ${week.weekLabel} (${week.topicTitle})`,
+        });
+      }
+    }
+  }
+
+  // TIER 3: Real-time inventory enrichment + Substitutes
+  const bookIds = Array.from(candidateMap.values())
+    .map((c) => c.bookTitleId)
+    .filter(Boolean);
+  const availabilityMap = await getBookAvailabilityMap(bookIds);
+
+  const inStockBooks = allBooks.filter((b) => (b.availableCopies || 0) > 0);
+  const matchedRecommendations = [];
+
+  for (const cand of candidateMap.values()) {
+    if (cand.bookTitleId) {
+      const book = bookMap.get(String(cand.bookTitleId));
+      const avail = availabilityMap.get(String(cand.bookTitleId)) || {
+        availableCopies: book?.availableCopies || 0,
+        shelfLocationLabel: formatShelfLocation(book?.defaultShelfLocation),
+        earliestReturnDate: null,
+        linkedDigitalDocId: null,
+      };
+
+      const isAvailable = (avail.availableCopies || 0) > 0;
+      const digitalDocumentId = cand.digitalDocumentId || avail.linkedDigitalDocId || null;
+
+      let substituteBooks = [];
+      if (!isAvailable && book) {
+        const sameCategoryPool = inStockBooks.filter(
+          (b) =>
+            String(b._id) !== String(book._id) &&
+            normalizeText(b.category) === normalizeText(book.category)
+        );
+        const searchPool = sameCategoryPool.length > 0 ? sameCategoryPool : inStockBooks.filter((b) => String(b._id) !== String(book._id));
+        const rankedSubs = hybridRankItems({
+          queryText: buildBookSearchableText(book),
+          queryEmbedding: Array.isArray(book.embedding) ? book.embedding : [],
+          items: searchPool,
+          getText: buildBookSearchableText,
+          getEmbedding: (b) => b.embedding || [],
+          topK: 2,
+        });
+        substituteBooks = rankedSubs.slice(0, 2).map((s) => ({
+          bookTitleId: s.item._id,
+          title: s.item.title,
+          availableCopies: s.item.availableCopies || 0,
+          shelfLocationLabel: formatShelfLocation(s.item.defaultShelfLocation),
+        }));
+      }
+
+      matchedRecommendations.push({
+        bookTitleId: cand.bookTitleId,
+        digitalDocumentId,
+        matchedTitle: cand.matchedTitle,
+        matchSource: cand.matchSource,
+        relevantWeeks: cand.relevantWeeks,
+        relevanceScore: cand.relevanceScore,
+        aiReason: cand.aiReason,
+        availabilityStatus: isAvailable ? 'IN_STOCK' : 'OUT_OF_STOCK',
+        availableCopiesSnapshot: avail.availableCopies || 0,
+        shelfLocationLabel: avail.shelfLocationLabel || '',
+        earliestReturnDate: !isAvailable ? avail.earliestReturnDate || null : null,
+        substituteBooks,
+      });
+    } else if (cand.digitalDocumentId) {
+      const doc = docByIdMap.get(String(cand.digitalDocumentId));
+      matchedRecommendations.push({
+        bookTitleId: null,
+        digitalDocumentId: cand.digitalDocumentId,
+        matchedTitle: doc?.title || cand.matchedTitle,
+        matchSource: cand.matchSource,
+        relevantWeeks: cand.relevantWeeks,
+        relevanceScore: cand.relevanceScore,
+        aiReason: cand.aiReason,
+        availabilityStatus: 'DIGITAL_ONLY',
+        availableCopiesSnapshot: 0,
+        shelfLocationLabel: 'Kho Tài liệu Số (PDF)',
+        earliestReturnDate: null,
+        substituteBooks: [],
+      });
+    }
+  }
+
+  // Sort: EXPLICIT_REFERENCE first, then IN_STOCK / DIGITAL_ONLY, then relevanceScore desc
+  matchedRecommendations.sort((a, b) => {
+    if (a.matchSource !== b.matchSource) {
+      return a.matchSource === 'EXPLICIT_REFERENCE' ? -1 : 1;
+    }
+    return b.relevanceScore - a.relevanceScore;
+  });
+
+  // Increment demandMissCount on any out-of-stock explicit reference BookTitle
+  if (outOfStockExplicitBookIds.size > 0) {
+    await BookTitle.updateMany(
+      { _id: { $in: Array.from(outOfStockExplicitBookIds) } },
+      { $inc: { demandMissCount: 1 } }
+    );
+  }
+
+  const analysis = await SyllabusAnalysis.create({
+    userId,
+    sourceFileName,
+    courseCode: parsed.courseCode,
+    courseName: parsed.courseName,
+    extractedReferences: parsed.extractedReferences,
+    weeklyTopics: parsed.weeklyTopics,
+    matchedRecommendations,
+    unmatchedTopics,
+  });
+
+  return analysis.toObject();
+}
+
+async function getSyllabusHistory(user, { scope = 'mine', limit = 20 } = {}) {
+  const isStaff = ['ADMIN', 'LIBRARIAN'].includes(user.role);
+  const filter = scope === 'all' && isStaff ? {} : { userId: user._id };
+  const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
+
+  return SyllabusAnalysis.find(filter)
+    .sort({ createdAt: -1 })
+    .limit(safeLimit)
+    .populate('userId', 'fullName studentCode role')
+    .lean();
+}
+
+async function getSyllabusById(id, user) {
+  const analysis = await SyllabusAnalysis.findById(id)
+    .populate('userId', 'fullName studentCode role')
+    .lean();
+
+  if (!analysis) {
+    throw new AppError('Không tìm thấy bản phân tích đề cương', 404, 'SYLLABUS_NOT_FOUND');
+  }
+
+  const ownerId = analysis.userId?._id ? String(analysis.userId._id) : String(analysis.userId);
+  const isStaff = ['ADMIN', 'LIBRARIAN', 'LECTURER'].includes(user.role);
+  if (ownerId !== String(user._id) && !isStaff) {
+    throw new AppError('Bạn không có quyền xem bản phân tích đề cương này', 403, 'FORBIDDEN');
+  }
+
+  return analysis;
+}
+
+module.exports = {
+  analyzeAndMatchSyllabus,
+  getSyllabusHistory,
+  getSyllabusById,
+};

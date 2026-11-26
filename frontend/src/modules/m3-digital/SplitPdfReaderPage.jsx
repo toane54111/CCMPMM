@@ -1,0 +1,901 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Document, Page } from 'react-pdf';
+import dayjs from 'dayjs';
+import {
+  Alert,
+  Badge,
+  Button,
+  Card,
+  Divider,
+  Empty,
+  Input,
+  InputNumber,
+  List,
+  Space,
+  Spin,
+  Tabs,
+  Tag,
+  Tooltip,
+  Typography,
+  message,
+} from 'antd';
+import {
+  ArrowLeftOutlined,
+  BookOutlined,
+  CheckCircleOutlined,
+  CloseOutlined,
+  CloudDownloadOutlined,
+  EnvironmentOutlined,
+  EyeOutlined,
+  FilePdfOutlined,
+  HighlightOutlined,
+  LeftOutlined,
+  LockOutlined,
+  MenuFoldOutlined,
+  MenuUnfoldOutlined,
+  PushpinFilled,
+  PushpinOutlined,
+  RightOutlined,
+  RobotOutlined,
+  SyncOutlined,
+  UnlockOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
+} from '@ant-design/icons';
+import { useAuth } from '../../shared/context/AuthContext';
+import { useSocket } from '../../shared/context/SocketContext';
+import { usePdfReaderBridge } from '../../shared/context/PdfReaderBridgeContext';
+import {
+  buildDownloadPdfUrl,
+  buildStreamPdfUrl,
+  getDigitalDoc,
+  getReadingProgress,
+  saveReadingProgress,
+} from './m3Api';
+
+const { Text, Title } = Typography;
+
+// Dynamically load M4 AI Reader Panel without hard-failing if M4 is absent
+const m4Modules = import.meta.glob('../m4-rag-ai/AiReaderPanel.jsx', { eager: true });
+const m4Module = Object.values(m4Modules)[0];
+const AiReaderPanel = m4Module?.default || m4Module?.AiReaderPanel || null;
+
+function escapeHtml(str = '') {
+  return String(str)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function normalizeForMatch(str = '') {
+  return String(str)
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase()
+    .replace(/[^a-z0-9\s]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+function shouldHighlightTextItem(itemStr, quoteSnippet) {
+  if (!itemStr || !quoteSnippet) return false;
+  const normItem = normalizeForMatch(itemStr);
+  const normQuote = normalizeForMatch(quoteSnippet);
+  if (!normItem || !normQuote || normItem.length < 3) return false;
+
+  if (normItem.length >= 6 && normQuote.includes(normItem)) {
+    return true;
+  }
+  if (normQuote.length >= 6 && normItem.includes(normQuote)) {
+    return true;
+  }
+
+  const quoteTokens = normQuote.split(' ').filter((w) => w.length >= 4);
+  if (quoteTokens.length === 0) return false;
+  const itemTokens = new Set(normItem.split(' ').filter((w) => w.length >= 4));
+  let hits = 0;
+  for (const qt of quoteTokens) {
+    if (itemTokens.has(qt)) hits += 1;
+  }
+  return hits >= 2 || (quoteTokens.length === 1 && hits === 1 && normItem.length >= 4);
+}
+
+const ACCESS_META = {
+  PUBLIC_PREVIEW: { label: 'Xem trước công khai', color: 'gold', icon: <EyeOutlined /> },
+  STREAM_ONLY: { label: 'Chỉ đọc trực tuyến (Bảo mật)', color: 'volcano', icon: <LockOutlined /> },
+  ALLOW_DOWNLOAD: { label: 'Cho phép tải xuống', color: 'green', icon: <UnlockOutlined /> },
+};
+
+export default function SplitPdfReaderPage() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { user, token } = useAuth();
+  const { socket, joinDoc } = useSocket();
+  const {
+    activePdfPage,
+    highlightQuote,
+    clearHighlightQuote,
+    setSelectedSnippet,
+    clearSelectedSnippet,
+    registerPdfJumpHandler,
+  } = usePdfReaderBridge();
+
+  const [doc, setDoc] = useState(null);
+  const [loadingDoc, setLoadingDoc] = useState(true);
+  const [docError, setDocError] = useState('');
+
+  const [numPages, setNumPages] = useState(0);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageInput, setPageInput] = useState(1);
+  const [scale, setScale] = useState(1.15);
+  const [tocOpen, setTocOpen] = useState(true);
+
+  const [bookmarks, setBookmarks] = useState([]);
+  const [highlights, setHighlights] = useState([]);
+  const [progressLoaded, setProgressLoaded] = useState(false);
+  const [saveState, setSaveState] = useState('idle'); // 'idle' | 'saving' | 'saved'
+
+  const [previewOnlyMode, setPreviewOnlyMode] = useState(false);
+  const [watermarkTime, setWatermarkTime] = useState(() => dayjs().format('YYYY-MM-DD HH:mm'));
+
+  // Floating selection button state
+  const [selectionPopup, setSelectionPopup] = useState(null);
+
+  const pdfScrollRef = useRef(null);
+  const pageBoxRef = useRef(null);
+  const numPagesRef = useRef(0);
+  const lastSavedPageRef = useRef(1);
+  const currentPageRef = useRef(1);
+
+  useEffect(() => {
+    numPagesRef.current = numPages;
+  }, [numPages]);
+
+  useEffect(() => {
+    currentPageRef.current = currentPage;
+    setPageInput(currentPage);
+  }, [currentPage]);
+
+  // Clear bridge state on unmount or document switch
+  useEffect(() => {
+    return () => {
+      clearSelectedSnippet();
+      clearHighlightQuote();
+    };
+  }, [id, clearSelectedSnippet, clearHighlightQuote]);
+
+  // Update live watermark minute timestamp every 30s
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setWatermarkTime(dayjs().format('YYYY-MM-DD HH:mm'));
+    }, 30000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const fetchDocAndProgress = useCallback(async () => {
+    setLoadingDoc(true);
+    setDocError('');
+    try {
+      const [docData, progressData] = await Promise.all([
+        getDigitalDoc(id),
+        token ? getReadingProgress(id).catch(() => null) : Promise.resolve(null),
+      ]);
+      setDoc(docData);
+      if (progressData) {
+        const startPage = Math.max(1, Number(progressData.lastReadPage) || 1);
+        setCurrentPage(startPage);
+        lastSavedPageRef.current = startPage;
+        setBookmarks(Array.isArray(progressData.bookmarks) ? progressData.bookmarks : []);
+        setHighlights(Array.isArray(progressData.highlights) ? progressData.highlights : []);
+      } else {
+        setCurrentPage(1);
+        lastSavedPageRef.current = 1;
+      }
+      setProgressLoaded(true);
+    } catch (err) {
+      setDocError(err.message || 'Không thể tải thông tin tài liệu PDF');
+    } finally {
+      setLoadingDoc(false);
+    }
+  }, [id, token]);
+
+  useEffect(() => {
+    fetchDocAndProgress();
+  }, [fetchDocAndProgress]);
+
+  // Join doc socket room for live ingestion/chapter updates
+  useEffect(() => {
+    if (!id) return undefined;
+    joinDoc(id);
+    if (!socket) return undefined;
+
+    const handleIngestionUpdate = async (payload) => {
+      if (String(payload?.documentId) !== String(id)) return;
+      try {
+        const refreshed = await getDigitalDoc(id);
+        setDoc(refreshed);
+      } catch (err) {
+        // ignore
+      }
+    };
+
+    socket.on('doc:ingestion_updated', handleIngestionUpdate);
+    return () => {
+      socket.off('doc:ingestion_updated', handleIngestionUpdate);
+    };
+  }, [id, socket, joinDoc]);
+
+  // Register PdfReaderBridge jump handler for M4 citations & quiz links
+  useEffect(() => {
+    return registerPdfJumpHandler((pdfPageNumber) => {
+      const maxP = numPagesRef.current || Number(pdfPageNumber) || 1;
+      const target = Math.max(1, Math.min(Number(pdfPageNumber) || 1, maxP));
+      setCurrentPage(target);
+      setSelectionPopup(null);
+      if (pdfScrollRef.current) {
+        pdfScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    });
+  }, [registerPdfJumpHandler]);
+
+  // Debounced auto-save lastReadPage every 6 seconds
+  useEffect(() => {
+    if (!progressLoaded || !token || !id) return undefined;
+    if (currentPage === lastSavedPageRef.current) return undefined;
+
+    const timer = setTimeout(async () => {
+      setSaveState('saving');
+      try {
+        await saveReadingProgress(id, { lastReadPage: currentPage });
+        lastSavedPageRef.current = currentPage;
+        setSaveState('saved');
+      } catch (err) {
+        setSaveState('idle');
+      }
+    }, 6000);
+
+    return () => clearTimeout(timer);
+  }, [currentPage, progressLoaded, token, id]);
+
+  // Flush unsaved lastReadPage when leaving page
+  useEffect(() => {
+    return () => {
+      if (token && id && currentPageRef.current !== lastSavedPageRef.current) {
+        saveReadingProgress(id, { lastReadPage: currentPageRef.current }).catch(() => {});
+      }
+    };
+  }, [id, token]);
+
+  // Enforce STREAM_ONLY print / save keyboard shortcut guard
+  const isStreamOnly = doc?.accessLevel === 'STREAM_ONLY';
+  useEffect(() => {
+    if (!isStreamOnly) return undefined;
+    const handleKeyDown = (e) => {
+      if ((e.ctrlKey || e.metaKey) && ['p', 's'].includes(e.key.toLowerCase())) {
+        e.preventDefault();
+        message.warning('Tài liệu này ở chế độ STREAM_ONLY, không cho phép in hoặc lưu tệp');
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isStreamOnly]);
+
+  const pdfFileConfig = useMemo(() => {
+    if (!id) return null;
+    const url = buildStreamPdfUrl(id, token, previewOnlyMode);
+    return { url };
+  }, [id, token, previewOnlyMode]);
+
+  const goToPage = useCallback(
+    (targetPage) => {
+      const maxP = numPages || doc?.pageCount || 1;
+      const clamped = Math.max(1, Math.min(Number(targetPage) || 1, maxP));
+      setCurrentPage(clamped);
+      setSelectionPopup(null);
+      if (pdfScrollRef.current) {
+        pdfScrollRef.current.scrollTo({ top: 0, behavior: 'smooth' });
+      }
+    },
+    [numPages, doc?.pageCount]
+  );
+
+  const isCurrentBookmarked = useMemo(
+    () => bookmarks.some((b) => Number(b.pdfPageNumber) === Number(currentPage)),
+    [bookmarks, currentPage]
+  );
+
+  const handleToggleBookmark = async () => {
+    if (!token) {
+      message.info('Vui lòng đăng nhập để lưu đánh dấu trang');
+      return;
+    }
+
+    let nextBookmarks;
+    if (isCurrentBookmarked) {
+      nextBookmarks = bookmarks.filter((b) => Number(b.pdfPageNumber) !== Number(currentPage));
+    } else {
+      const matchingChapter = (doc?.chapters || []).find(
+        (ch) => currentPage >= ch.pdfPageStart && currentPage <= ch.pdfPageEnd
+      );
+      nextBookmarks = [
+        ...bookmarks,
+        {
+          pdfPageNumber: currentPage,
+          label: matchingChapter ? `${matchingChapter.title} (Trang ${currentPage})` : `Trang ${currentPage}`,
+          createdAt: new Date().toISOString(),
+        },
+      ].sort((a, b) => a.pdfPageNumber - b.pdfPageNumber);
+    }
+
+    setBookmarks(nextBookmarks);
+    setSaveState('saving');
+    try {
+      await saveReadingProgress(id, {
+        lastReadPage: currentPage,
+        bookmarks: nextBookmarks,
+      });
+      lastSavedPageRef.current = currentPage;
+      setSaveState('saved');
+      message.success(
+        isCurrentBookmarked ? `Đã bỏ đánh dấu trang ${currentPage}` : `Đã đánh dấu trang ${currentPage}`
+      );
+    } catch (err) {
+      message.error(err.message || 'Không thể lưu đánh dấu trang');
+      setSaveState('idle');
+    }
+  };
+
+  // Custom text renderer for M4 citation quote highlighting
+  const customTextRenderer = useCallback(
+    ({ str }) => {
+      const escaped = escapeHtml(str);
+      if (!highlightQuote || Number(currentPage) !== Number(activePdfPage)) {
+        return escaped;
+      }
+      if (shouldHighlightTextItem(str, highlightQuote)) {
+        return `<mark data-smartlib-highlight="true" style="background-color: rgba(250, 204, 21, 0.55); color: transparent; border-radius: 2px; padding: 1px 0;">${escaped}</mark>`;
+      }
+      return escaped;
+    },
+    [highlightQuote, currentPage, activePdfPage]
+  );
+
+  const handleRenderTextLayerSuccess = useCallback(() => {
+    if (!highlightQuote || Number(currentPage) !== Number(activePdfPage)) return;
+    const container = pageBoxRef.current;
+    if (!container) return;
+    const markEl = container.querySelector('mark[data-smartlib-highlight="true"]');
+    if (markEl) {
+      markEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [highlightQuote, currentPage, activePdfPage]);
+
+  // Listen to mouseup text selection inside PDF page container
+  const handlePdfMouseUp = useCallback(() => {
+    const selection = window.getSelection();
+    if (!selection || selection.isCollapsed) {
+      setSelectionPopup(null);
+      return;
+    }
+
+    const text = selection.toString().replace(/\s+/g, ' ').trim();
+    if (text.length < 4) {
+      setSelectionPopup(null);
+      return;
+    }
+
+    const box = pageBoxRef.current;
+    if (!box || selection.rangeCount === 0) {
+      return;
+    }
+
+    const range = selection.getRangeAt(0);
+    if (!box.contains(range.commonAncestorContainer)) {
+      return;
+    }
+
+    const rangeRect = range.getBoundingClientRect();
+    const boxRect = box.getBoundingClientRect();
+    const top = Math.max(8, rangeRect.top - boxRect.top - 42);
+    const left = Math.max(
+      12,
+      Math.min(rangeRect.left - boxRect.left + rangeRect.width / 2 - 105, Math.max(12, boxRect.width - 230))
+    );
+
+    setSelectionPopup({
+      text: text.slice(0, 1200),
+      pageNumber: currentPage,
+      top,
+      left,
+    });
+  }, [currentPage]);
+
+  const handleExplainSelectionClick = () => {
+    if (!selectionPopup) return;
+    setSelectedSnippet({
+      pageNumber: selectionPopup.pageNumber,
+      text: selectionPopup.text,
+    });
+    setSelectionPopup(null);
+    window.getSelection()?.removeAllRanges();
+    message.success(`Đã gửi đoạn văn trang ${selectionPopup.pageNumber} sang Trợ lý AI`);
+  };
+
+  const watermarkText = useMemo(() => {
+    const fullName = user?.fullName || 'Độc giả SmartLib';
+    const studentCode = user?.studentCode || user?.email || 'AUTH';
+    return `${fullName} - ${studentCode} - ${watermarkTime}`;
+  }, [user, watermarkTime]);
+
+  if (loadingDoc) {
+    return (
+      <div className="min-h-[60vh] flex flex-col items-center justify-center">
+        <Spin size="large" tip="Đang mở trình đọc PDF & Trợ lý AI..." />
+      </div>
+    );
+  }
+
+  if (docError || !doc) {
+    return (
+      <div className="max-w-3xl mx-auto py-10">
+        <Alert
+          type="error"
+          showIcon
+          message="Không thể mở tài liệu số"
+          description={docError || 'Tài liệu không tồn tại'}
+          action={
+            <Button type="primary" onClick={() => navigate('/digital')}>
+              Quay lại kho tài liệu
+            </Button>
+          }
+        />
+      </div>
+    );
+  }
+
+  const accessMeta = ACCESS_META[doc.accessLevel] || {
+    label: doc.accessLevel,
+    color: 'default',
+    icon: null,
+  };
+  const chapters = Array.isArray(doc.chapters) ? doc.chapters : [];
+  const totalDisplayPages = numPages || doc.pageCount || 1;
+  const avail = doc.availabilitySummary;
+
+  const tocTabs = [
+    {
+      key: 'toc',
+      label: `Mục lục (${chapters.length})`,
+      children:
+        chapters.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description={
+              doc.ingestionStatus === 'PROCESSING' || doc.ingestionStatus === 'PENDING'
+                ? 'AI đang bóc tách mục lục tự động...'
+                : 'Tài liệu chưa có mục lục chương'
+            }
+          />
+        ) : (
+          <List
+            size="small"
+            dataSource={chapters}
+            renderItem={(ch) => {
+              const isActive = currentPage >= ch.pdfPageStart && currentPage <= ch.pdfPageEnd;
+              return (
+                <List.Item
+                  className={`cursor-pointer rounded-lg px-2.5! py-2! transition ${
+                    isActive
+                      ? 'bg-indigo-50 border border-indigo-200'
+                      : 'hover:bg-slate-50'
+                  }`}
+                  onClick={() => goToPage(ch.pdfPageStart)}
+                >
+                  <div className="w-full">
+                    <div
+                      className={`text-xs font-medium line-clamp-2 ${
+                        isActive ? 'text-indigo-700' : 'text-slate-800'
+                      }`}
+                    >
+                      {ch.title}
+                    </div>
+                    <Text type="secondary" className="text-[11px]">
+                      Trang PDF {ch.pdfPageStart} – {ch.pdfPageEnd}
+                    </Text>
+                  </div>
+                </List.Item>
+              );
+            }}
+          />
+        ),
+    },
+    {
+      key: 'bookmarks',
+      label: `Đánh dấu (${bookmarks.length})`,
+      children:
+        bookmarks.length === 0 ? (
+          <Empty
+            image={Empty.PRESENTED_IMAGE_SIMPLE}
+            description="Chưa có trang nào được đánh dấu"
+          />
+        ) : (
+          <List
+            size="small"
+            dataSource={bookmarks}
+            renderItem={(bm) => (
+              <List.Item
+                className="cursor-pointer rounded-lg px-2.5! py-2! hover:bg-slate-50"
+                onClick={() => goToPage(bm.pdfPageNumber)}
+              >
+                <div className="flex items-center justify-between w-full gap-2">
+                  <Space size={6}>
+                    <PushpinFilled className="text-amber-500 text-xs" />
+                    <Text className="text-xs font-medium">
+                      {bm.label || `Trang ${bm.pdfPageNumber}`}
+                    </Text>
+                  </Space>
+                  <Tag className="m-0! text-[10px]">Tr. {bm.pdfPageNumber}</Tag>
+                </div>
+              </List.Item>
+            )}
+          />
+        ),
+    },
+  ];
+
+  return (
+    <div className="flex flex-col gap-3 h-[calc(100vh-108px)] min-h-[680px]">
+      {isStreamOnly && (
+        <style>{`
+          @media print {
+            .smartlib-stream-protected {
+              display: none !important;
+            }
+          }
+        `}</style>
+      )}
+
+      {/* Top Reader Header Bar */}
+      <Card
+        className="border-slate-200 rounded-xl shadow-xs shrink-0"
+        bodyStyle={{ padding: '10px 14px' }}
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <Button
+              icon={<ArrowLeftOutlined />}
+              onClick={() => navigate('/digital')}
+            >
+              Kho số
+            </Button>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <Title level={5} className="m-0! truncate max-w-[420px]">
+                  {doc.title}
+                </Title>
+                <Tag color={accessMeta.color} icon={accessMeta.icon} className="m-0!">
+                  {accessMeta.label}
+                </Tag>
+                {doc.ingestionStatus === 'READY' ? (
+                  <Tag color="success" icon={<CheckCircleOutlined />} className="m-0!">
+                    AI Sẵn sàng
+                  </Tag>
+                ) : (
+                  <Tag color="processing" icon={<SyncOutlined spin />} className="m-0!">
+                    AI: {doc.ingestionStatus}
+                  </Tag>
+                )}
+              </div>
+              {avail && (
+                <div className="text-xs text-slate-500 flex items-center gap-2 mt-0.5 flex-wrap">
+                  <span className="inline-flex items-center gap-1">
+                    <BookOutlined />
+                    Bản giấy: {avail.availableCopies}/{avail.totalCopies} sẵn sàng
+                  </span>
+                  {avail.shelfLocationLabel && (
+                    <span className="inline-flex items-center gap-1">
+                      <EnvironmentOutlined />
+                      {avail.shelfLocationLabel}
+                    </span>
+                  )}
+                  <Link to={`/catalog/${avail.bookTitleId}`} className="text-indigo-600 underline">
+                    Xem chi tiết sách giấy
+                  </Link>
+                </div>
+              )}
+            </div>
+          </div>
+
+          <Space wrap size="small">
+            {doc.accessLevel === 'PUBLIC_PREVIEW' && (
+              <Button
+                size="small"
+                type={previewOnlyMode ? 'primary' : 'default'}
+                onClick={() => {
+                  setPreviewOnlyMode((prev) => !prev);
+                  setCurrentPage(1);
+                }}
+              >
+                {previewOnlyMode
+                  ? `Đang xem thử (${doc.previewPageLimit || 10} trang)`
+                  : 'Mô phỏng xem thử khách'}
+              </Button>
+            )}
+
+            {saveState === 'saving' && (
+              <Tag color="blue" className="m-0!">
+                Đang lưu trang...
+              </Tag>
+            )}
+            {saveState === 'saved' && (
+              <Tag color="green" className="m-0!">
+                Đã lưu trang {currentPage}
+              </Tag>
+            )}
+
+            {doc.accessLevel === 'ALLOW_DOWNLOAD' && (
+              <Button
+                type="primary"
+                ghost
+                icon={<CloudDownloadOutlined />}
+                href={buildDownloadPdfUrl(doc._id, token)}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Tải PDF
+              </Button>
+            )}
+          </Space>
+        </div>
+      </Card>
+
+      {/* Split-Screen Main Area: 70% Left PDF Viewer / 30% Right AI Assistant */}
+      <div className="flex flex-col lg:flex-row gap-3 flex-1 min-h-0">
+        {/* LEFT 70%: PDF Viewer */}
+        <div
+          className={`w-full lg:w-[70%] flex flex-col bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden min-h-[500px] ${
+            isStreamOnly ? 'smartlib-stream-protected' : ''
+          }`}
+          onContextMenu={(e) => {
+            if (isStreamOnly) e.preventDefault();
+          }}
+        >
+          {/* PDF Toolbar */}
+          <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+            <Space size="small">
+              <Tooltip title={tocOpen ? 'Ẩn mục lục' : 'Mở mục lục & đánh dấu'}>
+                <Button
+                  size="small"
+                  icon={tocOpen ? <MenuFoldOutlined /> : <MenuUnfoldOutlined />}
+                  onClick={() => setTocOpen((prev) => !prev)}
+                >
+                  Mục lục
+                </Button>
+              </Tooltip>
+
+              <Divider type="vertical" />
+
+              <Button
+                size="small"
+                icon={<LeftOutlined />}
+                disabled={currentPage <= 1}
+                onClick={() => goToPage(currentPage - 1)}
+              />
+              <Space size={4}>
+                <InputNumber
+                  size="small"
+                  min={1}
+                  max={totalDisplayPages}
+                  value={pageInput}
+                  onChange={(val) => setPageInput(val)}
+                  onPressEnter={() => goToPage(pageInput)}
+                  onBlur={() => {
+                    if (pageInput && Number(pageInput) !== currentPage) {
+                      goToPage(pageInput);
+                    }
+                  }}
+                  className="w-16!"
+                />
+                <Text type="secondary" className="text-xs">
+                  / {totalDisplayPages}
+                </Text>
+              </Space>
+              <Button
+                size="small"
+                icon={<RightOutlined />}
+                disabled={currentPage >= totalDisplayPages}
+                onClick={() => goToPage(currentPage + 1)}
+              />
+            </Space>
+
+            <Space size="small">
+              <Tooltip title="Thu nhỏ">
+                <Button
+                  size="small"
+                  icon={<ZoomOutOutlined />}
+                  onClick={() => setScale((s) => Math.max(0.6, Number((s - 0.15).toFixed(2))))}
+                />
+              </Tooltip>
+              <Button
+                size="small"
+                onClick={() => setScale(1.15)}
+                className="min-w-[58px]"
+              >
+                {Math.round(scale * 100)}%
+              </Button>
+              <Tooltip title="Phóng to">
+                <Button
+                  size="small"
+                  icon={<ZoomInOutlined />}
+                  onClick={() => setScale((s) => Math.min(2.2, Number((s + 0.15).toFixed(2))))}
+                />
+              </Tooltip>
+
+              <Divider type="vertical" />
+
+              <Tooltip title={isCurrentBookmarked ? 'Bỏ đánh dấu trang này' : 'Đánh dấu trang này'}>
+                <Button
+                  size="small"
+                  type={isCurrentBookmarked ? 'primary' : 'default'}
+                  icon={isCurrentBookmarked ? <PushpinFilled /> : <PushpinOutlined />}
+                  onClick={handleToggleBookmark}
+                >
+                  Đánh dấu
+                </Button>
+              </Tooltip>
+            </Space>
+          </div>
+
+          {/* Highlight quote banner */}
+          {highlightQuote && (
+            <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-xs shrink-0">
+              <div className="flex items-center gap-2 min-w-0 text-amber-900">
+                <HighlightOutlined className="shrink-0" />
+                <span className="truncate">
+                  Đang tô sáng trích dẫn (Trang {activePdfPage}): &ldquo;{highlightQuote}&rdquo;
+                </span>
+              </div>
+              <Button
+                type="text"
+                size="small"
+                icon={<CloseOutlined />}
+                onClick={clearHighlightQuote}
+              />
+            </div>
+          )}
+
+          {/* Body: TOC Sidebar + PDF Canvas */}
+          <div className="flex flex-1 min-h-0 overflow-hidden">
+            {tocOpen && (
+              <div className="w-60 xl:w-64 border-r border-slate-200 bg-white p-2.5 overflow-y-auto shrink-0 hidden sm:block">
+                <Tabs size="small" items={tocTabs} />
+              </div>
+            )}
+
+            <div
+              ref={pdfScrollRef}
+              className="flex-1 bg-slate-200/75 overflow-auto p-4 flex justify-center items-start"
+            >
+              <div
+                ref={pageBoxRef}
+                onMouseUp={handlePdfMouseUp}
+                className="relative bg-white shadow-md rounded overflow-hidden select-text"
+              >
+                {pdfFileConfig && (
+                  <Document
+                    file={pdfFileConfig}
+                    onLoadSuccess={({ numPages: loadedPages }) => {
+                      setNumPages(loadedPages);
+                      setCurrentPage((prev) => Math.max(1, Math.min(prev, loadedPages)));
+                    }}
+                    onLoadError={(err) => {
+                      console.error('[PDF Load Error]', err);
+                      message.error('Không thể tải luồng PDF từ máy chủ');
+                    }}
+                    loading={
+                      <div className="w-[560px] h-[720px] flex items-center justify-center bg-white">
+                        <Spin tip="Đang tải tệp PDF..." />
+                      </div>
+                    }
+                    error={
+                      <div className="w-[520px] p-8 text-center">
+                        <Alert
+                          type="error"
+                          message="Lỗi hiển thị PDF"
+                          description="Vui lòng kiểm tra kết nối hoặc phiên đăng nhập của bạn."
+                        />
+                      </div>
+                    }
+                  >
+                    <Page
+                      pageNumber={Math.min(currentPage, totalDisplayPages)}
+                      scale={scale}
+                      renderTextLayer
+                      renderAnnotationLayer
+                      customTextRenderer={customTextRenderer}
+                      onRenderTextLayerSuccess={handleRenderTextLayerSuccess}
+                      loading={
+                        <div className="w-[560px] h-[720px] flex items-center justify-center bg-white">
+                          <Spin />
+                        </div>
+                      }
+                    />
+                  </Document>
+                )}
+
+                {/* STREAM_ONLY Diagonal Live Watermark Overlay */}
+                {isStreamOnly && (
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-none select-none overflow-hidden z-20 flex flex-col justify-around"
+                  >
+                    {Array.from({ length: 6 }).map((_, rowIdx) => (
+                      <div
+                        key={rowIdx}
+                        className="flex justify-around items-center whitespace-nowrap"
+                      >
+                        {Array.from({ length: 3 }).map((__, colIdx) => (
+                          <span
+                            key={colIdx}
+                            style={{ transform: 'rotate(-28deg)' }}
+                            className="text-slate-800/20 font-semibold text-sm tracking-wide px-6 py-4"
+                          >
+                            {watermarkText}
+                          </span>
+                        ))}
+                      </div>
+                    ))}
+                  </div>
+                )}
+
+                {/* Floating Selection -> Explain with AI Button */}
+                {selectionPopup && (
+                  <div
+                    style={{
+                      top: `${selectionPopup.top}px`,
+                      left: `${selectionPopup.left}px`,
+                    }}
+                    className="absolute z-30 shadow-lg rounded-lg"
+                    onMouseDown={(e) => e.stopPropagation()}
+                  >
+                    <Button
+                      type="primary"
+                      size="small"
+                      icon={<RobotOutlined />}
+                      onClick={handleExplainSelectionClick}
+                      className="shadow-md!"
+                    >
+                      Giải thích đoạn này với AI
+                    </Button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* RIGHT 30%: M4 AI Assistant Panel */}
+        <div className="w-full lg:w-[30%] min-w-[300px] h-full min-h-[460px] flex flex-col bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+          {AiReaderPanel ? (
+            <AiReaderPanel doc={doc} chapters={chapters} />
+          ) : (
+            <div className="p-5 flex flex-col items-center justify-center h-full text-center gap-3">
+              <RobotOutlined className="text-4xl text-indigo-500" />
+              <Title level={5} className="m-0!">
+                Trợ lý Đọc hiểu AI (M4)
+              </Title>
+              <Text type="secondary" className="text-xs">
+                Panel AI chưa được kích hoạt hoặc đang được tích hợp. Bạn vẫn có thể đọc PDF, dùng mục lục và lưu tiến độ đọc bình thường.
+              </Text>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
