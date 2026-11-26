@@ -19,6 +19,7 @@
 - [Thiết kế Database & Mongoose Schemas](docs/02-DATABASE-SCHEMAS.md)
 - [Kiến trúc API & Phân công Swarm](docs/03-KIEN-TRUC-API-VA-PHAN-CONG-SWARM.md)
 - [Bộ Prompt Swarm & Goal](docs/04-PROMPTS-SWARM-VA-GOAL.md)
+- [Sổ tay Giải phẫu Hệ thống & Luồng RAG/AI](docs/05-SO-TAY-GIAI-THICH-DO-AN.md)
 
 ## Tài khoản Demo mặc định (sau khi Seed)
 | Vai trò | Email / Mã số | Mật khẩu |
