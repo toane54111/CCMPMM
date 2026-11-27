@@ -1,0 +1,321 @@
+1
+00:00:00,050 --> 00:00:03,414
+Chào mừng bạn đến với phần demo
+toàn diện dự án SmartLib AI,
+
+2
+00:00:03,414 --> 00:00:08,915
+hệ thống Thư viện số và Đặt chỗ Không gian Tự học tích
+hợp AI tóm tắt tài liệu và gợi ý giáo trình theo đề cương.
+
+3
+00:00:09,602 --> 00:00:15,038
+Hệ thống được xây dựng trên nền tảng
+React 18, Node.js, MongoDB 9 và Socket.IO,
+
+4
+00:00:15,038 --> 00:00:19,590
+kết nối khép kín năm phân hệ nghiệp vụ từ
+tra cứu sách, mượn trả QR động 60 giây,
+
+5
+00:00:19,590 --> 00:00:21,147
+đặt chỗ tự học thời gian thực,
+
+6
+00:00:21,147 --> 00:00:26,182
+cho đến trình đọc PDF bảo mật tích hợp
+AI RAG và đối chiếu đề cương môn học.
+
+7
+00:00:28,683 --> 00:00:34,028
+Đầu tiên, tại màn hình đăng nhập, hệ thống hỗ trợ
+phân quyền bốn vai trò gồm Sinh viên, Giảng viên,
+
+8
+00:00:34,028 --> 00:00:37,489
+Thủ thư và Quản trị viên, kèm nút
+đăng nhập nhanh phục vụ kiểm thử.
+
+9
+00:00:38,176 --> 00:00:43,365
+Khi vào trang hồ sơ cá nhân của sinh viên, hệ thống
+hiển thị điểm uy tín hiện tại, công nợ phí phạt,
+
+10
+00:00:43,365 --> 00:00:45,375
+và đặc biệt là Thẻ Thư viện QR Động.
+
+11
+00:00:46,065 --> 00:00:51,796
+Token QR được ký bằng HMAC-SHA256
+và tự động làm mới sau mỗi 60 giây,
+
+12
+00:00:51,796 --> 00:00:56,519
+giúp ngăn chặn hoàn toàn tình trạng chụp ảnh
+màn hình thẻ bạn để mượn sách hay check-in hộ.
+
+13
+00:00:58,919 --> 00:01:01,274
+Chuyển sang phân hệ một về quản lý kho sách.
+
+14
+00:01:01,961 --> 00:01:05,953
+Điểm thiết kế cốt lõi ở đây là tách riêng
+bảng Đầu sách và bảng Bản sao vật lý.
+
+15
+00:01:06,643 --> 00:01:09,638
+Mỗi cuốn sách thực tế trên kệ
+có một mã bản sao riêng biệt,
+
+16
+00:01:09,638 --> 00:01:13,854
+ghi rõ tình trạng mới cũ và loại hình lưu
+thông là cho mượn về hay chỉ đọc tại chỗ.
+
+17
+00:01:14,544 --> 00:01:16,372
+Khi sinh viên bấm đặt giữ trực tuyến,
+
+18
+00:01:16,372 --> 00:01:19,155
+hệ thống tự khóa một bản sao khả
+dụng sang trạng thái đang giữ
+
+19
+00:01:19,155 --> 00:01:21,985
+và tính hạn giữ bốn giờ theo đúng giờ mở cửa của thư viện;
+
+20
+00:01:21,985 --> 00:01:25,459
+nếu sách đã hết, sinh viên được tự động xếp vào hàng chờ.
+
+21
+00:01:27,886 --> 00:01:30,023
+Ở góc nhìn của Thủ thư tại quầy POS,
+
+22
+00:01:30,023 --> 00:01:33,761
+màn hình quét QR hỗ trợ ba chế độ
+linh hoạt gồm quét webcam trực tiếp,
+
+23
+00:01:33,761 --> 00:01:37,611
+tải ảnh QR lên để kiểm tra mã hết
+hạn, hoặc nạp nhanh dữ liệu demo.
+
+24
+00:01:38,299 --> 00:01:43,594
+Khi quét mã sinh viên, hệ thống tự động kiểm tra đủ sáu
+điều kiện chặn trước khi cho mượn như tài khoản hoạt động,
+
+25
+00:01:43,594 --> 00:01:47,455
+không có sách quá hạn, dư nợ dưới ngưỡng
+và không mượn trùng hai bản cùng đầu sách.
+
+26
+00:01:48,145 --> 00:01:52,969
+Khi trả sách, thủ thư chỉ cần quét tem QR trên
+từng cuốn để trả lẻ mà không cần mặt sinh viên;
+
+27
+00:01:52,969 --> 00:01:56,082
+phí phạt trễ hạn sẽ tự động bỏ qua Chủ nhật, ngày lễ,
+
+28
+00:01:56,082 --> 00:01:59,658
+bị khống chế bởi trần phạt và
+tách riêng vào sổ nợ FineLedger.
+
+29
+00:02:02,086 --> 00:02:06,175
+Sang phân hệ hai là Sơ đồ Đặt chỗ không
+gian tự học theo ngày và theo ca cố định.
+
+30
+00:02:06,862 --> 00:02:09,952
+Giao diện trực quan hóa ba tầng gồm ghế tự học yên tĩnh,
+
+31
+00:02:09,952 --> 00:02:12,027
+ghế màn hình rời và các phòng thảo luận nhóm,
+
+32
+00:02:12,027 --> 00:02:14,875
+cập nhật trạng thái màu sắc thời gian thực qua Socket.IO.
+
+33
+00:02:15,565 --> 00:02:16,945
+Ở tầng cơ sở dữ liệu,
+
+34
+00:02:16,945 --> 00:02:19,999
+chỉ mục duy nhất đa khóa trên mảng
+thành viên giúp chặn tuyệt đối việc một
+
+35
+00:02:19,999 --> 00:02:23,212
+sinh viên vừa đặt ghế đơn vừa được
+mời vào phòng nhóm trong cùng một ca.
+
+36
+00:02:23,902 --> 00:02:29,197
+Ngoài ra, phòng họp nhóm yêu cầu tối thiểu hai thành
+viên quét QR tại Kiosk trong mười lăm phút đầu ca;
+
+37
+00:02:29,197 --> 00:02:32,487
+nếu không đến sẽ bị thu hồi chỗ, trừ mười lăm điểm uy tín,
+
+38
+00:02:32,487 --> 00:02:36,858
+và khi phòng bảo trì đột xuất hệ thống sẽ tự
+động dời lịch sang phòng trống tương đương.
+
+39
+00:02:39,258 --> 00:02:43,123
+Đây là phân hệ ba và bốn kết hợp thành
+trình đọc tài liệu số chia đôi màn hình.
+
+40
+00:02:43,810 --> 00:02:48,480
+Tài liệu ở chế độ chỉ xem trực tuyến được chặn
+tải về và phủ lớp Watermark động chứa họ tên,
+
+41
+00:02:48,480 --> 00:02:49,900
+mã số và thời gian xem.
+
+42
+00:02:50,591 --> 00:02:53,008
+Với cuốn giáo trình Hệ điều hành gồm mười hai trang,
+
+43
+00:02:53,008 --> 00:02:59,193
+sáu trang đầu là bìa và mục lục đánh số La Mã từ i đến
+vi nên Trang in số 1 thực chất nằm ở trang PDF thứ 7.
+
+44
+00:02:59,883 --> 00:03:03,055
+Khi ta hỏi AI về Process Control Block và Context Switch,
+
+45
+00:03:03,055 --> 00:03:06,216
+công cụ tìm kiếm lai kết hợp Vector
+ngữ nghĩa và từ khóa không dấu
+
+46
+00:03:06,216 --> 00:03:09,647
+cùng ba lớp kiểm tra chống bịa
+đặt trả về trích dẫn Trang PDF 7;
+
+47
+00:03:09,647 --> 00:03:13,721
+khi bấm vào trích dẫn, trình đọc lập tức
+cuộn chuẩn tới trang 7 và tô sáng câu gốc.
+
+48
+00:03:14,411 --> 00:03:18,515
+Nếu hỏi câu ngoài phạm vi như cách
+nấu phở bò, AI sẽ lịch sự từ chối,
+
+49
+00:03:18,515 --> 00:03:24,014
+đồng thời hỗ trợ tóm tắt chương có bộ nhớ đệm và
+tạo đề Quiz ôn tập kèm link nhảy tới trang đáp án.
+
+50
+00:03:26,425 --> 00:03:30,219
+Tiếp theo là phân hệ năm: Trợ lý
+AI phân tích đề cương môn học.
+
+51
+00:03:30,906 --> 00:03:33,206
+Thay vì để AI tự bịa tên sách bên ngoài,
+
+52
+00:03:33,206 --> 00:03:36,944
+hệ thống bóc tách đề cương thành danh mục
+tài liệu tham khảo và chủ đề từng tuần học,
+
+53
+00:03:36,944 --> 00:03:39,532
+sau đó đối chiếu ba tầng trực tiếp vào kho MongoDB.
+
+54
+00:03:40,222 --> 00:03:44,857
+Với đề cương Hệ điều hành, hệ thống chỉ rõ các
+đầu sách còn sẵn tại từng kệ để đặt giữ ngay;
+
+55
+00:03:44,857 --> 00:03:46,991
+còn với cuốn giáo trình chính đã hết bản in,
+
+56
+00:03:46,991 --> 00:03:49,621
+màn hình tự động báo ngày dự kiến có người trả sớm nhất,
+
+57
+00:03:49,621 --> 00:03:54,414
+đính kèm nút mở bản PDF số và gợi ý hai cuốn
+sách thay thế cùng chủ đề đang còn trên kệ.
+
+58
+00:03:55,104 --> 00:03:58,559
+Khi gặp chủ đề hoàn toàn thiếu như trong đề cương MK205,
+
+59
+00:03:58,559 --> 00:04:02,685
+hệ thống cảnh báo rõ và ghi nhận
+nhu cầu thiếu để đề xuất nhập sách.
+
+60
+00:04:05,091 --> 00:04:10,872
+Cuối cùng, ở phân hệ Quản trị viên, toàn bộ các tham số
+nghiệp vụ như hạn mức mượn tối đa, mức phạt mỗi ngày,
+
+61
+00:04:10,872 --> 00:04:13,514
+trần phạt hay danh sách ngày nghỉ
+lễ đều được cấu hình động trên
+
+62
+00:04:13,514 --> 00:04:16,503
+giao diện và áp dụng ngay lập
+tức mà không cần sửa mã nguồn.
+
+63
+00:04:17,190 --> 00:04:21,518
+Sang trang Dashboard điều hành, nhà trường và
+thủ thư theo dõi trực tiếp lưu thông mượn trả,
+
+64
+00:04:21,518 --> 00:04:24,560
+tỷ lệ lấp đầy và No-Show từng khu vực, công nợ thu phạt,
+
+65
+00:04:24,560 --> 00:04:29,639
+đặc biệt là bảng tổng hợp các sách và chủ đề bị
+thiếu nhiều nhất từ đề cương thực tế của sinh viên.
+
+66
+00:04:30,258 --> 00:04:34,087
+Như vậy chúng ta đã đi qua toàn bộ
+năm phân hệ của hệ thống SmartLib AI.
+
+67
+00:04:34,774 --> 00:04:39,492
+Dự án đã chuẩn hóa mười tám schema Mongoose có
+chỉ mục chống tranh chấp trên MongoDB Standalone,
+
+68
+00:04:39,492 --> 00:04:44,084
+vượt qua toàn bộ mười hai kịch bản test tự động bẫy
+nghiệp vụ và kiểm thử tương tác trình duyệt không lỗi.
+
+69
+00:04:44,774 --> 00:04:48,446
+Cảm ơn bạn và quý thầy cô đã theo dõi phần trình bày demo.

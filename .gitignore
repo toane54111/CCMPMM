@@ -26,3 +26,6 @@ backend/uploads/*
 !backend/uploads/.gitkeep
 backend/storage/pdfs/*
 !backend/storage/pdfs/.gitkeep
+
+# Demo video binaries (keep .mp4 local, out of Git history)
+demo/*.mp4

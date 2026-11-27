@@ -380,6 +380,7 @@ function buildDeterministicRagAnswer({ doc, question, ranked }) {
   const scoredSentences = [];
   for (const entry of ranked) {
     const chunk = entry.item;
+    const bodyBoost = (chunk.chapterIndex || 0) > 0 ? 0.35 : 0;
     for (const sentence of splitSentences(chunk.content)) {
       const kwScore = computeKeywordScore(
         contentTokens.join(' ') || question,
@@ -388,7 +389,7 @@ function buildDeterministicRagAnswer({ doc, question, ranked }) {
       scoredSentences.push({
         sentence,
         kwScore,
-        combined: kwScore + entry.cosineScore * 0.6,
+        combined: kwScore + entry.cosineScore * 0.6 + bodyBoost,
         chunk,
       });
     }
@@ -397,11 +398,13 @@ function buildDeterministicRagAnswer({ doc, question, ranked }) {
   scoredSentences.sort((a, b) => b.combined - a.combined);
   const best = scoredSentences[0];
   const bestChunkOverlap = computeContentOverlap(contentTokens, ranked[0]?.item?.content || '');
+  const bestSentenceOverlap = computeContentOverlap(contentTokens, best?.sentence || '');
 
   if (
     !best ||
     best.kwScore < 0.28 ||
-    (contentTokens.length >= 3 && bestChunkOverlap.hits < 2 && bestChunkOverlap.coverage < 0.3)
+    (contentTokens.length >= 3 &&
+      (bestSentenceOverlap.hits < 2 || (bestChunkOverlap.hits < 2 && bestChunkOverlap.coverage < 0.42)))
   ) {
     return {
       isAnsweredInBook: false,
@@ -501,6 +504,7 @@ async function askDocumentQuestion({ userId, docId, question, chapterIndex = nul
     : { hits: 1, coverage: 1 };
 
   const isClearlyOutOfScope =
+    (contentTokens.length >= 3 && maxOverlap.coverage < 0.42 && bestCosine < 0.72) ||
     (contentTokens.length >= 2 && maxOverlap.hits < 2 && maxOverlap.coverage < 0.35 && bestCosine < 0.72) ||
     (bestKeyword < 0.22 && contentKeywordScore < 0.25 && bestCosine < 0.35);
 
