@@ -301,7 +301,7 @@ export default function LibrarianPosPage() {
 
                   <div className="space-y-1.5">
                     <Text strong className="text-xs uppercase text-slate-500">
-                      Kiểm tra Điều kiện Mượn (Pre-Loan Guards):
+                      Kiểm tra điều kiện mượn:
                     </Text>
                     {guardChecks.map((g) => (
                       <div key={g.label} className="flex items-center gap-2 text-xs">
@@ -742,11 +742,8 @@ export default function LibrarianPosPage() {
     <div className="max-w-7xl mx-auto space-y-5">
       <div>
         <Title level={3} className="m-0!">
-          Quầy POS Mượn / Trả Sách bằng QR
+          Quầy POS Mượn / Trả Sách
         </Title>
-        <Text type="secondary">
-          Hỗ trợ quét QR 3 chế độ (Camera / Tải ảnh QR / Nạp nhanh Demo) và kiểm tra tự động 6 điều kiện chặn mượn
-        </Text>
       </div>
 
       <Card className="shadow-sm border-slate-200 rounded-xl">

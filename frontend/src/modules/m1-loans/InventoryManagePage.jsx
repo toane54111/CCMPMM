@@ -13,9 +13,11 @@ import {
   Table,
   Tag,
   Typography,
+  Upload,
   message,
 } from 'antd';
 import {
+  CloudUploadOutlined,
   CopyOutlined,
   EditOutlined,
   PlusOutlined,
@@ -25,6 +27,7 @@ import {
 } from '@ant-design/icons';
 import { QRCodeCanvas } from 'qrcode.react';
 import axiosClient from '../../shared/api/axiosClient';
+import BookCoverArt from '../../shared/components/BookCoverArt';
 
 const { Title, Text } = Typography;
 
@@ -37,7 +40,12 @@ export default function InventoryManagePage() {
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [editingBook, setEditingBook] = useState(null);
   const [savingBook, setSavingBook] = useState(false);
+  const [uploadingCover, setUploadingCover] = useState(false);
   const [bookForm] = Form.useForm();
+  const watchedCoverUrl = Form.useWatch('coverUrl', bookForm);
+  const watchedTitle = Form.useWatch('title', bookForm);
+  const watchedCategory = Form.useWatch('category', bookForm);
+  const watchedAuthors = Form.useWatch('authors', bookForm);
 
   // Copies drawer
   const [copiesDrawerOpen, setCopiesDrawerOpen] = useState(false);
@@ -79,6 +87,7 @@ export default function InventoryManagePage() {
         publishYear: book.publishYear,
         keywords: (book.keywords || []).join(', '),
         description: book.description,
+        coverUrl: book.coverUrl || '',
         floor: book.defaultShelfLocation?.floor ?? 1,
         zone: book.defaultShelfLocation?.zone ?? 'Khu CNTT',
         rack: book.defaultShelfLocation?.rack ?? 'Kệ 01',
@@ -108,6 +117,7 @@ export default function InventoryManagePage() {
         publishYear: values.publishYear || undefined,
         keywords: values.keywords || '',
         description: values.description || '',
+        coverUrl: values.coverUrl?.trim() || '',
         defaultShelfLocation: {
           floor: values.floor || 1,
           zone: values.zone || 'Khu CNTT',
@@ -129,6 +139,28 @@ export default function InventoryManagePage() {
       message.error(err.message || 'Không thể lưu đầu sách');
     } finally {
       setSavingBook(false);
+    }
+  };
+
+  const handleUploadCover = async ({ file, onSuccess, onError }) => {
+    setUploadingCover(true);
+    try {
+      const formData = new FormData();
+      formData.append('cover', file);
+      const res = await axiosClient.post('/books/upload-cover', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const url = res?.data?.url;
+      if (url) {
+        bookForm.setFieldValue('coverUrl', url);
+        message.success('Đã tải ảnh bìa lên ImageKit (/CuoiKyCongNgheMoi)!');
+      }
+      onSuccess?.(res?.data);
+    } catch (err) {
+      message.error(err.message || 'Không thể tải ảnh lên ImageKit');
+      onError?.(err);
+    } finally {
+      setUploadingCover(false);
     }
   };
 
@@ -199,16 +231,11 @@ export default function InventoryManagePage() {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div>
-          <Title level={3} className="m-0!">
-            Quản lý Kho sách, Bản sao & In Tem QR
-          </Title>
-          <Text type="secondary">
-            Quản lý đầu sách (BookTitle), sinh hàng loạt bản sao vật lý (BookCopy) và in tem QR gáy sách
-          </Text>
-        </div>
+        <Title level={3} className="m-0!">
+          Quản lý Đầu sách & Tem QR
+        </Title>
         <Button type="primary" icon={<PlusOutlined />} onClick={() => openBookModal(null)}>
-          Thêm Đầu sách mới
+          Thêm đầu sách
         </Button>
       </div>
 
@@ -238,10 +265,26 @@ export default function InventoryManagePage() {
               title: 'Đầu sách',
               key: 'title',
               render: (_, r) => (
-                <div>
-                  <Text strong>{r.title}</Text>
-                  <div className="text-xs text-slate-500">
-                    {(r.authors || []).join(', ')} {r.isbn ? `• ISBN: ${r.isbn}` : ''}
+                <div className="flex items-center gap-3">
+                  <div className="w-10 h-14 rounded overflow-hidden shrink-0 border border-slate-200 bg-slate-100 flex items-center justify-center">
+                    {r.coverUrl ? (
+                      <img
+                        src={r.coverUrl}
+                        alt={r.title}
+                        className="w-full h-full object-cover"
+                        loading="lazy"
+                      />
+                    ) : (
+                      <span className="text-[10px] font-bold text-slate-400">PDF</span>
+                    )}
+                  </div>
+                  <div className="min-w-0">
+                    <Text strong className="block truncate max-w-[320px]" title={r.title}>
+                      {r.title}
+                    </Text>
+                    <div className="text-xs text-slate-500 truncate max-w-[320px]">
+                      {(r.authors || []).join(', ')} {r.isbn ? `• ISBN: ${r.isbn}` : ''}
+                    </div>
                   </div>
                 </div>
               ),
@@ -249,7 +292,7 @@ export default function InventoryManagePage() {
             {
               title: 'Thể loại',
               dataIndex: 'category',
-              render: (c) => <Tag color="indigo">{c}</Tag>,
+              render: (c) => <span className="sl-category-pill">{c}</span>,
             },
             {
               title: 'Vị trí kệ',
@@ -351,6 +394,40 @@ export default function InventoryManagePage() {
             <Form.Item name="description" label="Mô tả" className="sm:col-span-2">
               <Input.TextArea rows={3} />
             </Form.Item>
+            <div className="sm:col-span-2 p-3 rounded-xl bg-slate-50 border border-slate-200">
+              <div className="flex flex-col sm:flex-row gap-4 items-start">
+                <BookCoverArt
+                  variant="thumbnail"
+                  title={watchedTitle || 'Bìa sách'}
+                  authors={watchedAuthors ? watchedAuthors.split(',').map((s) => s.trim()) : []}
+                  category={watchedCategory || 'Công nghệ'}
+                  coverUrl={watchedCoverUrl || ''}
+                />
+                <div className="flex-1 w-full space-y-2">
+                  <Form.Item
+                    name="coverUrl"
+                    label="Đường dẫn ảnh bìa (ImageKit hoặc URL)"
+                    className="mb-1!"
+                  >
+                    <Input placeholder="https://ik.imagekit.io/lghs6p56sz/CuoiKyCongNgheMoi/..." />
+                  </Form.Item>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Upload
+                      accept="image/png,image/jpeg,image/webp"
+                      showUploadList={false}
+                      customRequest={handleUploadCover}
+                    >
+                      <Button icon={<CloudUploadOutlined />} loading={uploadingCover}>
+                        Tải ảnh từ máy lên ImageKit
+                      </Button>
+                    </Upload>
+                    <Text type="secondary" className="text-xs">
+                      Lưu vào thư mục <code>/CuoiKyCongNgheMoi</code> (tối đa 5MB)
+                    </Text>
+                  </div>
+                </div>
+              </div>
+            </div>
           </div>
         </Form>
       </Modal>
@@ -427,11 +504,11 @@ export default function InventoryManagePage() {
                     disabled={val === 'BORROWED' || val === 'RESERVED'}
                     onChange={(next) => handleQuickUpdateCopy(record._id, { status: next })}
                     options={[
-                      { value: 'AVAILABLE', label: 'AVAILABLE' },
-                      { value: 'MAINTENANCE', label: 'MAINTENANCE' },
-                      { value: 'LOST', label: 'LOST' },
-                      { value: 'BORROWED', label: 'BORROWED', disabled: true },
-                      { value: 'RESERVED', label: 'RESERVED', disabled: true },
+                      { value: 'AVAILABLE', label: 'Sẵn sàng' },
+                      { value: 'MAINTENANCE', label: 'Bảo trì' },
+                      { value: 'LOST', label: 'Báo mất' },
+                      { value: 'BORROWED', label: 'Đang mượn', disabled: true },
+                      { value: 'RESERVED', label: 'Đang giữ chỗ', disabled: true },
                     ]}
                   />
                 ),

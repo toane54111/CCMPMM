@@ -1,4 +1,7 @@
 const express = require('express');
+const multer = require('multer');
+const path = require('path');
+const { AppError } = require('../../shared/utils/apiResponse');
 const { authenticate, optionalAuthenticate } = require('../../shared/middlewares/auth.middleware');
 const { authorize } = require('../../shared/middlewares/rbac.middleware');
 const { validate } = require('../../shared/middlewares/validate.middleware');
@@ -8,9 +11,30 @@ const { registerCronJobs } = require('./m1.cron');
 
 const router = express.Router();
 
+const uploadCover = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const allowedExt = ['.jpg', '.jpeg', '.png', '.webp'];
+    const isImageMime = String(file.mimetype || '').startsWith('image/');
+    if (!allowedExt.includes(ext) && !isImageMime) {
+      return cb(new AppError('Chỉ hỗ trợ ảnh bìa định dạng JPG, PNG hoặc WebP', 400, 'INVALID_IMAGE'));
+    }
+    return cb(null, true);
+  },
+});
+
 // Catalog & Inventory
 router.get('/books', optionalAuthenticate, controller.listBooks);
 router.get('/books/:id', optionalAuthenticate, controller.getBookDetail);
+router.post(
+  '/books/upload-cover',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  uploadCover.single('cover'),
+  controller.uploadBookCover
+);
 router.post(
   '/books',
   authenticate,

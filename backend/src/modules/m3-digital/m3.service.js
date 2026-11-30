@@ -124,7 +124,7 @@ async function listDigitalDocs(query = {}) {
     getBookAvailabilityMap(linkedIds),
     linkedIds.length > 0
       ? BookTitle.find({ _id: { $in: linkedIds } })
-          .select('_id title authors isbn category defaultShelfLocation totalCopies availableCopies')
+          .select('_id title authors isbn category coverUrl defaultShelfLocation totalCopies availableCopies')
           .lean()
       : [],
     DigitalDocument.distinct('category'),

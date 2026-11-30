@@ -13,6 +13,7 @@ import {
   List,
   message,
   Row,
+  Segmented,
   Space,
   Spin,
   Tag,
@@ -43,52 +44,43 @@ const { Dragger } = Upload;
 const SAMPLE_SYLLABI = [
   {
     key: 'os',
-    label: 'IT301 - Hệ điều hành (Có sách hết bản in + PDF + Sách thay thế)',
+    label: 'IT301 - Hệ điều hành & Cấu trúc dữ liệu',
     courseCode: 'IT301',
-    courseName: 'Hệ điều hành & Kiến trúc Máy tính',
-    text: `ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN
-Mã môn học: IT301
-Tên môn học: Hệ điều hành & Kiến trúc Máy tính
+    courseName: 'Hệ điều hành & Cấu trúc dữ liệu',
+    text: `ĐỀ CƯƠNG HỌC PHẦN: IT301 - Hệ điều hành & Cấu trúc dữ liệu
+Tài liệu tham khảo:
+- Think OS: A Brief Introduction to Operating Systems (ISBN: 9781491952856)
+- Open Data Structures (C++ Edition)
 
-Tài liệu tham khảo chính:
-1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN: 9786040001016)
-2. Abraham Silberschatz - Operating System Concepts
-
-Nội dung giảng dạy theo tuần:
-Tuần 1: Tổng quan Hệ điều hành, Tiến trình và Luồng (Process & Thread)
-Tuần 2: Lập lịch CPU (CPU Scheduling) và Điều độ đa nhân
-Tuần 3: Đồng bộ hóa tiến trình, Two-Phase Locking và Xử lý Deadlock
-Tuần 4: Quản lý Bộ nhớ Ảo (Virtual Memory) và Thay thế trang`,
+Nội dung theo tuần:
+Tuần 1: Tiến trình, bộ nhớ ảo và cấp phát bộ nhớ
+Tuần 2: Đồng bộ hóa tiến trình với Semaphore & Mutex
+Tuần 3: Cây tìm kiếm, bảng băm và đồ thị`,
   },
   {
     key: 'se_ai',
     label: 'SE402 - Công nghệ Phần mềm & AI RAG',
     courseCode: 'SE402',
-    courseName: 'Công nghệ Phần mềm Hiện đại & Hệ thống AI',
-    text: `Mã học phần: SE402
-Tên học phần: Công nghệ Phần mềm Hiện đại & Hệ thống AI
-
+    courseName: 'Công nghệ Phần mềm & AI RAG',
+    text: `ĐỀ CƯƠNG HỌC PHẦN: SE402 - Công nghệ Phần mềm & AI RAG
 Tài liệu tham khảo:
-- Giáo trình Công nghệ Phần mềm Mới & Kiến trúc Microservices (ISBN: 9786040002020)
-- Giáo trình Trí tuệ Nhân tạo & Retrieval-Augmented Generation (RAG)
+- Pro Git (2nd Edition) (ISBN: 9781484200773)
+- Retrieval-Augmented Generation for Large Language Models
 
-Kế hoạch giảng dạy:
-Tuần 1: Quy trình Agile, Scrum và Kiến trúc Hệ thống Phân tán
-Tuần 2: Thiết kế Cơ sở dữ liệu Phân tán và Giao dịch ACID
-Tuần 3: Embedding Vector, Hybrid Search BM25 và Hệ thống RAG trích dẫn trang`,
+Nội dung theo tuần:
+Tuần 1: Quản lý mã nguồn Git & quy trình phát triển nhóm
+Tuần 2: Kiến trúc Microservices & kiểm thử tự động
+Tuần 3: Vector Database và hệ thống AI RAG trích dẫn trang`,
   },
   {
     key: 'gap',
-    label: 'MK205 - Đề cương có chủ đề Chưa có trong kho',
+    label: 'MK205 - Chủ đề chưa có trong kho',
     courseCode: 'MK205',
-    courseName: 'Kỹ thuật Số & Nghệ thuật Thủ công Nhật Bản',
-    text: `Mã môn: MK205
-Tên môn: Kỹ thuật Số & Nghệ thuật Thủ công Nhật Bản
-
-Nội dung từng tuần:
-Tuần 1: Mạng máy tính và Giao thức TCP/IP cơ bản
-Tuần 2: Nghệ thuật gốm sứ Raku truyền thống và Thiền học trà đạo Kyoto
-Tuần 3: Phẫu thuật vi mô robot ứng dụng vật liệu sinh học nano lượng tử`,
+    courseName: 'Nghệ thuật Thủ công & Công nghệ Sinh học',
+    text: `ĐỀ CƯƠNG HỌC PHẦN: MK205
+Tuần 1: Giao thức mạng TCP/IP cơ bản
+Tuần 2: Nghệ thuật gốm sứ Raku truyền thống Kyoto
+Tuần 3: Phẫu thuật vi mô robot ứng dụng vật liệu nano lượng tử`,
   },
 ];
 
@@ -100,6 +92,7 @@ export default function SyllabusMatcherPage() {
   const [courseName, setCourseName] = useState('');
   const [syllabusText, setSyllabusText] = useState('');
   const [fileList, setFileList] = useState([]);
+  const [inputMode, setInputMode] = useState('text');
   const [activeAnalysis, setActiveAnalysis] = useState(null);
   const [reservingBookId, setReservingBookId] = useState(null);
 
@@ -147,6 +140,7 @@ export default function SyllabusMatcherPage() {
     setCourseName(sample.courseName);
     setSyllabusText(sample.text);
     setFileList([]);
+    setInputMode('text');
     message.info(`Đã nạp đề cương mẫu: ${sample.courseCode}`);
   };
 
@@ -190,15 +184,10 @@ export default function SyllabusMatcherPage() {
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Title level={3} className="m-0!">
-            <FileSearchOutlined className="mr-2 text-indigo-600" />
-            AI Gợi ý Tài liệu từ Đề cương Môn học
-          </Title>
-          <Text type="secondary">
-            Tải lên file .pdf / .docx hoặc dán đề cương để AI đối chiếu đa tầng với kho sách vật lý & tài liệu số thực tế
-          </Text>
-        </div>
+        <Title level={3} className="m-0!">
+          <FileSearchOutlined className="mr-2 text-indigo-600" />
+          AI Gợi ý theo Đề cương
+        </Title>
       </div>
 
       <Row gutter={[20, 20]}>
@@ -206,25 +195,34 @@ export default function SyllabusMatcherPage() {
           <div className="space-y-4">
             <Card
               className="shadow-sm border-slate-200 rounded-xl"
-              title="1. Nhập hoặc Tải lên Đề cương"
+              title="Nhập Đề cương"
             >
               <div className="space-y-4">
                 <div>
-                  <Text strong className="text-xs text-slate-600 block mb-1.5">
-                    Chọn nhanh đề cương mẫu để kiểm thử:
+                  <Text strong className="text-xs text-slate-600 block mb-2">
+                    Đề cương mẫu:
                   </Text>
-                  <div className="flex flex-col gap-1.5">
-                    {SAMPLE_SYLLABI.map((s) => (
-                      <Button
-                        key={s.key}
-                        size="small"
-                        icon={<ExperimentOutlined />}
-                        className="text-left justify-start! truncate"
-                        onClick={() => handleLoadSample(s)}
-                      >
-                        {s.label}
-                      </Button>
-                    ))}
+                  <div className="flex flex-col gap-2">
+                    {SAMPLE_SYLLABI.map((s) => {
+                      const isPicked = courseCode === s.courseCode && syllabusText === s.text;
+                      return (
+                        <button
+                          key={s.key}
+                          type="button"
+                          onClick={() => handleLoadSample(s)}
+                          className={`w-full text-left px-3 py-2 rounded-lg border transition cursor-pointer flex items-center gap-2 ${
+                            isPicked
+                              ? 'border-indigo-400 bg-indigo-50/60 text-indigo-950'
+                              : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50 text-slate-700'
+                          }`}
+                        >
+                          <ExperimentOutlined className="text-indigo-600 shrink-0" />
+                          <span className="text-xs leading-snug font-medium whitespace-normal">
+                            {s.label}
+                          </span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
@@ -232,7 +230,7 @@ export default function SyllabusMatcherPage() {
 
                 <Row gutter={10}>
                   <Col span={9}>
-                    <Text className="text-xs text-slate-500 block mb-1">Mã môn (tuỳ chọn)</Text>
+                    <Text className="text-xs text-slate-600 block mb-1">Mã môn</Text>
                     <Input
                       placeholder="VD: IT301"
                       value={courseCode}
@@ -240,7 +238,7 @@ export default function SyllabusMatcherPage() {
                     />
                   </Col>
                   <Col span={15}>
-                    <Text className="text-xs text-slate-500 block mb-1">Tên môn học (tuỳ chọn)</Text>
+                    <Text className="text-xs text-slate-600 block mb-1">Tên môn học</Text>
                     <Input
                       placeholder="VD: Hệ điều hành"
                       value={courseName}
@@ -249,36 +247,45 @@ export default function SyllabusMatcherPage() {
                   </Col>
                 </Row>
 
-                <Dragger
-                  multiple={false}
-                  maxCount={1}
-                  accept=".pdf,.docx,.txt,.md"
-                  fileList={fileList}
-                  beforeUpload={() => false}
-                  onChange={({ fileList: nextList }) => setFileList(nextList.slice(-1))}
-                  className="bg-slate-50!"
-                >
-                  <p className="ant-upload-drag-icon">
-                    <InboxOutlined className="text-indigo-500!" />
-                  </p>
-                  <p className="ant-upload-text text-sm!">
-                    Kéo thả hoặc bấm để chọn tệp đề cương (.pdf, .docx, .txt)
-                  </p>
-                  <p className="ant-upload-hint text-xs!">
-                    Hoặc dán trực tiếp nội dung văn bản ở ô bên dưới
-                  </p>
-                </Dragger>
-
-                <div>
-                  <Text className="text-xs text-slate-500 block mb-1">
-                    Nội dung Đề cương / Danh sách chủ đề tuần học:
-                  </Text>
-                  <TextArea
-                    rows={7}
-                    placeholder="Dán nội dung đề cương chi tiết, tài liệu tham khảo và chủ đề các tuần học..."
-                    value={syllabusText}
-                    onChange={(e) => setSyllabusText(e.target.value)}
+                <div className="space-y-2.5">
+                  <Segmented
+                    block
+                    value={inputMode}
+                    onChange={setInputMode}
+                    options={[
+                      { label: 'Dán nội dung văn bản', value: 'text' },
+                      { label: 'Tải tệp (.pdf / .docx)', value: 'file' },
+                    ]}
                   />
+
+                  {inputMode === 'file' ? (
+                    <Dragger
+                      multiple={false}
+                      maxCount={1}
+                      accept=".pdf,.docx,.txt,.md"
+                      fileList={fileList}
+                      beforeUpload={() => false}
+                      onChange={({ fileList: nextList }) => setFileList(nextList.slice(-1))}
+                      className="bg-slate-50!"
+                    >
+                      <p className="ant-upload-drag-icon mb-1!">
+                        <InboxOutlined className="text-indigo-500!" />
+                      </p>
+                      <p className="ant-upload-text text-sm!">
+                        Kéo thả hoặc bấm chọn tệp đề cương (.pdf, .docx, .txt)
+                      </p>
+                      <p className="ant-upload-hint text-xs!">
+                        AI sẽ tự bóc tách ISBN tham khảo và danh sách chủ đề tuần học
+                      </p>
+                    </Dragger>
+                  ) : (
+                    <TextArea
+                      rows={5}
+                      placeholder="Dán nội dung đề cương hoặc chủ đề các tuần học..."
+                      value={syllabusText}
+                      onChange={(e) => setSyllabusText(e.target.value)}
+                    />
+                  )}
                 </div>
 
                 <Button
@@ -290,7 +297,7 @@ export default function SyllabusMatcherPage() {
                   disabled={fileList.length === 0 && syllabusText.trim().length < 10}
                   onClick={() => analyzeMutation.mutate()}
                 >
-                  Phân tích Đề cương & Đối chiếu Kho
+                  Phân tích Đề cương
                 </Button>
               </div>
             </Card>
@@ -359,19 +366,81 @@ export default function SyllabusMatcherPage() {
               </div>
             </Card>
           ) : !activeAnalysis ? (
-            <Card className="shadow-sm border-slate-200 rounded-xl py-16">
-              <Empty
-                description={
-                  <div className="space-y-1">
-                    <Text strong className="block">
-                      Chưa có kết quả phân tích nào được chọn
-                    </Text>
-                    <Text type="secondary" className="text-xs">
-                      Hãy chọn một đề cương mẫu, tải lên file .pdf/.docx hoặc chọn từ lịch sử bên trái
-                    </Text>
+            <Card className="shadow-xs border-slate-200 rounded-xl">
+              <div className="space-y-4 py-1">
+                <Title level={4} className="m-0!">
+                  Quy trình đối chiếu 3 bước
+                </Title>
+
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <div className="font-semibold text-xs text-indigo-700">1. Nạp đề cương</div>
+                    <div className="text-xs text-slate-600">
+                      Chọn mẫu, dán văn bản hoặc tải .pdf / .docx.
+                    </div>
                   </div>
-                }
-              />
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <div className="font-semibold text-xs text-indigo-700">2. AI đối chiếu</div>
+                    <div className="text-xs text-slate-600">
+                      Bóc tách ISBN và chủ đề từng tuần khớp kho sách.
+                    </div>
+                  </div>
+                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
+                    <div className="font-semibold text-xs text-indigo-700">3. Nhận danh mục</div>
+                    <div className="text-xs text-slate-600">
+                      Đặt giữ bản in, đọc PDF ngay hoặc báo thiếu kho.
+                    </div>
+                  </div>
+                </div>
+
+                <div className="flex flex-wrap gap-2">
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+                    <CheckCircleOutlined /> Còn trên kệ → Đặt giữ
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+                    <SwapOutlined /> Hết bản in → PDF / Sách thay thế
+                  </span>
+                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200">
+                    <WarningOutlined /> Thiếu kho → Báo Thủ thư
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                  {(historyQuery.data || []).length > 0 ? (
+                    <div className="space-y-2 w-full pt-2 border-t border-slate-100">
+                      <div className="text-xs font-semibold text-slate-700">
+                        Kết quả phân tích gần đây:
+                      </div>
+                      <div className="flex flex-wrap gap-2">
+                        {(historyQuery.data || []).slice(0, 4).map((item) => (
+                          <Button
+                            key={item._id}
+                            size="small"
+                            icon={<HistoryOutlined className="text-indigo-600" />}
+                            onClick={() => handleSelectHistory(item)}
+                          >
+                            {item.courseCode ? `[${item.courseCode}] ` : ''}
+                            {item.courseName || item.sourceFileName}
+                          </Button>
+                        ))}
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="w-full pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                      <Text type="secondary" className="text-xs">
+                        Chưa có kết quả nào — thử nạp nhanh mẫu IT301 rồi bấm Phân tích Đề cương.
+                      </Text>
+                      <Button
+                        type="primary"
+                        icon={<ExperimentOutlined />}
+                        onClick={() => handleLoadSample(SAMPLE_SYLLABI[0])}
+                      >
+                        Nạp mẫu IT301
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              </div>
             </Card>
           ) : (
             <div className="space-y-4">

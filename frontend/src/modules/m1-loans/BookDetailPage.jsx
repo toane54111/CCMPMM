@@ -23,6 +23,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import BookCoverArt from '../../shared/components/BookCoverArt';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -188,43 +189,69 @@ export default function BookDetailPage() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         <div className="lg:col-span-8 space-y-5">
           <Card className="shadow-sm border-slate-200 rounded-xl">
-            <Space size={[6, 6]} wrap className="mb-2">
-              <Tag color="indigo">{book.category}</Tag>
-              {book.isbn && <Tag>ISBN: {book.isbn}</Tag>}
-              <Tag color={available > 0 ? 'green' : 'volcano'}>
-                Còn {available} / {book.totalCopies} bản cho mượn
-              </Tag>
-            </Space>
+            <div className="flex flex-col sm:flex-row gap-6 items-start">
+              <BookCoverArt
+                variant="portrait"
+                title={book.title}
+                authors={book.authors}
+                category={book.category}
+                coverUrl={book.coverUrl}
+                publishYear={book.publishYear}
+                className="mx-auto sm:mx-0"
+              />
 
-            <Title level={3} className="mt-1! mb-2!">
-              {book.title}
-            </Title>
-            <Text type="secondary" className="block mb-4">
-              Tác giả: <Text strong>{(book.authors || []).join(', ') || 'Chưa rõ'}</Text>
-              {book.publisher ? ` • NXB ${book.publisher}` : ''}
-              {book.publishYear ? ` (${book.publishYear})` : ''}
-            </Text>
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                  <span className="sl-category-pill">{book.category}</span>
+                  {book.isbn && (
+                    <span className="sl-category-pill font-mono text-slate-600!">
+                      ISBN: {book.isbn}
+                    </span>
+                  )}
+                  <span
+                    className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                      available > 0
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : 'bg-rose-50 text-rose-700 border border-rose-200'
+                    }`}
+                  >
+                    {available > 0
+                      ? `Còn ${available} / ${book.totalCopies} bản sẵn sàng`
+                      : `Hết bản cho mượn (0 / ${book.totalCopies})`}
+                  </span>
+                </div>
 
-            {book.description && (
-              <Paragraph className="text-slate-700">{book.description}</Paragraph>
-            )}
+                <Title level={3} className="mt-1! mb-2!">
+                  {book.title}
+                </Title>
+                <Text className="block mb-3 text-slate-600">
+                  Tác giả: <Text strong>{(book.authors || []).join(', ') || 'Chưa rõ'}</Text>
+                  {book.publisher ? ` • NXB ${book.publisher}` : ''}
+                  {book.publishYear ? ` (${book.publishYear})` : ''}
+                </Text>
 
-            {Array.isArray(book.keywords) && book.keywords.length > 0 && (
-              <div className="flex flex-wrap gap-1.5 mt-3">
-                {book.keywords.map((kw) => (
-                  <Tag key={kw} className="bg-slate-50">
-                    #{kw}
-                  </Tag>
-                ))}
+                {book.description && (
+                  <Paragraph className="text-slate-700 mb-0!">{book.description}</Paragraph>
+                )}
+
+                {Array.isArray(book.keywords) && book.keywords.length > 0 && (
+                  <div className="flex flex-wrap gap-1.5 mt-3">
+                    {book.keywords.map((kw) => (
+                      <Tag key={kw} className="bg-slate-50 border-slate-200 text-slate-600 m-0!">
+                        #{kw}
+                      </Tag>
+                    ))}
+                  </div>
+                )}
               </div>
-            )}
+            </div>
 
             {book.tableOfContents && (
-              <div className="mt-4 p-3 bg-slate-50 rounded-lg border border-slate-200">
-                <Text strong className="block mb-1 text-xs uppercase text-slate-500">
+              <div className="mt-5 p-3.5 bg-slate-50 rounded-lg border border-slate-200">
+                <Text strong className="block mb-1.5 text-xs uppercase text-slate-600">
                   Mục lục tóm tắt
                 </Text>
-                <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 m-0">
+                <pre className="whitespace-pre-wrap font-sans text-xs text-slate-700 m-0 leading-relaxed">
                   {book.tableOfContents}
                 </pre>
               </div>

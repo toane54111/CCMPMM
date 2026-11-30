@@ -74,15 +74,10 @@ export default function AnalyticsDashboardPage() {
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Title level={3} className="m-0!">
-            <BarChartOutlined className="mr-2 text-indigo-600" />
-            Dashboard Thống kê & Điều hành Thư viện
-          </Title>
-          <Text type="secondary">
-            Theo dõi lưu thông sách, nhu cầu tài liệu thiếu từ đề cương, tỷ lệ lấp đầy & NO_SHOW không gian tự học, công nợ phạt
-          </Text>
-        </div>
+        <Title level={3} className="m-0!">
+          <BarChartOutlined className="mr-2 text-indigo-600" />
+          Thống kê Điều hành
+        </Title>
 
         <Segmented
           value={days}
@@ -127,13 +122,13 @@ export default function AnalyticsDashboardPage() {
         <Col xs={24} sm={12} lg={8} xl={4}>
           <Card className="shadow-sm border-slate-200 rounded-xl h-full">
             <Statistic
-              title="Tài liệu Số AI Ready"
+              title="Tài liệu số sẵn sàng"
               value={kpis.readyDigitalDocs || 0}
-              prefix={<FilePdfOutlined className="text-purple-600" />}
+              prefix={<FilePdfOutlined className="text-indigo-600" />}
               suffix={<span className="text-xs text-slate-400">/ {kpis.totalDigitalDocs || 0}</span>}
             />
             <div className="text-xs text-slate-500 mt-1">
-              Thành viên hoạt động: {kpis.activeUsers || 0}/{kpis.totalUsers || 0}
+              Thành viên: {kpis.activeUsers || 0}/{kpis.totalUsers || 0}
             </div>
           </Card>
         </Col>
@@ -141,12 +136,12 @@ export default function AnalyticsDashboardPage() {
         <Col xs={24} sm={12} lg={8} xl={4}>
           <Card className="shadow-sm border-slate-200 rounded-xl h-full">
             <Statistic
-              title="Đặt chỗ & NO_SHOW"
+              title="Tỷ lệ bỏ lịch (No-Show)"
               value={kpis.overallNoShowRate || 0}
               precision={1}
               suffix="%"
               prefix={<CompassOutlined className="text-cyan-600" />}
-              valueStyle={{ color: (kpis.overallNoShowRate || 0) > 20 ? '#dc2626' : '#0f172a' }}
+              valueStyle={{ color: (kpis.overallNoShowRate || 0) > 20 ? '#dc2626' : undefined }}
             />
             <div className="text-xs text-slate-500 mt-1">
               Tổng lượt đặt: {kpis.totalBookings || 0} ({kpis.totalStudySpaces || 0} chỗ)

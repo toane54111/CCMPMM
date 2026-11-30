@@ -1,4 +1,5 @@
 const crypto = require('crypto');
+const path = require('path');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const { z } = require('zod');
@@ -6,6 +7,7 @@ const env = require('../config/env');
 const { User } = require('../models');
 const { AppError, sendSuccess, asyncHandler } = require('../shared/utils/apiResponse');
 const { generateStudentQrToken } = require('../shared/utils/qrToken');
+const { uploadImageToImageKit } = require('../shared/services/imagekit.service');
 
 const loginSchema = z
   .object({
@@ -25,6 +27,11 @@ const registerSchema = z.object({
   email: z.string().trim().email('Email không đúng định dạng'),
   password: z.string().min(6, 'Mật khẩu phải có ít nhất 6 ký tự').max(100),
   department: z.string().trim().max(120).optional(),
+});
+
+const updateProfileSchema = z.object({
+  fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
+  department: z.string().trim().max(120).optional().default(''),
 });
 
 function signAuthJwt(user) {
@@ -131,6 +138,59 @@ const getMe = asyncHandler(async (req, res) => {
   return sendSuccess(res, { user: freshUser }, 'Lấy thông tin tài khoản thành công');
 });
 
+const updateMe = asyncHandler(async (req, res) => {
+  const user = await User.findByIdAndUpdate(
+    req.user._id,
+    {
+      $set: {
+        fullName: req.body.fullName,
+        department: req.body.department ?? '',
+      },
+    },
+    { new: true }
+  ).select('-passwordHash -qrSecretSeed');
+
+  if (!user) {
+    throw new AppError('Không tìm thấy tài khoản', 404, 'USER_NOT_FOUND');
+  }
+  return sendSuccess(res, { user: sanitizeUser(user) }, 'Cập nhật hồ sơ thành công');
+});
+
+const uploadAvatar = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    throw new AppError('Vui lòng chọn ảnh đại diện', 400, 'FILE_REQUIRED');
+  }
+
+  const roleFolder = String(req.user.role || 'student').toLowerCase();
+  const ext = path.extname(req.file.originalname || '').toLowerCase() || '.jpg';
+  const uploaded = await uploadImageToImageKit({
+    buffer: req.file.buffer,
+    originalname: req.file.originalname,
+    mimetype: req.file.mimetype,
+    folder: `/SmartLib/avatars/${roleFolder}`,
+    fileName: `avatar_${req.user._id}${ext}`,
+    useUniqueFileName: false,
+    overwriteFile: true,
+  });
+
+  // Append version param so browsers immediately refresh overwritten avatar
+  const versionedUrl = `${uploaded.url}?v=${Date.now()}`;
+  const updatedUser = await User.findByIdAndUpdate(
+    req.user._id,
+    { $set: { avatarUrl: versionedUrl } },
+    { new: true }
+  ).select('-passwordHash -qrSecretSeed');
+
+  return sendSuccess(
+    res,
+    {
+      avatarUrl: versionedUrl,
+      user: sanitizeUser(updatedUser),
+    },
+    'Cập nhật ảnh đại diện thành công'
+  );
+});
+
 const getQrToken = asyncHandler(async (req, res) => {
   const ttlSeconds = env.qrTokenTtlSeconds;
   const token = generateStudentQrToken(req.user, ttlSeconds);
@@ -168,9 +228,12 @@ const getDemoPicker = asyncHandler(async (req, res) => {
 module.exports = {
   loginSchema,
   registerSchema,
+  updateProfileSchema,
   login,
   register,
   getMe,
+  updateMe,
+  uploadAvatar,
   getQrToken,
   getDemoPicker,
 };

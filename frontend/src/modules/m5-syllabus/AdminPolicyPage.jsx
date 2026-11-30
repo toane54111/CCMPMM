@@ -82,23 +82,17 @@ export default function AdminPolicyPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <Title level={3} className="m-0!">
-            <SettingOutlined className="mr-2 text-indigo-600" />
-            Cấu hình Chính sách Hệ thống (SystemPolicy)
-          </Title>
-          <Text type="secondary">
-            Thay đổi động hạn mức mượn, tiền phạt trễ hạn, giờ mở cửa, ngày nghỉ lễ và quy tắc đặt chỗ tự học
-          </Text>
-        </div>
+        <Title level={3} className="m-0!">
+          <SettingOutlined className="mr-2 text-indigo-600" />
+          Chính sách Hệ thống
+        </Title>
         <Button
           type="primary"
-          size="large"
           icon={<SaveOutlined />}
           loading={updateMutation.isPending}
           onClick={() => form.submit()}
         >
-          Lưu Thay đổi Chính sách
+          Lưu thay đổi
         </Button>
       </div>
 
@@ -113,7 +107,7 @@ export default function AdminPolicyPage() {
             title={
               <Space>
                 <ReadOutlined className="text-indigo-600" />
-                <span>1. Quy tắc Mượn, Trả, Gia hạn & Phí phạt (M1)</span>
+                <span>1. Quy tắc Mượn, Trả, Gia hạn & Phí phạt</span>
               </Space>
             }
           >
@@ -273,7 +267,7 @@ export default function AdminPolicyPage() {
             title={
               <Space>
                 <CompassOutlined className="text-indigo-600" />
-                <span>3. Quy tắc Đặt chỗ Tự học & Điểm Uy tín (M2)</span>
+                <span>3. Quy tắc Đặt chỗ Tự học & Điểm Uy tín</span>
               </Space>
             }
           >

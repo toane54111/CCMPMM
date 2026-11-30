@@ -1,10 +1,11 @@
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo } from 'react';
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import { ConfigProvider, Result, Spin, Button } from 'antd';
+import { ConfigProvider, Result, Spin, Button, theme as antdTheme } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './shared/context/AuthContext';
 import { SocketProvider } from './shared/context/SocketContext';
 import { PdfReaderBridgeProvider } from './shared/context/PdfReaderBridgeContext';
+import { ThemeProvider, useThemeMode } from './shared/context/ThemeContext';
 import MainLayout from './shared/layouts/MainLayout';
 
 const queryClient = new QueryClient({
@@ -139,13 +140,62 @@ function AppRoutes() {
   );
 }
 
-export default function App() {
+function ThemedApp() {
+  const { isDark } = useThemeMode();
+  const { pathname } = useLocation();
+  const isAuthGuestPage = pathname === '/login' || pathname === '/register';
+  const effectiveDark = isDark && !isAuthGuestPage;
+
+  useEffect(() => {
+    const root = document.documentElement;
+    if (effectiveDark) {
+      root.classList.add('dark');
+      root.style.colorScheme = 'dark';
+    } else {
+      root.classList.remove('dark');
+      root.style.colorScheme = 'light';
+    }
+  }, [effectiveDark]);
+
   return (
     <ConfigProvider
       theme={{
-        token: {
-          colorPrimary: '#4f46e5',
-          borderRadius: 8,
+        algorithm: effectiveDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: effectiveDark
+          ? {
+              colorPrimary: '#6366f1',
+              colorInfo: '#6366f1',
+              colorBgBase: '#0f172a',
+              colorBgContainer: '#1e293b',
+              colorBgElevated: '#1e293b',
+              colorBorder: '#334155',
+              colorBorderSecondary: '#334155',
+              colorText: '#f1f5f9',
+              colorTextSecondary: '#94a3b8',
+              borderRadius: 10,
+            }
+          : {
+              colorPrimary: '#4f46e5',
+              colorInfo: '#4f46e5',
+              colorTextSecondary: '#475569',
+              borderRadius: 10,
+            },
+        components: {
+          Card: {
+            headerFontSize: 15,
+          },
+          Button: {
+            fontWeight: 500,
+          },
+          Layout: {
+            headerBg: effectiveDark ? '#0f172a' : '#ffffff',
+            siderBg: effectiveDark ? '#0f172a' : '#ffffff',
+            bodyBg: effectiveDark ? '#0b1120' : '#f8fafc',
+          },
+          Menu: {
+            darkItemBg: '#0f172a',
+            darkSubMenuItemBg: '#0f172a',
+          },
         },
       }}
     >
@@ -153,13 +203,21 @@ export default function App() {
         <AuthProvider>
           <SocketProvider>
             <PdfReaderBridgeProvider>
-              <BrowserRouter>
-                <AppRoutes />
-              </BrowserRouter>
+              <AppRoutes />
             </PdfReaderBridgeProvider>
           </SocketProvider>
         </AuthProvider>
       </QueryClientProvider>
     </ConfigProvider>
+  );
+}
+
+export default function App() {
+  return (
+    <ThemeProvider>
+      <BrowserRouter>
+        <ThemedApp />
+      </BrowserRouter>
+    </ThemeProvider>
   );
 }

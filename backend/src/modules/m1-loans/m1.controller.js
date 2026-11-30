@@ -1,4 +1,5 @@
-const { sendSuccess, asyncHandler } = require('../../shared/utils/apiResponse');
+const { sendSuccess, asyncHandler, AppError } = require('../../shared/utils/apiResponse');
+const { uploadImageToImageKit } = require('../../shared/services/imagekit.service');
 const booksService = require('./m1.books.service');
 const loansService = require('./m1.loans.service');
 
@@ -15,6 +16,18 @@ const getBookDetail = asyncHandler(async (req, res) => {
 const createBook = asyncHandler(async (req, res) => {
   const book = await booksService.createBook(req.body);
   return sendSuccess(res, book, 'Tạo đầu sách mới thành công', 201);
+});
+
+const uploadBookCover = asyncHandler(async (req, res) => {
+  if (!req.file) {
+    throw new AppError('Vui lòng chọn tệp ảnh bìa để tải lên', 400, 'FILE_REQUIRED');
+  }
+  const uploaded = await uploadImageToImageKit({
+    buffer: req.file.buffer,
+    originalname: req.file.originalname,
+    mimetype: req.file.mimetype,
+  });
+  return sendSuccess(res, uploaded, 'Tải ảnh bìa lên ImageKit thành công', 201);
 });
 
 const updateBook = asyncHandler(async (req, res) => {
@@ -120,6 +133,7 @@ module.exports = {
   listBooks,
   getBookDetail,
   createBook,
+  uploadBookCover,
   updateBook,
   createBookCopies,
   updateBookCopy,

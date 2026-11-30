@@ -12,6 +12,7 @@ import {
   Popover,
   Space,
   Tag,
+  Tooltip,
   Typography,
 } from 'antd';
 import {
@@ -26,31 +27,35 @@ import {
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
+  MoonOutlined,
   QrcodeOutlined,
   ReadOutlined,
   ScanOutlined,
   SettingOutlined,
   ShopOutlined,
+  SunOutlined,
   TeamOutlined,
   UserOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
+import { useThemeMode } from '../context/ThemeContext';
 import DynamicStudentQrCard from '../components/DynamicStudentQrCard';
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
 
 const ROLE_LABELS = {
-  ADMIN: { label: 'Quản trị viên', color: 'purple' },
-  LIBRARIAN: { label: 'Thủ thư', color: 'cyan' },
-  LECTURER: { label: 'Giảng viên', color: 'blue' },
-  STUDENT: { label: 'Sinh viên', color: 'green' },
+  ADMIN: { label: 'Quản trị viên', className: 'bg-slate-800 text-white' },
+  LIBRARIAN: { label: 'Thủ thư', className: 'bg-slate-200 text-slate-800' },
+  LECTURER: { label: 'Giảng viên', className: 'bg-slate-200 text-slate-800' },
+  STUDENT: { label: 'Sinh viên', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
 };
 
 export default function MainLayout({ children }) {
   const { user, logout } = useAuth();
   const { connected, notifications, unreadCount, markAsRead, markAllAsRead } = useSocket();
+  const { isDark, toggleTheme } = useThemeMode();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -62,16 +67,16 @@ export default function MainLayout({ children }) {
   const isAdmin = role === 'ADMIN';
 
   const navItems = useMemo(() => {
-    const items = [
+    const readerItems = [
       {
         key: '/catalog',
         icon: <BookOutlined />,
-        label: <Link to="/catalog">Tra cứu Kho sách</Link>,
+        label: <Link to="/catalog">Kho sách</Link>,
       },
       {
         key: '/my-loans',
         icon: <ReadOutlined />,
-        label: <Link to="/my-loans">Mượn & Đặt giữ sách</Link>,
+        label: <Link to="/my-loans">Mượn & Đặt giữ</Link>,
       },
       {
         key: '/spaces',
@@ -81,77 +86,103 @@ export default function MainLayout({ children }) {
       {
         key: '/my-bookings',
         icon: <CalendarOutlined />,
-        label: <Link to="/my-bookings">Lịch đặt chỗ của tôi</Link>,
+        label: <Link to="/my-bookings">Lịch đặt chỗ</Link>,
       },
       {
         key: '/digital',
         icon: <FilePdfOutlined />,
-        label: <Link to="/digital">Tài liệu số & AI Đọc hiểu</Link>,
+        label: <Link to="/digital">Tài liệu số & AI</Link>,
       },
       {
         key: '/syllabus',
         icon: <FileSearchOutlined />,
-        label: <Link to="/syllabus">AI Gợi ý theo Đề cương</Link>,
+        label: <Link to="/syllabus">AI Đề cương</Link>,
       },
     ];
 
-    if (isStaff) {
-      items.push(
-        {
-          type: 'divider',
-        },
-        {
-          key: '/librarian/pos',
-          icon: <ShopOutlined />,
-          label: <Link to="/librarian/pos">Quầy POS Mượn/Trả</Link>,
-        },
-        {
-          key: '/librarian/inventory',
-          icon: <DatabaseOutlined />,
-          label: <Link to="/librarian/inventory">Quản lý Đầu sách & Tem QR</Link>,
-        },
-        {
-          key: '/spaces/kiosk',
-          icon: <ScanOutlined />,
-          label: <Link to="/spaces/kiosk">Kiosk Check-in Không gian</Link>,
-        },
-        {
-          key: '/admin/analytics',
-          icon: <BarChartOutlined />,
-          label: <Link to="/admin/analytics">Thống kê Điều hành</Link>,
-        },
-        {
-          key: '/admin/policies',
-          icon: <SettingOutlined />,
-          label: <Link to="/admin/policies">Chính sách Hệ thống</Link>,
-        }
-      );
-    }
+    const libraryOpsItems = [
+      {
+        key: '/librarian/pos',
+        icon: <ShopOutlined />,
+        label: <Link to="/librarian/pos">Quầy POS Mượn/Trả</Link>,
+      },
+      {
+        key: '/librarian/inventory',
+        icon: <DatabaseOutlined />,
+        label: <Link to="/librarian/inventory">Đầu sách & Tem QR</Link>,
+      },
+      {
+        key: '/spaces/kiosk',
+        icon: <ScanOutlined />,
+        label: <Link to="/spaces/kiosk">Kiosk Check-in</Link>,
+      },
+    ];
+
+    const systemAdminItems = [
+      {
+        key: '/admin/analytics',
+        icon: <BarChartOutlined />,
+        label: <Link to="/admin/analytics">Thống kê Điều hành</Link>,
+      },
+      {
+        key: '/admin/policies',
+        icon: <SettingOutlined />,
+        label: <Link to="/admin/policies">Chính sách Hệ thống</Link>,
+      },
+    ];
 
     if (isAdmin) {
-      items.push(
-        {
-          key: '/admin/users',
-          icon: <TeamOutlined />,
-          label: <Link to="/admin/users">Quản lý Người dùng</Link>,
-        }
-      );
+      systemAdminItems.push({
+        key: '/admin/users',
+        icon: <TeamOutlined />,
+        label: <Link to="/admin/users">Quản lý Người dùng</Link>,
+      });
     }
+
+    const items = isStaff
+      ? [
+          {
+            type: 'group',
+            label: collapsed ? null : 'Bạn đọc',
+            children: readerItems,
+          },
+          { type: 'divider' },
+          {
+            type: 'group',
+            label: collapsed ? null : 'Nghiệp vụ Thư viện',
+            children: libraryOpsItems,
+          },
+          { type: 'divider' },
+          {
+            type: 'group',
+            label: collapsed ? null : 'Quản trị Hệ thống',
+            children: systemAdminItems,
+          },
+        ]
+      : [...readerItems];
 
     items.push(
       { type: 'divider' },
       {
         key: '/profile',
         icon: <UserOutlined />,
-        label: <Link to="/profile">Hồ sơ & Thẻ QR 60s</Link>,
+        label: <Link to="/profile">Hồ sơ & QR</Link>,
       }
     );
 
     return items;
-  }, [isAdmin, isStaff]);
+  }, [isAdmin, isStaff, collapsed]);
 
   const selectedKey = useMemo(() => {
-    const matches = navItems.filter(
+    const flatItems = [];
+    for (const item of navItems) {
+      if (Array.isArray(item?.children)) {
+        flatItems.push(...item.children);
+      } else {
+        flatItems.push(item);
+      }
+    }
+    const matches = flatItems.filter(
       (item) => item?.key && (location.pathname === item.key || location.pathname.startsWith(`${item.key}/`))
     );
     if (matches.length === 0) return [];
@@ -201,13 +232,54 @@ export default function MainLayout({ children }) {
     </div>
   );
 
+  const roleMeta = ROLE_LABELS[role] || { label: role, className: 'bg-slate-100 text-slate-700' };
+  const reputation = user?.reputationScore ?? 100;
+  const unpaidFine = user?.unpaidFineTotal ?? 0;
+
   const userMenuItems = [
+    {
+      key: 'user-summary',
+      type: 'group',
+      label: (
+        <div className="py-1 min-w-[210px]">
+          <div className="font-semibold text-slate-900 text-sm">{user?.fullName || 'Người dùng'}</div>
+          <div className="flex items-center gap-1.5 mt-1">
+            <span className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${roleMeta.className}`}>
+              {roleMeta.label}
+            </span>
+            {user?.studentCode && (
+              <span className="text-xs text-slate-500 font-mono">{user.studentCode}</span>
+            )}
+          </div>
+          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
+            <span className="text-slate-600">Điểm uy tín đặt chỗ</span>
+            <span className={`font-semibold ${reputation >= 70 ? 'text-indigo-600' : 'text-rose-600'}`}>
+              {reputation}/100
+            </span>
+          </div>
+        </div>
+      ),
+    },
+    { type: 'divider' },
+    {
+      key: 'quick-qr',
+      icon: <QrcodeOutlined />,
+      label: 'Mở Thẻ QR động (60s)',
+      onClick: () => setQrModalOpen(true),
+    },
+    {
+      key: 'my-bookings',
+      icon: <CalendarOutlined />,
+      label: `Lịch đặt & Uy tín (${reputation}/100)`,
+      onClick: () => navigate('/my-bookings'),
+    },
     {
       key: 'profile',
       icon: <UserOutlined />,
-      label: 'Hồ sơ & Thẻ QR',
+      label: 'Hồ sơ cá nhân',
       onClick: () => navigate('/profile'),
     },
+    { type: 'divider' },
     {
       key: 'logout',
       icon: <LogoutOutlined />,
@@ -220,10 +292,6 @@ export default function MainLayout({ children }) {
     },
   ];
 
-  const roleMeta = ROLE_LABELS[role] || { label: role, color: 'default' };
-  const reputation = user?.reputationScore ?? 100;
-  const unpaidFine = user?.unpaidFineTotal ?? 0;
-
   return (
     <Layout className="min-h-screen">
       <Sider
@@ -232,11 +300,13 @@ export default function MainLayout({ children }) {
         onCollapse={setCollapsed}
         breakpoint="lg"
         width={256}
-        theme="light"
-        className="border-r border-slate-200 shadow-xs"
+        theme={isDark ? 'dark' : 'light'}
+        className={`border-r shadow-xs ${isDark ? 'border-slate-800 bg-slate-900!' : 'border-slate-200 bg-white!'}`}
       >
         <div
-          className="h-16 flex items-center gap-2.5 px-4 border-b border-slate-100 cursor-pointer"
+          className={`h-16 flex items-center gap-2.5 px-4 border-b cursor-pointer ${
+            isDark ? 'border-slate-800' : 'border-slate-100'
+          }`}
           onClick={() => navigate('/catalog')}
         >
           <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold shrink-0">
@@ -244,8 +314,12 @@ export default function MainLayout({ children }) {
           </div>
           {!collapsed && (
             <div className="leading-tight overflow-hidden">
-              <div className="font-bold text-slate-900 text-base truncate">SmartLib AI</div>
-              <div className="text-[11px] text-slate-500 truncate">Thư viện Số & Không gian</div>
+              <div className={`font-bold text-base truncate ${isDark ? 'text-slate-100' : 'text-slate-900'}`}>
+                SmartLib AI
+              </div>
+              <div className={`text-[11px] truncate ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                Thư viện Thông minh
+              </div>
             </div>
           )}
         </div>
@@ -259,36 +333,75 @@ export default function MainLayout({ children }) {
       </Sider>
 
       <Layout>
-        <Header className="bg-white! px-4! h-16! border-b border-slate-200 flex items-center justify-between sticky top-0 z-20">
+        <Header
+          className={`px-4! md:px-6! h-16! border-b flex items-center justify-between sticky top-0 z-20 ${
+            isDark ? 'bg-slate-900! border-slate-800!' : 'bg-white! border-slate-200'
+          }`}
+        >
           <div className="flex items-center gap-3">
             <Button
               type="text"
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={() => setCollapsed((prev) => !prev)}
             />
-            <Tag color={connected ? 'success' : 'default'} className="hidden sm:inline-flex">
-              {connected ? 'Realtime Online' : 'Đang kết nối...'}
-            </Tag>
+            <span
+              className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs leading-none ${
+                isDark
+                  ? 'bg-slate-800 border-slate-700 text-slate-300'
+                  : 'bg-slate-50 border-slate-200 text-slate-600'
+              }`}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  connected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+                }`}
+              />
+              <span>{connected ? 'Trực tuyến' : 'Đang kết nối...'}</span>
+            </span>
           </div>
 
-          <Space size="middle" wrap>
-            <Tag color={reputation >= 70 ? 'blue' : 'red'} className="m-0!">
-              Uy tín: {reputation}/100
-            </Tag>
+          <Space size={12} align="center">
             {unpaidFine > 0 && (
-              <Tag color="volcano" className="m-0! cursor-pointer" onClick={() => navigate('/my-loans')}>
+              <Tag
+                color="error"
+                className="m-0! cursor-pointer font-medium"
+                onClick={() => navigate('/my-loans')}
+              >
                 Nợ phạt: {unpaidFine.toLocaleString('vi-VN')}đ
+              </Tag>
+            )}
+            {reputation < 70 && (
+              <Tag
+                color="error"
+                className="m-0! cursor-pointer font-medium hidden md:inline-flex"
+                onClick={() => navigate('/my-bookings')}
+              >
+                Uy tín thấp: {reputation}/100
               </Tag>
             )}
 
             <Button
-              type="primary"
-              ghost
-              icon={<QrcodeOutlined />}
+              size="middle"
+              icon={<QrcodeOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />}
+              className={
+                isDark
+                  ? 'border-slate-700! bg-slate-800! text-slate-200! hover:border-indigo-400!'
+                  : 'border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
+              }
               onClick={() => setQrModalOpen(true)}
             >
-              <span className="hidden sm:inline">Thẻ QR 60s</span>
+              <span className="hidden md:inline">Thẻ QR 60s</span>
             </Button>
+
+            <Tooltip title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}>
+              <Button
+                shape="circle"
+                icon={isDark ? <SunOutlined className="text-amber-400" /> : <MoonOutlined />}
+                onClick={toggleTheme}
+                className={isDark ? 'border-slate-700! bg-slate-800!' : 'border-slate-200'}
+                aria-label="Đổi giao diện sáng tối"
+              />
+            </Tooltip>
 
             <Popover
               content={notificationContent}
@@ -296,27 +409,40 @@ export default function MainLayout({ children }) {
               placement="bottomRight"
             >
               <Badge count={unreadCount} size="small">
-                <Button shape="circle" icon={<BellOutlined />} />
+                <Button
+                  shape="circle"
+                  icon={<BellOutlined />}
+                  className={isDark ? 'border-slate-700! bg-slate-800! text-slate-200!' : 'border-slate-200'}
+                />
               </Badge>
             </Popover>
 
-            <Dropdown menu={{ items: userMenuItems }} placement="bottomRight">
-              <Space className="cursor-pointer pl-1">
-                <Avatar className="bg-indigo-600!" icon={<UserOutlined />} />
-                <div className="hidden md:flex flex-col leading-tight text-left">
-                  <Text strong className="text-xs">
+            <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click', 'hover']}>
+              <div
+                className={`flex items-center gap-2.5 cursor-pointer pl-2 pr-1 py-1 rounded-lg transition ${
+                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'
+                }`}
+              >
+                <Avatar
+                  size={34}
+                  src={user?.avatarUrl || undefined}
+                  className="bg-indigo-600! shrink-0 font-semibold"
+                >
+                  {(user?.fullName || 'U').trim().split(/\s+/).slice(-1)[0]?.[0]?.toUpperCase()}
+                </Avatar>
+                <div className="hidden sm:flex flex-col leading-tight text-left">
+                  <span
+                    className={`font-semibold text-xs max-w-[140px] truncate ${
+                      isDark ? 'text-slate-100' : 'text-slate-800'
+                    }`}
+                  >
                     {user?.fullName || 'Người dùng'}
-                  </Text>
-                  <Space size={4}>
-                    <Tag color={roleMeta.color} className="m-0! text-[10px]! leading-tight!">
-                      {roleMeta.label}
-                    </Tag>
-                    <Text type="secondary" className="text-[11px]">
-                      {user?.studentCode}
-                    </Text>
-                  </Space>
+                  </span>
+                  <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                    {user?.studentCode || roleMeta.label} • Uy tín {reputation}
+                  </span>
                 </div>
-              </Space>
+              </div>
             </Dropdown>
           </Space>
         </Header>

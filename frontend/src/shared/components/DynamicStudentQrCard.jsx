@@ -135,28 +135,38 @@ export default function DynamicStudentQrCard({ compact = false }) {
             strokeColor={isExpired ? '#ef4444' : secondsLeft <= 15 ? '#f59e0b' : '#4f46e5'}
           />
           {!compact && (
-            <Text type="secondary" className="text-xs block mt-1">
-              Mã QR ký HMAC-SHA256 tự động vô hiệu sau {ttl} giây để chống chụp ảnh dùng lại.
+            <Text type="secondary" className="text-xs block mt-1.5">
+              Mã tự đổi sau {ttl} giây để bảo mật.
             </Text>
           )}
         </div>
 
-        <Space wrap className="justify-center">
+        <div className="flex flex-wrap items-center justify-center gap-2 pt-1">
           <Button
-            type="primary"
+            size="small"
             icon={<ReloadOutlined />}
             loading={loading}
             onClick={fetchQrToken}
           >
-            Làm mới QR
+            Làm mới
           </Button>
-          <Button icon={<CopyOutlined />} onClick={handleCopyToken} disabled={!qrData?.token}>
+          <Button
+            size="small"
+            icon={<CopyOutlined />}
+            onClick={handleCopyToken}
+            disabled={!qrData?.token}
+          >
             Copy Token
           </Button>
-          <Button icon={<DownloadOutlined />} onClick={handleDownloadPng} disabled={!qrData?.token}>
-            Tải ảnh PNG
+          <Button
+            size="small"
+            icon={<DownloadOutlined />}
+            onClick={handleDownloadPng}
+            disabled={!qrData?.token}
+          >
+            Tải PNG
           </Button>
-        </Space>
+        </div>
       </div>
     </Card>
   );

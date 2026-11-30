@@ -231,36 +231,27 @@ export default function CheckinKioskPage() {
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <ScanOutlined className="text-indigo-600 text-2xl" />
-            <Title level={3} className="m-0!">
-              Kiosk Check-in QR Không gian Tự học
-            </Title>
-            <Tag color={connected ? 'green' : 'default'}>
-              {connected ? 'Live Socket.IO' : 'Offline'}
-            </Tag>
-            {kioskData.demoFastTimers && <Tag color="purple">DEMO_FAST_TIMERS</Tag>}
-          </div>
-          <Text type="secondary">
-            Quét Thẻ QR Động 60s của sinh viên (3 chế độ: Camera / Tải ảnh / Demo nhanh) để check-in vào chỗ.
-          </Text>
+        <div className="flex items-center gap-2">
+          <ScanOutlined className="text-indigo-600 text-2xl" />
+          <Title level={3} className="m-0!">
+            Kiosk Check-in Không gian
+          </Title>
+          {kioskData.demoFastTimers && <Tag color="purple">Chế độ Demo nhanh</Tag>}
         </div>
 
         <Space wrap>
           <Link to="/spaces">
-            <Button icon={<CompassOutlined />}>Xem Sơ đồ</Button>
+            <Button icon={<CompassOutlined />}>Xem sơ đồ</Button>
           </Link>
           <Button icon={<ReloadOutlined />} onClick={loadKioskBookings}>
             Làm mới
           </Button>
           <Button
             type="primary"
-            size="large"
             icon={<QrcodeOutlined />}
             onClick={() => openScannerForBooking(null)}
           >
-            Quét QR Sinh viên (Tự động khớp lịch)
+            Quét QR Check-in
           </Button>
         </Space>
       </div>

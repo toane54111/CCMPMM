@@ -94,26 +94,43 @@ export default function LoginPage() {
   return (
     <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-sky-100 flex items-center justify-center p-4">
       <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-        <Card className="rounded-2xl shadow-md border-slate-200 flex flex-col justify-center bg-slate-900! text-white!">
+        <Card
+          className="rounded-2xl shadow-md border-indigo-100! bg-indigo-50/80!"
+          styles={{
+            body: {
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+            },
+          }}
+        >
           <div className="space-y-4 p-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-medium">
+            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-medium">
               SmartLib AI • Thư viện Thông minh
             </div>
-            <Title level={2} className="text-white! m-0!">
-              Hệ thống Thư viện số & Không gian Tự học
+            <Title level={2} className="text-slate-900! m-0!">
+              SmartLib AI
             </Title>
-            <Paragraph className="text-slate-300! text-sm mb-0!">
-              Mượn/trả sách bằng thẻ QR động 60s, đặt ghế & phòng họp nhóm realtime, đọc PDF
-              trực tuyến tích hợp Trợ lý AI trích dẫn đúng số trang và gợi ý sách theo đề cương môn học.
-            </Paragraph>
+            <div className="flex flex-wrap gap-2 pt-1">
+              <span className="px-2.5 py-1 rounded-md bg-white border border-indigo-100 text-slate-700 text-xs font-medium">
+                Thẻ QR 60s
+              </span>
+              <span className="px-2.5 py-1 rounded-md bg-white border border-indigo-100 text-slate-700 text-xs font-medium">
+                Đặt chỗ Realtime
+              </span>
+              <span className="px-2.5 py-1 rounded-md bg-white border border-indigo-100 text-slate-700 text-xs font-medium">
+                PDF & AI RAG
+              </span>
+            </div>
 
-            <Divider className="border-slate-700!" />
+            <Divider className="border-indigo-200/70!" />
 
             <div>
               <Space className="mb-2">
-                <ThunderboltOutlined className="text-amber-400" />
-                <Text strong className="text-slate-100! text-sm">
-                  Đăng nhập nhanh Tài khoản Demo (1 Click)
+                <ThunderboltOutlined className="text-amber-500" />
+                <Text strong className="text-slate-800! text-sm">
+                  Tài khoản Demo (1 Click)
                 </Text>
               </Space>
               <div className="grid grid-cols-2 gap-2">
@@ -123,7 +140,7 @@ export default function LoginPage() {
                     size="small"
                     disabled={submitting}
                     onClick={() => handleDemoLogin(acc)}
-                    className="flex items-center justify-between text-left h-auto! py-1.5! px-2.5! bg-slate-800! border-slate-700! text-slate-100! hover:border-indigo-400!"
+                    className="flex items-center justify-between text-left h-auto! py-1.5! px-2.5! bg-white! border-slate-200! text-slate-800! hover:border-indigo-400!"
                   >
                     <span className="truncate font-medium text-xs">{acc.label}</span>
                     <Tag color={acc.color} className="m-0! text-[10px]!">
@@ -136,7 +153,17 @@ export default function LoginPage() {
           </div>
         </Card>
 
-        <Card className="rounded-2xl shadow-md border-slate-200 flex flex-col justify-center">
+        <Card
+          className="rounded-2xl shadow-md border-slate-200"
+          styles={{
+            body: {
+              height: '100%',
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'center',
+            },
+          }}
+        >
           <div className="p-2">
             <Title level={3} className="mb-1!">
               Đăng nhập

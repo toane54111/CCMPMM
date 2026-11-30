@@ -466,14 +466,14 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
         </div>
       )}
 
-      <div className="mb-2 flex items-center gap-2">
+      <div className="mb-2.5 flex items-center gap-2">
         <Select
           size="small"
           allowClear
-          placeholder="Phạm vi: Toàn bộ tài liệu"
+          placeholder="Phạm vi: Toàn bộ sách"
           value={qaChapterFilter}
           onChange={(val) => setQaChapterFilter(val ?? null)}
-          className="flex-1"
+          className="flex-1 min-w-0"
           options={effectiveChapters.map((ch) => ({
             value: ch.chapterIndex,
             label: `${ch.title} (Tr. ${ch.pdfPageStart}-${ch.pdfPageEnd})`,
@@ -496,7 +496,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           <div className="py-6 text-center">
             <RobotOutlined className="text-3xl text-indigo-400 mb-2" />
             <Text className="block text-xs text-slate-500 mb-3">
-              Đặt câu hỏi về nội dung giáo trình. Mọi câu trả lời đều kèm trích dẫn nhảy tới đúng trang PDF.
+              Hỏi đáp theo nội dung sách, trích dẫn nhảy đúng trang.
             </Text>
             <div className="flex flex-wrap justify-center gap-1.5">
               {[
@@ -525,7 +525,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                 className={`flex flex-col ${isUser ? 'items-end' : 'items-start'}`}
               >
                 <div
-                  className={`max-w-[94%] rounded-xl px-3 py-2 text-xs leading-relaxed ${
+                  className={`max-w-[94%] rounded-xl px-3.5 py-2.5 text-[13px] leading-relaxed ${
                     isUser
                       ? 'bg-indigo-600 text-white'
                       : 'bg-slate-50 border border-slate-200 text-slate-800'
@@ -633,7 +633,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     <div className="flex flex-col h-full min-h-0">
       <div className="flex items-center gap-2 mb-3">
         <Select
-          className="flex-1"
+          className="flex-1 min-w-0"
           size="small"
           placeholder="Chọn chương cần tóm tắt"
           value={selectedChapterIdx}
@@ -677,18 +677,17 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           />
         ) : (
           <>
-            <div className="flex items-center justify-between">
-              <Tag color={activeSummary.fromCache ? 'green' : 'geekblue'}>
-                {activeSummary.fromCache ? 'Cache Hit (<100ms)' : 'Mới tổng hợp'}
-                {activeSummary.latencyMs !== undefined ? ` • ${activeSummary.latencyMs}ms` : ''}
-              </Tag>
-              <Text type="secondary" className="text-[11px]">
+            <div className="flex items-center justify-between gap-2">
+              <Text strong className="text-xs text-slate-700 truncate">
                 {activeSummary.chapterTitle}
               </Text>
+              <span className="sl-category-pill shrink-0">
+                {activeSummary.fromCache ? 'Tức thì' : 'Mới tạo'}
+              </span>
             </div>
 
             <Card size="small" title="Tổng quan chương" className="shadow-none!">
-              <Paragraph className="text-xs! mb-0! text-slate-700 leading-relaxed">
+              <Paragraph className="text-[13px]! mb-0! text-slate-700 leading-relaxed">
                 {activeSummary.overview}
               </Paragraph>
             </Card>
@@ -698,7 +697,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                 {(activeSummary.keyPoints || []).map((kp, idx) => (
                   <div
                     key={idx}
-                    className="flex items-start justify-between gap-2 text-xs bg-slate-50 p-2 rounded-md border border-slate-100"
+                    className="flex items-start justify-between gap-2 text-[13px] bg-slate-50 p-2.5 rounded-md border border-slate-100"
                   >
                     <span className="text-slate-700 flex-1">{kp.point}</span>
                     <Tag
@@ -706,7 +705,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                       className="cursor-pointer shrink-0 m-0!"
                       onClick={() => goToPdfPage(kp.pdfPageNumber, kp.point.slice(0, 70))}
                     >
-                      Trang {kp.pdfPageNumber}
+                      Tr. {kp.pdfPageNumber}
                     </Tag>
                   </div>
                 ))}
@@ -776,7 +775,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           placeholder="Toàn bộ sách"
           value={quizChapterIdx}
           onChange={(val) => setQuizChapterIdx(val ?? null)}
-          className="flex-1 min-w-[140px]"
+          className="flex-1 min-w-0"
           options={effectiveChapters.map((ch) => ({
             value: ch.chapterIndex,
             label: ch.title,
@@ -939,9 +938,9 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     {
       key: 'qa',
       label: (
-        <span className="text-xs inline-flex items-center gap-1">
+        <span className="text-xs inline-flex items-center gap-1.5">
           <RobotOutlined />
-          Hỏi đáp (RAG)
+          Hỏi đáp
         </span>
       ),
       children: qaTabContent,
@@ -949,9 +948,9 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     {
       key: 'summary',
       label: (
-        <span className="text-xs inline-flex items-center gap-1">
+        <span className="text-xs inline-flex items-center gap-1.5">
           <BookOutlined />
-          Tóm tắt Chương
+          Tóm tắt
         </span>
       ),
       children: summaryTabContent,
@@ -959,9 +958,9 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     {
       key: 'quiz',
       label: (
-        <span className="text-xs inline-flex items-center gap-1">
+        <span className="text-xs inline-flex items-center gap-1.5">
           <QuestionCircleOutlined />
-          Quiz Ôn tập
+          Quiz
         </span>
       ),
       children: quizTabContent,
@@ -969,28 +968,27 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   ];
 
   return (
-    <div className="h-full flex flex-col bg-white rounded-xl border border-slate-200 p-3 overflow-hidden">
-      <div className="flex items-center justify-between gap-2 pb-2 mb-2 border-b border-slate-100">
+    <div className="h-full flex flex-col bg-white p-3.5 overflow-hidden">
+      <div className="flex items-center justify-between gap-2 pb-2 mb-1.5 border-b border-slate-100">
         <Space size={6}>
           <FileTextOutlined className="text-indigo-600" />
           <Text strong className="text-sm text-slate-800">
-            Trợ lý AI Đọc hiểu
+            Trợ lý AI
           </Text>
         </Space>
-        <Tag
-          color={
-            statusInfo.ingestionStatus === 'READY'
-              ? 'success'
-              : statusInfo.ingestionStatus === 'FAILED'
-              ? 'error'
-              : 'processing'
-          }
-          className="m-0! text-[11px]!"
-        >
-          {statusInfo.ingestionStatus === 'READY'
-            ? `Sẵn sàng (${statusInfo.chunksCount || effectiveChapters.length || 1} phần)`
-            : statusInfo.ingestionStatus}
-        </Tag>
+        {statusInfo.ingestionStatus === 'READY' ? (
+          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 text-emerald-700 border border-emerald-200">
+            <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
+            <span>Sẵn sàng</span>
+          </span>
+        ) : (
+          <Tag
+            color={statusInfo.ingestionStatus === 'FAILED' ? 'error' : 'processing'}
+            className="m-0! text-[11px]!"
+          >
+            {statusInfo.ingestionStatus}
+          </Tag>
+        )}
       </div>
 
       {renderStatusBanner()}

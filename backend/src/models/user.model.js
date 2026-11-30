@@ -37,6 +37,10 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: 'Khoa Công nghệ Thông tin',
     },
+    avatarUrl: {
+      type: String,
+      default: '',
+    },
     status: {
       type: String,
       enum: ['ACTIVE', 'SUSPENDED'],

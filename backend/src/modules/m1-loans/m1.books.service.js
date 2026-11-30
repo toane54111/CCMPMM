@@ -27,11 +27,26 @@ function buildBookEmbeddingInput(data = {}) {
   return parts.filter(Boolean).join(' ').trim();
 }
 
+function resolveBookSort(sort = 'popular') {
+  switch (String(sort || '').toLowerCase()) {
+    case 'newest':
+      return { publishYear: -1, createdAt: -1 };
+    case 'available':
+      return { availableCopies: -1, borrowCount: -1, createdAt: -1 };
+    case 'title':
+      return { title: 1 };
+    case 'popular':
+    default:
+      return { borrowCount: -1, createdAt: -1 };
+  }
+}
+
 async function listBooks(query = {}) {
   const {
     category,
     availableOnly,
     search,
+    sort = 'popular',
     page = 1,
     limit = 24,
   } = query;
@@ -62,10 +77,12 @@ async function listBooks(query = {}) {
   const limitNum = Math.min(100, Math.max(1, Number(limit) || 24));
   const skip = (pageNum - 1) * limitNum;
 
+  const sortSpec = resolveBookSort(sort);
+
   const [rawBooks, total, categories] = await Promise.all([
     BookTitle.find(filter)
       .select('-embedding')
-      .sort({ borrowCount: -1, createdAt: -1 })
+      .sort(sortSpec)
       .skip(skip)
       .limit(limitNum)
       .lean(),
@@ -83,7 +100,7 @@ async function listBooks(query = {}) {
       delete baseFilter.$or;
       const allCandidates = await BookTitle.find(baseFilter)
         .select('-embedding')
-        .sort({ borrowCount: -1, createdAt: -1 })
+        .sort(sortSpec)
         .limit(200)
         .lean();
 

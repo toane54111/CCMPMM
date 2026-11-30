@@ -1,14 +1,52 @@
-import React from 'react';
-import { Card, Descriptions, List, Space, Tag, Typography } from 'antd';
-import { SafetyCertificateOutlined, UserOutlined, WalletOutlined } from '@ant-design/icons';
+import React, { useState } from 'react';
+import {
+  Avatar,
+  Button,
+  Card,
+  Descriptions,
+  Form,
+  Input,
+  List,
+  Modal,
+  Space,
+  Tag,
+  Typography,
+  Upload,
+  message,
+} from 'antd';
+import {
+  CameraOutlined,
+  EditOutlined,
+  SafetyCertificateOutlined,
+  UserOutlined,
+  WalletOutlined,
+} from '@ant-design/icons';
 import dayjs from 'dayjs';
+import axiosClient from '../../shared/api/axiosClient';
 import { useAuth } from '../../shared/context/AuthContext';
 import DynamicStudentQrCard from '../../shared/components/DynamicStudentQrCard';
 
 const { Title, Text } = Typography;
 
+const ROLE_LABELS = {
+  ADMIN: 'Quản trị viên',
+  LIBRARIAN: 'Thủ thư',
+  LECTURER: 'Giảng viên',
+  STUDENT: 'Sinh viên',
+};
+
+const STATUS_LABELS = {
+  ACTIVE: 'Đang hoạt động',
+  LOCKED: 'Đã khóa',
+  SUSPENDED: 'Tạm ngưng',
+};
+
 export default function ProfilePage() {
-  const { user } = useAuth();
+  const { user, refreshUser } = useAuth();
+  const [uploadingAvatar, setUploadingAvatar] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
+  const [savingProfile, setSavingProfile] = useState(false);
+  const [form] = Form.useForm();
 
   if (!user) return null;
 
@@ -16,15 +54,55 @@ export default function ProfilePage() {
     ? [...user.reputationHistory].reverse()
     : [];
 
+  const initials = (user.fullName || 'U').trim().split(/\s+/).slice(-1)[0]?.[0]?.toUpperCase();
+
+  const handleUploadAvatar = async ({ file, onSuccess, onError }) => {
+    setUploadingAvatar(true);
+    try {
+      const formData = new FormData();
+      formData.append('avatar', file);
+      const res = await axiosClient.post('/auth/avatar', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      await refreshUser();
+      message.success('Đã cập nhật ảnh đại diện!');
+      onSuccess?.(res?.data);
+    } catch (err) {
+      message.error(err.message || 'Không thể tải ảnh đại diện');
+      onError?.(err);
+    } finally {
+      setUploadingAvatar(false);
+    }
+  };
+
+  const openEditModal = () => {
+    form.setFieldsValue({
+      fullName: user.fullName || '',
+      department: user.department || '',
+    });
+    setEditOpen(true);
+  };
+
+  const handleSaveProfile = async (values) => {
+    setSavingProfile(true);
+    try {
+      await axiosClient.patch('/auth/me', values);
+      await refreshUser();
+      message.success('Đã cập nhật thông tin cá nhân');
+      setEditOpen(false);
+    } catch (err) {
+      message.error(err.message || 'Không thể cập nhật thông tin');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div>
         <Title level={3} className="m-0!">
-          Hồ sơ Cá nhân & Thẻ Thư viện Điện tử
+          Hồ sơ & Thẻ QR
         </Title>
-        <Text type="secondary">
-          Quản lý thông tin tài khoản, điểm uy tín đặt chỗ, dư nợ phạt và mã QR động 60 giây
-        </Text>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -41,30 +119,60 @@ export default function ProfilePage() {
                 <span>Thông tin Thành viên</span>
               </Space>
             }
+            extra={
+              <Button size="small" icon={<EditOutlined />} onClick={openEditModal}>
+                Sửa
+              </Button>
+            }
           >
+            {/* Avatar Header Strip */}
+            <div className="flex flex-wrap items-center justify-between gap-4 pb-4 mb-4 border-b border-slate-100">
+              <div className="flex items-center gap-3.5">
+                <Avatar
+                  size={64}
+                  src={user.avatarUrl || undefined}
+                  className="bg-indigo-600! text-xl font-bold shrink-0 border border-slate-200"
+                >
+                  {initials}
+                </Avatar>
+                <div>
+                  <div className="font-semibold text-base text-slate-900">{user.fullName}</div>
+                  <div className="flex items-center gap-2 mt-1">
+                    <span className="sl-category-pill">
+                      {ROLE_LABELS[user.role] || user.role}
+                    </span>
+                    <span className="text-xs text-slate-500 font-mono">{user.studentCode}</span>
+                  </div>
+                </div>
+              </div>
+
+              <Upload
+                accept="image/png,image/jpeg,image/webp"
+                showUploadList={false}
+                customRequest={handleUploadAvatar}
+              >
+                <Button size="small" icon={<CameraOutlined />} loading={uploadingAvatar}>
+                  Đổi ảnh đại diện
+                </Button>
+              </Upload>
+            </div>
+
             <Descriptions column={1} bordered size="small">
-              <Descriptions.Item label="Họ và tên">
-                <Text strong>{user.fullName}</Text>
-              </Descriptions.Item>
-              <Descriptions.Item label="Mã sinh viên / Cán bộ">
-                <Tag color="geekblue">{user.studentCode}</Tag>
-              </Descriptions.Item>
               <Descriptions.Item label="Email">{user.email}</Descriptions.Item>
               <Descriptions.Item label="Khoa / Đơn vị">{user.department || '—'}</Descriptions.Item>
-              <Descriptions.Item label="Vai trò">
-                <Tag color="purple">{user.role}</Tag>
-              </Descriptions.Item>
               <Descriptions.Item label="Trạng thái">
-                <Tag color={user.status === 'ACTIVE' ? 'green' : 'red'}>{user.status}</Tag>
+                <Tag color={user.status === 'ACTIVE' ? 'success' : 'error'} className="m-0!">
+                  {STATUS_LABELS[user.status] || user.status}
+                </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Điểm uy tín">
                 <Space>
                   <SafetyCertificateOutlined className="text-indigo-600" />
-                  <Tag color={(user.reputationScore ?? 100) >= 70 ? 'blue' : 'red'}>
+                  <Tag color={(user.reputationScore ?? 100) >= 70 ? 'blue' : 'red'} className="m-0!">
                     {user.reputationScore ?? 100} / 100
                   </Tag>
                   {user.bookingBanUntil && new Date(user.bookingBanUntil) > new Date() && (
-                    <Tag color="red">
+                    <Tag color="red" className="m-0!">
                       Khóa đặt chỗ đến {dayjs(user.bookingBanUntil).format('DD/MM/YYYY HH:mm')}
                     </Tag>
                   )}
@@ -108,6 +216,30 @@ export default function ProfilePage() {
           </Card>
         </div>
       </div>
+
+      <Modal
+        open={editOpen}
+        onCancel={() => !savingProfile && setEditOpen(false)}
+        title="Chỉnh sửa Thông tin Cá nhân"
+        onOk={() => form.submit()}
+        confirmLoading={savingProfile}
+        okText="Lưu thay đổi"
+        cancelText="Hủy"
+        destroyOnClose
+      >
+        <Form form={form} layout="vertical" onFinish={handleSaveProfile}>
+          <Form.Item
+            name="fullName"
+            label="Họ và tên"
+            rules={[{ required: true, message: 'Vui lòng nhập họ tên' }]}
+          >
+            <Input />
+          </Form.Item>
+          <Form.Item name="department" label="Khoa / Đơn vị">
+            <Input placeholder="VD: Khoa Công nghệ Thông tin" />
+          </Form.Item>
+        </Form>
+      </Modal>
     </div>
   );
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
@@ -55,6 +55,7 @@ export default function MyBookingsPage() {
   const [policySummary, setPolicySummary] = useState({});
   const [activeTab, setActiveTab] = useState('upcoming');
   const [actionLoadingId, setActionLoadingId] = useState('');
+  const didAutoPickTab = useRef(false);
 
   // Add replacement member inline input
   const [addMemberMap, setAddMemberMap] = useState({});
@@ -109,6 +110,15 @@ export default function MyBookingsPage() {
     }
     return { upcomingBookings: upcoming, historyBookings: history };
   }, [bookings, user?._id]);
+
+  useEffect(() => {
+    if (!loading && !didAutoPickTab.current && bookings.length > 0) {
+      didAutoPickTab.current = true;
+      if (upcomingBookings.length === 0 && historyBookings.length > 0) {
+        setActiveTab('history');
+      }
+    }
+  }, [loading, bookings.length, upcomingBookings.length, historyBookings.length]);
 
   const handleRespondInvite = async (bookingId, response) => {
     setActionLoadingId(bookingId);
@@ -423,29 +433,24 @@ export default function MyBookingsPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <CalendarOutlined className="text-indigo-600 text-2xl" />
-            <Title level={3} className="m-0!">
-              Lịch Đặt chỗ & Điểm Uy tín của tôi
-            </Title>
-          </div>
-          <Text type="secondary">
-            Theo dõi lịch tự học, phản hồi lời mời nhóm, check-in QR và trả chỗ sớm để tích lũy uy tín.
-          </Text>
+        <div className="flex items-center gap-2">
+          <CalendarOutlined className="text-indigo-600 text-2xl" />
+          <Title level={3} className="m-0!">
+            Lịch Đặt chỗ & Điểm Uy tín
+          </Title>
         </div>
 
         <Link to="/spaces">
           <Button type="primary" icon={<CompassOutlined />}>
-            Đặt chỗ mới trên Sơ đồ
+            Đặt chỗ mới
           </Button>
         </Link>
       </div>
 
       {/* Reputation Score Banner */}
-      <Card className="shadow-sm border-slate-200 rounded-xl">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-center">
-          <div className="md:col-span-5 space-y-1">
+      <Card className="shadow-xs border-slate-200 rounded-xl">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+          <div className="lg:col-span-4 space-y-1.5">
             <Space>
               <SafetyCertificateOutlined className="text-indigo-600 text-lg" />
               <Text strong>Điểm Uy tín Đặt chỗ Hiện tại</Text>
@@ -454,11 +459,17 @@ export default function MyBookingsPage() {
               <Title level={2} className="m-0! text-indigo-700!">
                 {reputationScore} / 100
               </Title>
-              <Tag color={reputationScore >= (policySummary.minReputationToBook || 70) ? 'green' : 'red'}>
+              <span
+                className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                  reputationScore >= (policySummary.minReputationToBook || 70)
+                    ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                    : 'bg-rose-50 text-rose-700 border border-rose-200'
+                }`}
+              >
                 {reputationScore >= (policySummary.minReputationToBook || 70)
                   ? 'Đủ điều kiện đặt chỗ'
                   : 'Dưới ngưỡng tối thiểu'}
-              </Tag>
+              </span>
             </div>
             <Progress
               percent={reputationScore}
@@ -468,21 +479,44 @@ export default function MyBookingsPage() {
             />
           </div>
 
-          <div className="md:col-span-7 text-xs text-slate-600 space-y-1">
-            <div>
-              • <strong>Check-in đúng giờ:</strong> Trong khoảng ±{policySummary.checkinGraceMinutes || 15} phút quanh giờ bắt đầu ca.
+          <div className="lg:col-span-8 space-y-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
+                <div className="flex items-center gap-1.5 font-semibold text-xs text-slate-800">
+                  <CheckCircleOutlined className="text-indigo-600" />
+                  <span>Check-in đúng giờ</span>
+                </div>
+                <div className="mt-1 text-xs text-slate-600">
+                  Quét QR trong ±{policySummary.checkinGraceMinutes || 15} phút quanh đầu ca học.
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-50/50 border border-emerald-200/80">
+                <div className="flex items-center gap-1.5 font-semibold text-xs text-emerald-900">
+                  <LogoutOutlined className="text-emerald-600" />
+                  <span>Trả chỗ sớm</span>
+                </div>
+                <div className="mt-1 text-xs text-emerald-800">
+                  Cộng <strong>+{policySummary.earlyCheckoutBonusPoints || 2} điểm</strong> uy tín (tối đa 100).
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-rose-50/50 border border-rose-200/80">
+                <div className="flex items-center gap-1.5 font-semibold text-xs text-rose-900">
+                  <WarningOutlined className="text-rose-600" />
+                  <span>Bỏ lịch (No-Show)</span>
+                </div>
+                <div className="mt-1 text-xs text-rose-800">
+                  Trừ <strong>-{policySummary.noShowPenaltyPoints || 15} điểm</strong>; dưới{' '}
+                  {policySummary.minReputationToBook || 70} khóa 7 ngày.
+                </div>
+              </div>
             </div>
-            <div>
-              • <strong>No-Show (Không check-in):</strong> Trừ <strong>-{policySummary.noShowPenaltyPoints || 15} điểm</strong>; nếu dưới {policySummary.minReputationToBook || 70} điểm sẽ tự động khóa đặt chỗ 7 ngày.
-            </div>
-            <div>
-              • <strong>Trả chỗ sớm (Early Check-out):</strong> Cộng <strong>+{policySummary.earlyCheckoutBonusPoints || 2} điểm</strong> (tối đa 100).
-            </div>
+
             {isBanned && (
               <Alert
                 type="error"
                 showIcon
-                className="mt-2!"
                 message={`Đang tạm khóa đặt chỗ đến ${dayjs(bookingBanUntil).format('DD/MM/YYYY HH:mm')}`}
               />
             )}

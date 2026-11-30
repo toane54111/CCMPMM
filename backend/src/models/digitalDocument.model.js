@@ -54,6 +54,10 @@ const digitalDocumentSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
+    cloudPdfUrl: {
+      type: String,
+      default: '',
+    },
     originalFileName: {
       type: String,
       required: true,

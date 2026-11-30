@@ -30,10 +30,10 @@ import axiosClient from '../../shared/api/axiosClient';
 const { Title, Text } = Typography;
 
 const ROLE_META = {
-  ADMIN: { color: 'purple', label: 'ADMIN' },
-  LIBRARIAN: { color: 'cyan', label: 'LIBRARIAN' },
-  LECTURER: { color: 'blue', label: 'LECTURER' },
-  STUDENT: { color: 'green', label: 'STUDENT' },
+  ADMIN: { label: 'Quản trị viên' },
+  LIBRARIAN: { label: 'Thủ thư' },
+  LECTURER: { label: 'Giảng viên' },
+  STUDENT: { label: 'Sinh viên' },
 };
 
 export default function AdminUsersPage() {
@@ -127,10 +127,10 @@ export default function AdminUsersPage() {
       title: 'Vai trò',
       dataIndex: 'role',
       key: 'role',
-      width: 120,
+      width: 135,
       render: (val) => {
-        const meta = ROLE_META[val] || { color: 'default', label: val };
-        return <Tag color={meta.color}>{meta.label}</Tag>;
+        const meta = ROLE_META[val] || { label: val };
+        return <span className="sl-category-pill">{meta.label}</span>;
       },
     },
     {

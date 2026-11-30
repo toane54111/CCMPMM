@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import dayjs from 'dayjs';
 import {
@@ -31,6 +31,7 @@ import {
   CheckCircleOutlined,
   ClockCircleOutlined,
   CompassOutlined,
+  ExpandOutlined,
   PlusOutlined,
   SafetyCertificateOutlined,
   ScanOutlined,
@@ -38,6 +39,8 @@ import {
   ToolOutlined,
   UserAddOutlined,
   UserOutlined,
+  ZoomInOutlined,
+  ZoomOutOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../../shared/context/AuthContext';
 import { useSocket } from '../../shared/context/SocketContext';
@@ -114,6 +117,48 @@ export default function SpaceBookingMapPage() {
   const [createSpaceOpen, setCreateSpaceOpen] = useState(false);
   const [createSpaceForm] = Form.useForm();
   const [createSpaceLoading, setCreateSpaceLoading] = useState(false);
+
+  // Interactive SVG map zoom & drag-to-pan
+  const [mapZoom, setMapZoom] = useState(1);
+  const mapViewportRef = useRef(null);
+  const dragRef = useRef({
+    active: false,
+    moved: false,
+    startX: 0,
+    startY: 0,
+    scrollLeft: 0,
+    scrollTop: 0,
+  });
+
+  const handleMapMouseDown = (e) => {
+    const el = mapViewportRef.current;
+    if (!el) return;
+    dragRef.current = {
+      active: true,
+      moved: false,
+      startX: e.clientX,
+      startY: e.clientY,
+      scrollLeft: el.scrollLeft,
+      scrollTop: el.scrollTop,
+    };
+  };
+
+  const handleMapMouseMove = (e) => {
+    const st = dragRef.current;
+    const el = mapViewportRef.current;
+    if (!st.active || !el) return;
+    const dx = e.clientX - st.startX;
+    const dy = e.clientY - st.startY;
+    if (Math.abs(dx) > 4 || Math.abs(dy) > 4) {
+      st.moved = true;
+    }
+    el.scrollLeft = st.scrollLeft - dx;
+    el.scrollTop = st.scrollTop - dy;
+  };
+
+  const handleMapMouseUp = () => {
+    dragRef.current.active = false;
+  };
 
   const fetchMap = useCallback(
     async (dateVal = selectedDate, shiftVal = selectedShiftId) => {
@@ -354,8 +399,59 @@ export default function SpaceBookingMapPage() {
 
   const policySummary = mapData?.policySummary || {};
   const maxAdvanceDays = policySummary.maxAdvanceBookingDays || 7;
+  const graceMinutes = policySummary.checkinGraceMinutes || 15;
   const shifts = mapData?.shifts || [];
   const floors = mapData?.floors || [];
+
+  const getShiftTiming = (shift) => {
+    if (!shift?.startTime || !shift?.endTime) return null;
+    const todayStr = dayjs().format('YYYY-MM-DD');
+    if (selectedDate !== todayStr) {
+      return {
+        pill: null,
+        caption: `Đặt chỗ trước cho ngày ${dayjs(selectedDate).format('DD/MM/YYYY')} (${shift.startTime} – ${shift.endTime})`,
+      };
+    }
+    const now = dayjs();
+    const [sh, sm] = String(shift.startTime).split(':').map(Number);
+    const [eh, em] = String(shift.endTime).split(':').map(Number);
+    const start = now.hour(sh || 0).minute(sm || 0).second(0);
+    const end = now.hour(eh || 0).minute(em || 0).second(0);
+    const checkinOpen = start.subtract(graceMinutes, 'minute');
+    const checkinClose = start.add(graceMinutes, 'minute');
+
+    if (now.isAfter(end)) {
+      return {
+        pill: 'Đã qua',
+        pillTone: 'past',
+        caption: `${shift.name} hôm nay đã kết thúc lúc ${shift.endTime}.`,
+      };
+    }
+    if (now.isAfter(checkinOpen) && now.isBefore(checkinClose)) {
+      const remain = Math.max(1, checkinClose.diff(now, 'minute'));
+      return {
+        pill: 'Đang mở check-in',
+        pillTone: 'live',
+        caption: `${shift.name} đang trong khung mở check-in (còn ${remain} phút trước hạn thu hồi No-Show).`,
+      };
+    }
+    if (now.isAfter(start) && now.isBefore(end)) {
+      return {
+        pill: 'Đang diễn ra',
+        pillTone: 'live',
+        caption: `${shift.name} đang diễn ra (${shift.startTime} – ${shift.endTime}). Ghế trống có thể đặt và sử dụng ngay.`,
+      };
+    }
+    const minsUntil = Math.max(1, start.diff(now, 'minute'));
+    return {
+      pill: minsUntil <= 90 ? `Sau ${minsUntil}p` : null,
+      pillTone: 'upcoming',
+      caption: `${shift.name} bắt đầu lúc ${shift.startTime} (cho phép quét QR check-in sớm ${graceMinutes} phút).`,
+    };
+  };
+
+  const selectedShiftObj = shifts.find((s) => String(s._id) === String(selectedShiftId)) || mapData?.selectedShift;
+  const activeShiftTiming = getShiftTiming(selectedShiftObj);
 
   const totalParticipants = 1 + (activeSpace?.type === 'GROUP_ROOM' ? memberCodes.length : 0);
   const isCapacityValid =
@@ -367,27 +463,16 @@ export default function SpaceBookingMapPage() {
     <div className="max-w-7xl mx-auto space-y-5">
       {/* Header */}
       <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
-            <CompassOutlined className="text-indigo-600 text-2xl" />
-            <Title level={3} className="m-0!">
-              Sơ đồ Đặt chỗ Phòng họp nhóm & Ghế tự học
-            </Title>
-            <Tag color={connected ? 'green' : 'default'}>
-              {connected ? 'Live Socket.IO' : 'Offline'}
-            </Tag>
-          </div>
-          <Text type="secondary">
-            Chọn ngày, ca học và tầng để xem trạng thái trống theo thời gian thực và đặt chỗ ngay.
-          </Text>
+        <div className="flex items-center gap-2">
+          <CompassOutlined className="text-indigo-600 text-2xl" />
+          <Title level={3} className="m-0!">
+            Sơ đồ Đặt chỗ Tự học
+          </Title>
         </div>
 
         <Space wrap>
-          <Tag icon={<SafetyCertificateOutlined />} color={(user?.reputationScore ?? 100) >= 70 ? 'blue' : 'red'}>
-            Uy tín: {user?.reputationScore ?? 100}/100
-          </Tag>
           <Link to="/my-bookings">
-            <Button icon={<CalendarOutlined />}>Lịch đặt của tôi</Button>
+            <Button icon={<CalendarOutlined />}>Lịch của tôi</Button>
           </Link>
           {isStaff && (
             <>
@@ -420,46 +505,76 @@ export default function SpaceBookingMapPage() {
         />
       )}
 
-      {/* Controls: Date + Shift */}
+      {/* Controls: Date on top, Equal-width Shifts row below */}
       <Card className="shadow-sm border-slate-200 rounded-xl">
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-center">
-          <div className="lg:col-span-3 space-y-1">
-            <Text strong className="text-xs text-slate-600 block">
-              Ngày sử dụng (Tối đa {maxAdvanceDays} ngày tới)
-            </Text>
-            <DatePicker
-              className="w-full"
-              allowClear={false}
-              value={dayjs(selectedDate)}
-              format="DD/MM/YYYY"
-              disabledDate={(current) => {
-                const today = dayjs().startOf('day');
-                const maxDay = today.add(maxAdvanceDays, 'day');
-                return current < today || current > maxDay;
-              }}
-              onChange={(d) => {
-                if (d) setSelectedDate(d.format('YYYY-MM-DD'));
-              }}
-            />
+        <div className="space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+            <div className="w-full sm:w-64 space-y-1.5">
+              <Text strong className="text-xs text-slate-600 block">
+                Ngày sử dụng
+              </Text>
+              <DatePicker
+                size="large"
+                className="w-full"
+                allowClear={false}
+                value={dayjs(selectedDate)}
+                format="DD/MM/YYYY"
+                disabledDate={(current) => {
+                  const today = dayjs().startOf('day');
+                  const maxDay = today.add(maxAdvanceDays, 'day');
+                  return current < today || current > maxDay;
+                }}
+                onChange={(d) => {
+                  if (d) setSelectedDate(d.format('YYYY-MM-DD'));
+                }}
+              />
+            </div>
+
+            {activeShiftTiming?.caption && (
+              <div className="flex items-center gap-1.5 text-xs text-slate-600 pb-1">
+                <ClockCircleOutlined className="text-indigo-600 shrink-0" />
+                <span>{activeShiftTiming.caption}</span>
+              </div>
+            )}
           </div>
 
-          <div className="lg:col-span-9 space-y-1">
+          <div className="space-y-1.5">
             <Text strong className="text-xs text-slate-600 block">
-              Chọn Ca học (5 ca chuẩn/ngày)
+              Ca học
             </Text>
-            <div className="flex flex-wrap gap-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-5 gap-2.5">
               {shifts.map((shift) => {
                 const active = String(shift._id) === String(selectedShiftId);
+                const timing = getShiftTiming(shift);
                 return (
                   <Button
                     key={shift._id}
                     type={active ? 'primary' : 'default'}
                     onClick={() => setSelectedShiftId(shift._id)}
-                    className="h-auto py-1.5 px-3"
+                    className={`w-full! h-auto! py-2! px-3! flex! items-center! justify-between! ${
+                      !active && timing?.pillTone === 'past' ? 'opacity-65' : ''
+                    }`}
                   >
-                    <div className="text-left leading-tight">
-                      <div className="font-semibold text-xs">{shift.name}</div>
-                      <div className={`text-[11px] ${active ? 'text-indigo-100' : 'text-slate-500'}`}>
+                    <div className="w-full text-left leading-tight">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <span className="font-semibold text-xs truncate">{shift.name}</span>
+                        {timing?.pill && (
+                          <span
+                            className={`text-[10px] px-1.5 py-0.2 rounded-full font-medium shrink-0 ${
+                              active
+                                ? 'bg-white/20 text-white'
+                                : timing.pillTone === 'live'
+                                  ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                                  : timing.pillTone === 'upcoming'
+                                    ? 'bg-indigo-50 text-indigo-700'
+                                    : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {timing.pill}
+                          </span>
+                        )}
+                      </div>
+                      <div className={`text-[11px] mt-1 ${active ? 'text-indigo-100' : 'text-slate-500'}`}>
                         {shift.startTime} - {shift.endTime}
                       </div>
                     </div>
@@ -472,11 +587,14 @@ export default function SpaceBookingMapPage() {
       </Card>
 
       {/* Floor Tabs + SVG Map */}
-      <Card className="shadow-sm border-slate-200 rounded-xl">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-3">
+      <Card className="shadow-xs border-slate-200 rounded-xl">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 mb-3">
           <Tabs
             activeKey={selectedFloor !== null ? String(selectedFloor) : 'all'}
-            onChange={(key) => setSelectedFloor(key === 'all' ? null : Number(key))}
+            onChange={(key) => {
+              setSelectedFloor(key === 'all' ? null : Number(key));
+              setMapZoom(1);
+            }}
             items={[
               ...floors.map((f) => ({
                 key: String(f),
@@ -486,29 +604,74 @@ export default function SpaceBookingMapPage() {
             className="mb-0!"
           />
 
-          <Space wrap size={12}>
-            {Object.entries(STATUS_META).map(([key, meta]) => (
-              <Space key={key} size={5}>
-                <span
-                  className="inline-block w-3.5 h-3.5 rounded-sm border"
-                  style={{ backgroundColor: meta.fill, borderColor: meta.stroke }}
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <Space wrap size={12}>
+              {Object.entries(STATUS_META).map(([key, meta]) => {
+                const count = floorStats[key] || 0;
+                return (
+                  <Space
+                    key={key}
+                    size={5}
+                    className={count === 0 ? 'opacity-45' : ''}
+                  >
+                    <span
+                      className="inline-block w-3.5 h-3.5 rounded-sm border"
+                      style={{ backgroundColor: meta.fill, borderColor: meta.stroke }}
+                    />
+                    <Text className="text-xs">
+                      {meta.label}: <strong>{count}</strong>
+                    </Text>
+                  </Space>
+                );
+              })}
+            </Space>
+
+            {/* Zoom controls */}
+            <Space.Compact size="small">
+              <Tooltip title="Thu nhỏ sơ đồ">
+                <Button
+                  icon={<ZoomOutOutlined />}
+                  disabled={mapZoom <= 0.8}
+                  onClick={() => setMapZoom((z) => Math.max(0.8, Number((z - 0.2).toFixed(2))))}
                 />
-                <Text className="text-xs">
-                  {meta.label}: <strong>{floorStats[key]}</strong>
-                </Text>
-              </Space>
-            ))}
-          </Space>
+              </Tooltip>
+              <Tooltip title="Đặt lại tỷ lệ 100%">
+                <Button icon={<ExpandOutlined />} onClick={() => setMapZoom(1)}>
+                  {Math.round(mapZoom * 100)}%
+                </Button>
+              </Tooltip>
+              <Tooltip title="Phóng to sơ đồ (kéo chuột để di chuyển)">
+                <Button
+                  icon={<ZoomInOutlined />}
+                  disabled={mapZoom >= 1.8}
+                  onClick={() => setMapZoom((z) => Math.min(1.8, Number((z + 0.2).toFixed(2))))}
+                />
+              </Tooltip>
+            </Space.Compact>
+          </div>
         </div>
 
         <Spin spinning={loading} tip="Đang tải sơ đồ thời gian thực...">
           {floorSpaces.length === 0 ? (
             <Empty description="Chưa có không gian học nào ở tầng này" className="py-12" />
           ) : (
-            <div className="overflow-x-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3">
+            <div
+              ref={mapViewportRef}
+              onMouseDown={handleMapMouseDown}
+              onMouseMove={handleMapMouseMove}
+              onMouseUp={handleMapMouseUp}
+              onMouseLeave={handleMapMouseUp}
+              className={`overflow-auto rounded-xl border border-slate-200 bg-slate-50/70 p-3 max-h-[580px] ${
+                mapZoom > 1 ? 'cursor-grab active:cursor-grabbing' : ''
+              }`}
+            >
               <svg
                 viewBox={`0 0 ${svgBounds.width} ${svgBounds.height}`}
-                className="w-full min-w-[760px] h-auto max-h-[560px] select-none"
+                style={{
+                  width: `${Math.round(mapZoom * 100)}%`,
+                  minWidth: `${Math.round(760 * mapZoom)}px`,
+                }}
+                className="h-auto select-none mx-auto"
               >
                 <defs>
                   <pattern id="gridPattern" width="30" height="30" patternUnits="userSpaceOnUse">
@@ -561,83 +724,113 @@ export default function SpaceBookingMapPage() {
                   const checkedIn = sp.activeBooking?.checkedInCount || 0;
                   const required = sp.activeBooking?.requiredCheckinCount || 2;
 
+                  const amenitiesList =
+                    Array.isArray(sp.amenities) && sp.amenities.length > 0
+                      ? sp.amenities.join(' • ')
+                      : isGroup
+                        ? 'Màn hình trình chiếu • Bảng trắng • Ổ cắm điện • Điều hòa'
+                        : 'Ổ cắm điện cá nhân • Đèn bàn • Khu yên tĩnh';
+
+                  const tooltipContent = (
+                    <div className="space-y-1 text-xs py-0.5">
+                      <div className="font-semibold text-white">
+                        {sp.code} — {sp.name}
+                      </div>
+                      <div className="text-slate-200">
+                        Khu vực: {sp.zone} •{' '}
+                        {isGroup
+                          ? `Nhóm ${sp.minCapacity}–${sp.maxCapacity} người`
+                          : 'Cá nhân (1 người)'}
+                      </div>
+                      <div className="text-slate-300">Tiện ích: {amenitiesList}</div>
+                      <div className="pt-0.5 font-medium text-indigo-200">
+                        Trạng thái: {meta.label} — Bấm để xem / đặt chỗ
+                      </div>
+                    </div>
+                  );
+
                   return (
-                    <g
-                      key={sp._id}
-                      onClick={() => openSpaceDrawer(sp)}
-                      className="cursor-pointer transition-opacity hover:opacity-85"
-                    >
-                      {isMyBooking && (
-                        <rect
-                          x={c.x - 4}
-                          y={c.y - 4}
-                          width={c.width + 8}
-                          height={c.height + 8}
-                          rx={isGroup ? 14 : 10}
-                          fill="none"
-                          stroke="#4f46e5"
-                          strokeWidth="2.5"
-                          strokeDasharray="4 2"
-                        />
-                      )}
-
-                      <rect
-                        x={c.x}
-                        y={c.y}
-                        width={c.width}
-                        height={c.height}
-                        rx={isGroup ? 10 : 8}
-                        fill={meta.fill}
-                        stroke={meta.stroke}
-                        strokeWidth="2"
-                      />
-
-                      <text
-                        x={c.x + c.width / 2}
-                        y={c.y + (isGroup ? c.height / 2 - 8 : c.height / 2 + 2)}
-                        textAnchor="middle"
-                        fontSize={isGroup ? '13' : '11'}
-                        fontWeight="700"
-                        fill={meta.text}
+                    <Tooltip key={sp._id} title={tooltipContent} mouseEnterDelay={0.15}>
+                      <g
+                        onClick={() => {
+                          if (!dragRef.current.moved) {
+                            openSpaceDrawer(sp);
+                          }
+                        }}
+                        className="cursor-pointer transition-opacity hover:opacity-85"
                       >
-                        {sp.code}
-                      </text>
+                        {isMyBooking && (
+                          <rect
+                            x={c.x - 4}
+                            y={c.y - 4}
+                            width={c.width + 8}
+                            height={c.height + 8}
+                            rx={isGroup ? 14 : 10}
+                            fill="none"
+                            stroke="#4f46e5"
+                            strokeWidth="2.5"
+                            strokeDasharray="4 2"
+                          />
+                        )}
 
-                      {isGroup ? (
+                        <rect
+                          x={c.x}
+                          y={c.y}
+                          width={c.width}
+                          height={c.height}
+                          rx={isGroup ? 10 : 8}
+                          fill={meta.fill}
+                          stroke={meta.stroke}
+                          strokeWidth="2"
+                        />
+
                         <text
                           x={c.x + c.width / 2}
-                          y={c.y + c.height / 2 + 10}
+                          y={c.y + (isGroup ? c.height / 2 - 8 : c.height / 2 + 2)}
                           textAnchor="middle"
-                          fontSize="10.5"
+                          fontSize={isGroup ? '13' : '11'}
+                          fontWeight="700"
                           fill={meta.text}
                         >
-                          {sp.minCapacity}-{sp.maxCapacity} người
-                          {sp.liveStatus === 'BOOKED' && checkedIn > 0
-                            ? ` (${checkedIn}/${required} QR)`
-                            : ''}
+                          {sp.code}
                         </text>
-                      ) : (
-                        <text
-                          x={c.x + c.width / 2}
-                          y={c.y + c.height / 2 + 15}
-                          textAnchor="middle"
-                          fontSize="9"
-                          fill={meta.text}
-                        >
-                          {sp.liveStatus === 'AVAILABLE'
-                            ? 'Trống'
-                            : sp.liveStatus === 'BOOKED'
-                              ? 'Đã đặt'
-                              : sp.liveStatus === 'OCCUPIED'
-                                ? 'Đang ngồi'
-                                : 'Bảo trì'}
-                        </text>
-                      )}
 
-                      {isMyBooking && (
-                        <circle cx={c.x + c.width - 8} cy={c.y + 8} r="5" fill="#4f46e5" />
-                      )}
-                    </g>
+                        {isGroup ? (
+                          <text
+                            x={c.x + c.width / 2}
+                            y={c.y + c.height / 2 + 10}
+                            textAnchor="middle"
+                            fontSize="10.5"
+                            fill={meta.text}
+                          >
+                            {sp.minCapacity}-{sp.maxCapacity} người
+                            {sp.liveStatus === 'BOOKED' && checkedIn > 0
+                              ? ` (${checkedIn}/${required} QR)`
+                              : ''}
+                          </text>
+                        ) : (
+                          <text
+                            x={c.x + c.width / 2}
+                            y={c.y + c.height / 2 + 15}
+                            textAnchor="middle"
+                            fontSize="9"
+                            fill={meta.text}
+                          >
+                            {sp.liveStatus === 'AVAILABLE'
+                              ? 'Trống'
+                              : sp.liveStatus === 'BOOKED'
+                                ? 'Đã đặt'
+                                : sp.liveStatus === 'OCCUPIED'
+                                  ? 'Đang ngồi'
+                                  : 'Bảo trì'}
+                          </text>
+                        )}
+
+                        {isMyBooking && (
+                          <circle cx={c.x + c.width - 8} cy={c.y + 8} r="5" fill="#4f46e5" />
+                        )}
+                      </g>
+                    </Tooltip>
                   );
                 })}
               </svg>

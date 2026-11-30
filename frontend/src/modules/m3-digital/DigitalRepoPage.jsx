@@ -39,6 +39,7 @@ import {
 } from '@ant-design/icons';
 import { useAuth } from '../../shared/context/AuthContext';
 import { useSocket } from '../../shared/context/SocketContext';
+import BookCoverArt from '../../shared/components/BookCoverArt';
 import {
   buildDownloadPdfUrl,
   getBookOptions,
@@ -240,24 +241,18 @@ export default function DigitalRepoPage() {
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div>
-          <Title level={3} className="m-0! flex items-center gap-2">
-            <FilePdfOutlined className="text-indigo-600" />
-            <span>Kho Tài liệu Số & Trình đọc AI</span>
-          </Title>
-          <Text type="secondary">
-            Tra cứu giáo trình PDF, luận văn, bài giảng liên kết kho sách giấy và trợ lý AI trích dẫn trang
-          </Text>
-        </div>
+        <Title level={3} className="m-0! flex items-center gap-2">
+          <FilePdfOutlined className="text-indigo-600" />
+          <span>Kho Tài liệu Số</span>
+        </Title>
 
         {canUpload && (
           <Button
             type="primary"
             icon={<CloudUploadOutlined />}
-            size="large"
             onClick={openUploadModal}
           >
-            Tải lên Tài liệu PDF
+            Tải lên PDF
           </Button>
         )}
       </div>
@@ -344,82 +339,107 @@ export default function DigitalRepoPage() {
               icon: null,
             };
             const avail = doc.availabilitySummary;
+            const authorsText =
+              Array.isArray(doc.authors) && doc.authors.length > 0
+                ? doc.authors.join(', ')
+                : 'Tác giả chưa cập nhật';
+            const canDownload = doc.accessLevel === 'ALLOW_DOWNLOAD';
+            const accessText =
+              doc.accessLevel === 'PUBLIC_PREVIEW'
+                ? `Xem trước ${doc.previewPageLimit || 10} trang`
+                : accessMeta.label;
 
             return (
               <Col xs={24} md={12} xl={8} key={doc._id}>
                 <Card
                   hoverable
-                  className="h-full flex flex-col justify-between rounded-xl border-slate-200 shadow-xs"
-                  bodyStyle={{
-                    display: 'flex',
-                    flexDirection: 'column',
-                    height: '100%',
-                    justifyContent: 'space-between',
-                    gap: '12px',
+                  className="h-full flex flex-col justify-between rounded-xl border-slate-200 hover:border-indigo-300 shadow-xs transition-all"
+                  styles={{
+                    body: {
+                      display: 'flex',
+                      flexDirection: 'column',
+                      height: '100%',
+                      justifyContent: 'space-between',
+                      gap: '14px',
+                      padding: '16px',
+                    },
                   }}
                 >
                   <div className="space-y-3">
-                    <div className="flex flex-wrap items-center justify-between gap-1.5">
-                      <Space size={4} wrap>
-                        <Tag color={typeMeta.color} className="m-0!">
-                          {typeMeta.label}
-                        </Tag>
-                        <Tag className="m-0!">{doc.category}</Tag>
-                      </Space>
-                      <Tag color={ingestMeta.color} icon={ingestMeta.icon} className="m-0!">
-                        {ingestMeta.label}
-                      </Tag>
-                    </div>
-
-                    <div>
-                      <Link
-                        to={`/digital/${doc._id}`}
-                        className="text-base font-semibold text-slate-900 hover:text-indigo-600 line-clamp-2 block"
-                      >
-                        {doc.title}
+                    {/* Thumbnail cover + max 2 primary badges */}
+                    <div className="flex items-start gap-3.5">
+                      <Link to={`/digital/${doc._id}`} className="shrink-0">
+                        <BookCoverArt
+                          variant="thumbnail"
+                          title={doc.title}
+                          authors={doc.authors}
+                          category={doc.category}
+                          coverUrl={doc.linkedBook?.coverUrl || ''}
+                          docType={doc.docType}
+                          publishYear={doc.publishYear}
+                        />
                       </Link>
-                      <Text type="secondary" className="text-xs block mt-1">
-                        {Array.isArray(doc.authors) && doc.authors.length > 0
-                          ? doc.authors.join(', ')
-                          : 'Tác giả chưa cập nhật'}
-                        {doc.publishYear ? ` • ${doc.publishYear}` : ''}
-                      </Text>
+
+                      <div className="flex-1 min-w-0">
+                        <div className="flex flex-wrap items-center gap-1.5 mb-2">
+                          <span className="sl-category-pill">{typeMeta.label}</span>
+                          {doc.ingestionStatus === 'READY' ? (
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                              <RobotOutlined />
+                              <span>AI Sẵn sàng</span>
+                            </span>
+                          ) : (
+                            <Tag color={ingestMeta.color} icon={ingestMeta.icon} className="m-0!">
+                              {ingestMeta.label}
+                            </Tag>
+                          )}
+                        </div>
+
+                        <Tooltip title={doc.title} mouseEnterDelay={0.5}>
+                          <Link
+                            to={`/digital/${doc._id}`}
+                            className="text-[15px] leading-[1.35] font-semibold text-slate-900 hover:text-indigo-600 line-clamp-2 min-h-[2.6rem] block"
+                          >
+                            {doc.title}
+                          </Link>
+                        </Tooltip>
+
+                        <div className="text-xs text-slate-600 truncate mt-1" title={authorsText}>
+                          {authorsText}
+                          {doc.publishYear ? ` • ${doc.publishYear}` : ''}
+                        </div>
+                      </div>
                     </div>
 
-                    {doc.description && (
-                      <Paragraph
-                        type="secondary"
-                        className="text-xs m-0! line-clamp-2"
+                    {/* Clean single metadata line instead of badge overload */}
+                    <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
+                      <span className="font-medium text-slate-700">{doc.category}</span>
+                      <span className="text-slate-300">•</span>
+                      <span>{doc.pageCount || 0} trang PDF</span>
+                      <span className="text-slate-300">•</span>
+                      <span>{doc.viewCount || 0} lượt đọc</span>
+                      <span className="text-slate-300">•</span>
+                      <span
+                        className={`inline-flex items-center gap-1 font-medium ${
+                          canDownload
+                            ? 'text-slate-700'
+                            : doc.accessLevel === 'PUBLIC_PREVIEW'
+                              ? 'text-amber-700'
+                              : 'text-slate-600'
+                        }`}
                       >
-                        {doc.description}
-                      </Paragraph>
-                    )}
-
-                    <div className="flex flex-wrap items-center gap-1.5">
-                      <Tag
-                        color={accessMeta.color}
-                        icon={accessMeta.icon}
-                        className="m-0!"
-                      >
-                        {doc.accessLevel === 'PUBLIC_PREVIEW'
-                          ? `Xem trước ${doc.previewPageLimit || 10} trang`
-                          : accessMeta.label}
-                      </Tag>
-                      <Tag color="default" className="m-0!">
-                        {doc.pageCount || 0} trang PDF
-                      </Tag>
-                      <Tag color="default" className="m-0!">
-                        {doc.viewCount || 0} lượt đọc
-                      </Tag>
+                        {accessMeta.icon}
+                        <span>{accessText}</span>
+                      </span>
                     </div>
 
-                    {/* Hybrid Physical + Digital Card Badge */}
+                    {/* Hybrid Physical + Digital Availability Box */}
                     {avail && (
                       <div
                         className={`rounded-lg px-3 py-2 border text-xs ${
                           avail.availableCopies > 0
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                            : 'bg-amber-50 border-amber-200 text-amber-900'
+                            ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
+                            : 'bg-amber-50/60 border-amber-200 text-amber-950'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -427,26 +447,26 @@ export default function DigitalRepoPage() {
                             <BookOutlined />
                             {avail.availableCopies > 0
                               ? `Bản giấy: Còn ${avail.availableCopies}/${avail.totalCopies} cuốn`
-                              : `Bản giấy: Đã hết (${avail.totalCopies} cuốn)`}
+                              : `Bản giấy: Hết bản (0/${avail.totalCopies})`}
                           </span>
                           <Link
-                            to={`/catalog/${avail.bookTitleId}`}
-                            className="underline font-medium shrink-0"
+                            to={`/books/${avail.bookTitleId}`}
+                            className="text-sky-700 hover:text-indigo-700 hover:underline font-medium shrink-0"
                           >
                             Xem bản giấy
                           </Link>
                         </div>
                         {avail.shelfLocationLabel && (
-                          <div className="mt-1 flex items-center gap-1 text-[11px] opacity-85">
-                            <EnvironmentOutlined />
-                            <span>Vị trí kệ: {avail.shelfLocationLabel}</span>
+                          <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-600">
+                            <EnvironmentOutlined className="text-indigo-600" />
+                            <span>{avail.shelfLocationLabel}</span>
                           </div>
                         )}
                       </div>
                     )}
                   </div>
 
-                  <div className="pt-2 border-t border-slate-100 flex items-center gap-2">
+                  <div className="pt-2.5 border-t border-slate-100 flex items-center gap-2">
                     <Button
                       type="primary"
                       icon={<ReadOutlined />}
@@ -455,7 +475,7 @@ export default function DigitalRepoPage() {
                     >
                       Đọc PDF & AI
                     </Button>
-                    {doc.accessLevel === 'ALLOW_DOWNLOAD' && (
+                    {canDownload ? (
                       <Tooltip title="Tải về bản PDF gốc">
                         <Button
                           icon={<CloudDownloadOutlined />}
@@ -463,7 +483,19 @@ export default function DigitalRepoPage() {
                           target="_blank"
                           rel="noopener noreferrer"
                         >
-                          Tải
+                          Tải PDF
+                        </Button>
+                      </Tooltip>
+                    ) : (
+                      <Tooltip
+                        title={
+                          doc.accessLevel === 'PUBLIC_PREVIEW'
+                            ? 'Tài liệu ở chế độ xem trước giới hạn trang, không hỗ trợ tải file gốc'
+                            : 'Tài liệu bản quyền chỉ cho phép đọc trực tuyến kèm Watermark'
+                        }
+                      >
+                        <Button icon={<LockOutlined />} disabled>
+                          Tải PDF
                         </Button>
                       </Tooltip>
                     )}
