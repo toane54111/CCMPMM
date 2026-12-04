@@ -116,6 +116,17 @@ const finePaymentSchema = z.object({
   notes: z.string().trim().max(500).optional().default(''),
 });
 
+const aiAutofillBookSchema = z.object({
+  title: z.string().trim().min(2, 'Vui lòng nhập tên sách để AI gợi ý').max(300),
+  authors: z
+    .union([z.array(z.string().trim()), z.string().trim()])
+    .optional()
+    .default(''),
+  isbn: z.string().trim().max(40).optional().default(''),
+  publisher: z.string().trim().max(200).optional().default(''),
+  description: z.string().trim().max(4000).optional().default(''),
+});
+
 module.exports = {
   objectIdSchema,
   createBookSchema,
@@ -127,4 +138,5 @@ module.exports = {
   checkoutSchema,
   returnCopySchema,
   finePaymentSchema,
+  aiAutofillBookSchema,
 };

@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { FilePdfOutlined } from '@ant-design/icons';
+import { useThemeMode } from '../context/ThemeContext';
 
 const ACADEMIC_PALETTES = [
   {
@@ -8,6 +9,7 @@ const ACADEMIC_PALETTES = [
     code: 'SYS',
     coverBg: 'linear-gradient(145deg, #0f172a 0%, #1e3a5f 100%)',
     studioBg: 'linear-gradient(180deg, #f1f5f9 0%, #e2e8f0 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #1e293b 0%, #0f172a 100%)',
     accent: '#93c5fd',
     band: '#2563eb',
   },
@@ -17,6 +19,7 @@ const ACADEMIC_PALETTES = [
     code: 'AI·ML',
     coverBg: 'linear-gradient(145deg, #1e1b4b 0%, #4c1d95 100%)',
     studioBg: 'linear-gradient(180deg, #f5f3ff 0%, #ede9fe 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #241b3b 0%, #0f172a 100%)',
     accent: '#ddd6fe',
     band: '#7c3aed',
   },
@@ -26,6 +29,7 @@ const ACADEMIC_PALETTES = [
     code: 'SWE',
     coverBg: 'linear-gradient(145deg, #172554 0%, #1e40af 100%)',
     studioBg: 'linear-gradient(180deg, #eff6ff 0%, #dbeafe 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #172544 0%, #0f172a 100%)',
     accent: '#bfdbfe',
     band: '#3b82f6',
   },
@@ -35,6 +39,7 @@ const ACADEMIC_PALETTES = [
     code: 'DATA',
     coverBg: 'linear-gradient(145deg, #042f2e 0%, #115e59 100%)',
     studioBg: 'linear-gradient(180deg, #f0fdfa 0%, #ccfbf1 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #102a2e 0%, #0f172a 100%)',
     accent: '#99f6e4',
     band: '#0d9488',
   },
@@ -44,6 +49,7 @@ const ACADEMIC_PALETTES = [
     code: 'NET·SEC',
     coverBg: 'linear-gradient(145deg, #0c4a6e 0%, #164e63 100%)',
     studioBg: 'linear-gradient(180deg, #f0f9ff 0%, #e0f2fe 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #12283a 0%, #0f172a 100%)',
     accent: '#bae6fd',
     band: '#0284c7',
   },
@@ -53,6 +59,7 @@ const ACADEMIC_PALETTES = [
     code: 'ALGO',
     coverBg: 'linear-gradient(145deg, #3b0764 0%, #701a75 100%)',
     studioBg: 'linear-gradient(180deg, #fdf4ff 0%, #fae8ff 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #2a1835 0%, #0f172a 100%)',
     accent: '#f5d0fe',
     band: '#a21caf',
   },
@@ -62,6 +69,7 @@ const ACADEMIC_PALETTES = [
     code: 'ECON',
     coverBg: 'linear-gradient(145deg, #451a03 0%, #78350f 100%)',
     studioBg: 'linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #2c2115 0%, #0f172a 100%)',
     accent: '#fde68a',
     band: '#d97706',
   },
@@ -125,6 +133,7 @@ export default function BookCoverArt({
   topRightBadge = null,
   className = '',
 }) {
+  const { isDark } = useThemeMode();
   const [imgFailed, setImgFailed] = useState(false);
   const palette = useMemo(() => resolveAcademicPalette(category, title), [category, title]);
 
@@ -214,8 +223,10 @@ export default function BookCoverArt({
   // Default: "studio" card header
   return (
     <div
-      className={`relative h-40 w-full px-3.5 py-3 flex items-center justify-center overflow-hidden border-b border-slate-100 ${className}`}
-      style={{ background: palette.studioBg }}
+      className={`relative h-40 w-full px-3.5 py-3 flex items-center justify-center overflow-hidden border-b ${
+        isDark ? 'border-slate-700/80' : 'border-slate-100'
+      } ${className}`}
+      style={{ background: isDark ? palette.darkStudioBg : palette.studioBg }}
     >
       {/* Top inside badges — max 2, cleanly bounded inside the card */}
       {(topLeftBadge || topRightBadge) && (
@@ -226,7 +237,11 @@ export default function BookCoverArt({
       )}
 
       {/* Subtle shelf shadow */}
-      <div className="absolute bottom-2.5 w-28 h-2 rounded-full bg-slate-900/10 blur-[3px] pointer-events-none" />
+      <div
+        className={`absolute bottom-2.5 w-28 h-2 rounded-full blur-[3px] pointer-events-none ${
+          isDark ? 'bg-black/45' : 'bg-slate-900/10'
+        }`}
+      />
 
       {renderBookObject('w-24 h-32 mt-2')}
     </div>

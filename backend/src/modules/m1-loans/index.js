@@ -27,6 +27,14 @@ const uploadCover = multer({
 
 // Catalog & Inventory
 router.get('/books', optionalAuthenticate, controller.listBooks);
+router.get('/books/recommendations', authenticate, controller.getBookRecommendations);
+router.post(
+  '/books/ai-autofill',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.aiAutofillBookSchema),
+  controller.aiAutofillBookMetadata
+);
 router.get('/books/:id', optionalAuthenticate, controller.getBookDetail);
 router.post(
   '/books/upload-cover',

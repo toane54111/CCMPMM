@@ -11,6 +11,7 @@ const {
   updatePoliciesSchema,
   updateUserStatusSchema,
   updateUserReputationSchema,
+  naturalQuerySchema,
 } = require('./syllabus.validator');
 const syllabusService = require('./syllabus.service');
 const adminService = require('./admin.service');
@@ -101,7 +102,7 @@ router.put(
   authorize('ADMIN', 'LIBRARIAN'),
   validate(updatePoliciesSchema),
   asyncHandler(async (req, res) => {
-    const updated = await adminService.updateAdminPolicies(req.body);
+    const updated = await adminService.updateAdminPolicies(req.body, req.user, req);
     return sendSuccess(res, updated, 'Cập nhật chính sách hệ thống thành công');
   })
 );
@@ -122,7 +123,7 @@ router.patch(
   authorize('ADMIN'),
   validate(updateUserStatusSchema),
   asyncHandler(async (req, res) => {
-    const updated = await adminService.updateAdminUserStatus(req.params.id, req.body, req.user);
+    const updated = await adminService.updateAdminUserStatus(req.params.id, req.body, req.user, req);
     return sendSuccess(res, updated, 'Cập nhật trạng thái tài khoản thành công');
   })
 );
@@ -133,7 +134,7 @@ router.patch(
   authorize('ADMIN'),
   validate(updateUserReputationSchema),
   asyncHandler(async (req, res) => {
-    const updated = await adminService.updateAdminUserReputation(req.params.id, req.body, req.user);
+    const updated = await adminService.updateAdminUserReputation(req.params.id, req.body, req.user, req);
     return sendSuccess(res, updated, 'Điều chỉnh điểm uy tín thành công');
   })
 );
@@ -145,6 +146,35 @@ router.get(
   asyncHandler(async (req, res) => {
     const data = await adminService.getAnalyticsDashboard({ days: req.query.days });
     return sendSuccess(res, data, 'Lấy dữ liệu thống kê điều hành thành công');
+  })
+);
+
+router.post(
+  '/admin/analytics/natural-query',
+  authenticate,
+  authorize('ADMIN', 'LIBRARIAN'),
+  validate(naturalQuerySchema),
+  asyncHandler(async (req, res) => {
+    const data = await adminService.runNaturalLanguageAnalyticsQuery({
+      query: req.body.query,
+      user: req.user,
+      req,
+    });
+    return sendSuccess(res, data, 'Tra cứu số liệu bằng ngôn ngữ tự nhiên thành công');
+  })
+);
+
+router.get(
+  '/admin/analytics/export-csv',
+  authenticate,
+  authorize('ADMIN', 'LIBRARIAN'),
+  asyncHandler(async (req, res) => {
+    const { csv, fileName } = await adminService.exportAnalyticsCsv({
+      type: req.query.type || 'restock',
+    });
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
+    return res.status(200).send(csv);
   })
 );
 

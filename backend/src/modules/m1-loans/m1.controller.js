@@ -8,6 +8,18 @@ const listBooks = asyncHandler(async (req, res) => {
   return sendSuccess(res, data, 'Lấy danh sách đầu sách thành công');
 });
 
+const getBookRecommendations = asyncHandler(async (req, res) => {
+  const data = await booksService.getBookRecommendations(req.user, {
+    limit: req.query.limit,
+  });
+  return sendSuccess(res, data, 'Lấy gợi ý sách cá nhân hóa thành công');
+});
+
+const aiAutofillBookMetadata = asyncHandler(async (req, res) => {
+  const data = await booksService.aiAutofillBookMetadata(req.body);
+  return sendSuccess(res, data, 'AI gợi ý phân loại và từ khóa thành công');
+});
+
 const getBookDetail = asyncHandler(async (req, res) => {
   const data = await booksService.getBookDetail(req.params.id, req.user);
   return sendSuccess(res, data, 'Lấy chi tiết đầu sách thành công');
@@ -131,6 +143,8 @@ const payFineCash = asyncHandler(async (req, res) => {
 
 module.exports = {
   listBooks,
+  getBookRecommendations,
+  aiAutofillBookMetadata,
   getBookDetail,
   createBook,
   uploadBookCover,

@@ -44,6 +44,49 @@ const uploadPdf = multer({
   },
 });
 
+const PDF_RATE_LIMIT_WINDOW_MS = 60 * 1000;
+const PDF_RATE_LIMIT_MAX_REQUESTS = 45;
+const pdfAccessWindows = new Map();
+
+function rateLimitPdfAccess(req, res, next) {
+  if (process.env.NODE_ENV === 'test' && req.headers['x-test-ratelimit'] !== '1') {
+    return next();
+  }
+
+  const now = Date.now();
+  const windowStart = now - PDF_RATE_LIMIT_WINDOW_MS;
+  const key = req.user?._id
+    ? `u:${String(req.user._id)}`
+    : `ip:${String(req.ip || req.socket?.remoteAddress || 'unknown')}`;
+
+  if (pdfAccessWindows.size > 5000) {
+    for (const [entryKey, timestamps] of pdfAccessWindows.entries()) {
+      const active = timestamps.filter((ts) => ts > windowStart);
+      if (active.length === 0) {
+        pdfAccessWindows.delete(entryKey);
+      } else {
+        pdfAccessWindows.set(entryKey, active);
+      }
+    }
+  }
+
+  const recent = (pdfAccessWindows.get(key) || []).filter((ts) => ts > windowStart);
+  if (recent.length >= PDF_RATE_LIMIT_MAX_REQUESTS) {
+    pdfAccessWindows.set(key, recent);
+    return next(
+      new AppError(
+        'Bạn truy cập tệp PDF quá nhiều lần trong thời gian ngắn. Vui lòng thử lại sau 1 phút.',
+        429,
+        'RATE_LIMITED'
+      )
+    );
+  }
+
+  recent.push(now);
+  pdfAccessWindows.set(key, recent);
+  return next();
+}
+
 const router = express.Router();
 
 router.get(
@@ -75,9 +118,42 @@ router.get(
   controller.getDocDetail
 );
 
+router.patch(
+  '/digital-docs/:id',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN', 'LECTURER'),
+  validate(docIdParamSchema, 'params'),
+  controller.updateDoc
+);
+
+router.get(
+  '/digital-docs/:id/versions',
+  optionalAuthenticate,
+  validate(docIdParamSchema, 'params'),
+  controller.listDocVersions
+);
+
+router.post(
+  '/digital-docs/:id/versions',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN', 'LECTURER'),
+  validate(docIdParamSchema, 'params'),
+  uploadPdf.single('file'),
+  controller.uploadDocVersion
+);
+
+router.get(
+  '/digital-docs/:id/access-logs',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(docIdParamSchema, 'params'),
+  controller.getDocAccessLogs
+);
+
 router.get(
   '/digital-docs/:id/stream',
   optionalAuthenticate,
+  rateLimitPdfAccess,
   validate(docIdParamSchema, 'params'),
   controller.streamDoc
 );
@@ -85,6 +161,7 @@ router.get(
 router.get(
   '/digital-docs/:id/download',
   authenticate,
+  rateLimitPdfAccess,
   validate(docIdParamSchema, 'params'),
   controller.downloadDoc
 );
@@ -106,4 +183,5 @@ router.put(
 
 module.exports = {
   router,
+  rateLimitPdfAccess,
 };

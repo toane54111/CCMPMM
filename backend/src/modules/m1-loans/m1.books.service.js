@@ -5,12 +5,24 @@ const {
   BookReservation,
   DigitalDocument,
   LoanItem,
+  ReadingProgress,
+  SyllabusAnalysis,
 } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
-const { embedText } = require('../../shared/services/aiProvider.service');
-const { normalizeText } = require('../../shared/services/vectorSearch.service');
+const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
+const { normalizeText, tokenize, hybridRankItems } = require('../../shared/services/vectorSearch.service');
 const { syncBookTitleCounts } = require('./m1.helpers');
+
+function computeMissingFields(book = {}) {
+  const missing = [];
+  if (!String(book.isbn || '').trim()) missing.push('ISBN');
+  if (!String(book.publisher || '').trim()) missing.push('Nhà xuất bản');
+  if (!book.publishYear) missing.push('Năm xuất bản');
+  if (!Array.isArray(book.keywords) || book.keywords.length === 0) missing.push('Từ khóa');
+  if (String(book.description || '').trim().length < 20) missing.push('Mô tả');
+  return missing;
+}
 
 function escapeRegex(str = '') {
   return String(str).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -45,6 +57,7 @@ async function listBooks(query = {}) {
   const {
     category,
     availableOnly,
+    missingMetadata,
     search,
     sort = 'popular',
     page = 1,
@@ -57,6 +70,25 @@ async function listBooks(query = {}) {
   }
   if (String(availableOnly).toLowerCase() === 'true') {
     filter.availableCopies = { $gt: 0 };
+  }
+  if (String(missingMetadata).toLowerCase() === 'true') {
+    filter.$and = [
+      ...(filter.$and || []),
+      {
+        $or: [
+          { isbn: { $in: [null, ''] } },
+          { isbn: { $exists: false } },
+          { publisher: { $in: [null, ''] } },
+          { publisher: { $exists: false } },
+          { publishYear: { $in: [null, 0] } },
+          { publishYear: { $exists: false } },
+          { keywords: { $size: 0 } },
+          { keywords: { $exists: false } },
+          { description: { $in: [null, ''] } },
+          { description: { $regex: /^.{0,19}$/s } },
+        ],
+      },
+    ];
   }
 
   const trimmedSearch = String(search || '').trim();
@@ -168,11 +200,14 @@ async function attachBookMeta(books = []) {
   return books.map((b) => {
     const key = String(b._id);
     const linkedDoc = docMap.get(key) || null;
+    const missingFields = computeMissingFields(b);
     return {
       ...b,
       shelfLocationLabel: formatShelfLocation(b.defaultShelfLocation),
       linkedDigitalDocument: linkedDoc,
       earliestReturnDate: loanMap.get(key) || null,
+      missingFields,
+      hasMissingMetadata: missingFields.length > 0,
     };
   });
 }
@@ -488,6 +523,251 @@ async function lookupCopyByCode(rawCode) {
   };
 }
 
+function buildDeterministicBookMetadata({ title = '', authors = '', description = '' }) {
+  const hay = normalizeText(`${title} ${Array.isArray(authors) ? authors.join(' ') : authors} ${description}`);
+  const domainRules = [
+    {
+      category: 'Trí tuệ Nhân tạo',
+      match: ['ai', 'machine learning', 'deep learning', 'tri tue nhan tao', 'hoc may', 'neural', 'rag', 'llm', 'nlp'],
+      keywords: ['Trí tuệ nhân tạo', 'Machine Learning', 'Deep Learning', 'Xử lý ngôn ngữ tự nhiên', 'Học máy'],
+    },
+    {
+      category: 'Cơ sở Dữ liệu',
+      match: ['database', 'mongodb', 'sql', 'co so du lieu', 'data', 'distributed', 'du lieu', 'nosql'],
+      keywords: ['Cơ sở dữ liệu', 'Hệ quản trị CSDL', 'MongoDB', 'Tối ưu truy vấn', 'Dữ liệu phân tán'],
+    },
+    {
+      category: 'Kỹ thuật Phần mềm',
+      match: ['clean code', 'architecture', 'software', 'phan mem', 'design pattern', 'react', 'node', 'web', 'agile'],
+      keywords: ['Kỹ thuật phần mềm', 'Kiến trúc phần mềm', 'Clean Code', 'Thiết kế hệ thống', 'Phát triển Web'],
+    },
+    {
+      category: 'An toàn Thông tin & Mạng',
+      match: ['network', 'security', 'mang', 'an toan', 'cryptography', 'bao mat', 'cyber'],
+      keywords: ['Mạng máy tính', 'An toàn thông tin', 'Mã hóa', 'Bảo mật hệ thống', 'Giao thức mạng'],
+    },
+    {
+      category: 'Kinh tế & Quản trị',
+      match: ['kinh te', 'marketing', 'quan tri', 'tai chinh', 'business', 'economics', 'management'],
+      keywords: ['Kinh tế học', 'Quản trị kinh doanh', 'Chiến lược', 'Phân tích thị trường', 'Tài chính'],
+    },
+  ];
+
+  let picked = {
+    category: 'Công nghệ Thông tin',
+    keywords: ['Công nghệ thông tin', 'Khoa học máy tính', 'Giáo trình đại học', 'Thuật toán', 'Hệ thống'],
+  };
+  for (const rule of domainRules) {
+    if (rule.match.some((m) => hay.includes(m))) {
+      picked = rule;
+      break;
+    }
+  }
+
+  const titleTokens = tokenize(title)
+    .filter((t) => t.length >= 4)
+    .slice(0, 3)
+    .map((t) => t.charAt(0).toUpperCase() + t.slice(1));
+  const mergedKeywords = Array.from(new Set([...titleTokens, ...picked.keywords])).slice(0, 6);
+  const authorText = Array.isArray(authors) ? authors.join(', ') : String(authors || '').trim();
+  const suggestedDescription =
+    String(description || '').trim().length >= 20
+      ? String(description).trim()
+      : `Tài liệu chuyên ngành ${picked.category}: "${title}"${
+          authorText ? ` (tác giả: ${authorText})` : ''
+        }, cung cấp kiến thức nền tảng và ứng dụng thực tiễn phục vụ học tập, tra cứu và nghiên cứu tại thư viện.`;
+
+  return {
+    category: picked.category,
+    keywords: mergedKeywords,
+    description: suggestedDescription,
+  };
+}
+
+async function aiAutofillBookMetadata(payload = {}) {
+  const title = String(payload.title || '').trim();
+  const authors = Array.isArray(payload.authors)
+    ? payload.authors.join(', ')
+    : String(payload.authors || '').trim();
+  const description = String(payload.description || '').trim();
+
+  const existingCategories = (await BookTitle.distinct('category')).filter(Boolean);
+  const fallback = buildDeterministicBookMetadata({ title, authors, description });
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      category: { type: 'STRING' },
+      keywords: { type: 'ARRAY', items: { type: 'STRING' } },
+      description: { type: 'STRING' },
+    },
+    required: ['category', 'keywords', 'description'],
+  };
+
+  const result = await generateStructuredJson({
+    systemPrompt:
+      'Bạn là chuyên viên biên mục thư viện đại học. Hãy gợi ý chuyên ngành (ưu tiên chọn trong danh mục sẵn có nếu phù hợp), 5-6 từ khóa học thuật và mô tả ngắn 2-3 câu bằng tiếng Việt cho đầu sách.',
+    userPrompt: `Tên sách: "${title}"\nTác giả: ${authors || 'Chưa rõ'}\nISBN: ${
+      payload.isbn || 'Chưa có'
+    }\nNXB: ${payload.publisher || 'Chưa rõ'}\nMô tả hiện có: ${
+      description || '(chưa có)'
+    }\nDanh mục sẵn có trong thư viện: ${existingCategories.join(', ')}`,
+    schema,
+    fallbackFn: () => fallback,
+  });
+
+  return {
+    category: String(result?.category || fallback.category).trim(),
+    keywords: Array.isArray(result?.keywords) && result.keywords.length > 0
+      ? result.keywords.map((k) => String(k || '').trim()).filter(Boolean).slice(0, 8)
+      : fallback.keywords,
+    description: String(result?.description || fallback.description).trim(),
+  };
+}
+
+async function getBookRecommendations(user, { limit = 6 } = {}) {
+  const safeLimit = Math.min(12, Math.max(1, Number(limit) || 6));
+
+  const [myLoans, myProgress, mySyllabi, allBooks] = await Promise.all([
+    LoanItem.find({ borrowerId: user._id })
+      .populate('bookTitleId', 'title category keywords')
+      .sort({ borrowedAt: -1 })
+      .limit(20)
+      .lean(),
+    ReadingProgress.find({ userId: user._id })
+      .populate('documentId', 'title category keywords linkedBookTitleId')
+      .sort({ lastReadAt: -1 })
+      .limit(15)
+      .lean(),
+    SyllabusAnalysis.find({ uploadedById: user._id })
+      .sort({ createdAt: -1 })
+      .limit(5)
+      .lean(),
+    BookTitle.find({}).lean(),
+  ]);
+
+  const activeBorrowedIds = new Set(
+    myLoans
+      .filter((l) => ['BORROWED', 'OVERDUE'].includes(l.status))
+      .map((l) => String(l.bookTitleId?._id || l.bookTitleId))
+  );
+
+  const syllabusBookIds = new Set();
+  const syllabusTerms = [];
+  for (const syl of mySyllabi) {
+    if (syl.courseName) syllabusTerms.push(syl.courseName);
+    for (const mb of syl.matchedBooks || []) {
+      if (mb.bookTitleId) syllabusBookIds.add(String(mb.bookTitleId));
+    }
+    for (const wt of syl.weeklyTopics || []) {
+      if (wt.topicTitle) syllabusTerms.push(wt.topicTitle);
+      if (Array.isArray(wt.keywords)) syllabusTerms.push(...wt.keywords);
+    }
+  }
+
+  const historyCategories = new Set();
+  const historyTerms = [];
+  for (const loan of myLoans) {
+    if (loan.bookTitleId?.category) historyCategories.add(loan.bookTitleId.category);
+    if (loan.bookTitleId?.title) historyTerms.push(loan.bookTitleId.title);
+    if (Array.isArray(loan.bookTitleId?.keywords)) historyTerms.push(...loan.bookTitleId.keywords);
+  }
+  for (const prog of myProgress) {
+    if (prog.documentId?.category) historyCategories.add(prog.documentId.category);
+    if (prog.documentId?.title) historyTerms.push(prog.documentId.title);
+    if (Array.isArray(prog.documentId?.keywords)) historyTerms.push(...prog.documentId.keywords);
+  }
+
+  const profileParts = [
+    ...syllabusTerms.slice(0, 12),
+    ...historyTerms.slice(0, 12),
+    user.department || '',
+  ].filter(Boolean);
+  const profileQuery = profileParts.join(' ').trim();
+
+  const candidates = allBooks.filter((b) => !activeBorrowedIds.has(String(b._id)));
+  if (candidates.length === 0) {
+    return { items: [], basedOn: { department: user.department || '', signals: [] } };
+  }
+
+  let ranked;
+  if (profileQuery) {
+    const queryEmbedding = await embedText(profileQuery);
+    ranked = hybridRankItems({
+      queryText: profileQuery,
+      queryEmbedding,
+      items: candidates,
+      getText: (b) => buildBookEmbeddingInput(b),
+      getEmbedding: (b) => b.embedding,
+      topK: Math.min(candidates.length, safeLimit * 3),
+    });
+  } else {
+    ranked = candidates
+      .sort((a, b) => (b.borrowCount || 0) - (a.borrowCount || 0))
+      .slice(0, safeLimit * 2)
+      .map((item) => ({ item, score: (item.borrowCount || 0) / 100 }));
+  }
+
+  // Apply gentle business boosts (syllabus match, available on shelf, user history category)
+  const scored = ranked
+    .map((entry) => {
+      const book = entry.item;
+      const bid = String(book._id);
+      let boost = 0;
+      let reasonTag = 'Phổ biến tại thư viện';
+      if (syllabusBookIds.has(bid)) {
+        boost += 0.45;
+        reasonTag = 'Khớp đề cương bạn đã phân tích';
+      } else if (historyCategories.has(book.category)) {
+        boost += 0.25;
+        reasonTag = `Cùng chủ đề "${book.category}" bạn quan tâm`;
+      } else if (
+        user.department &&
+        normalizeText(user.department).includes(normalizeText(book.category || '').split(' ')[0] || '___')
+      ) {
+        boost += 0.15;
+        reasonTag = `Phù hợp ${user.department}`;
+      } else if ((entry.score || 0) > 0.02 && profileQuery) {
+        reasonTag = 'Liên quan tới lịch sử học tập';
+      }
+      if ((book.availableCopies || 0) > 0) boost += 0.1;
+      return {
+        book,
+        finalScore: (entry.score || 0) + boost,
+        reasonTag,
+      };
+    })
+    .sort((a, b) => b.finalScore - a.finalScore)
+    .slice(0, safeLimit);
+
+  const enriched = await attachBookMeta(
+    scored.map((s) => {
+      const clean = { ...s.book };
+      delete clean.embedding;
+      return clean;
+    })
+  );
+
+  const items = enriched.map((b, idx) => ({
+    ...b,
+    reasonTag: scored[idx].reasonTag,
+  }));
+
+  const signals = [];
+  if (mySyllabi.length > 0) signals.push(`${mySyllabi.length} đề cương đã phân tích`);
+  if (myLoans.length > 0) signals.push(`${myLoans.length} lượt mượn sách`);
+  if (myProgress.length > 0) signals.push(`${myProgress.length} tài liệu số đã đọc`);
+  if (user.department) signals.push(user.department);
+
+  return {
+    items,
+    basedOn: {
+      department: user.department || '',
+      signals,
+    },
+  };
+}
+
 module.exports = {
   listBooks,
   getBookDetail,
@@ -497,4 +777,7 @@ module.exports = {
   updateBookCopy,
   getBookCopiesQrSheet,
   lookupCopyByCode,
+  aiAutofillBookMetadata,
+  getBookRecommendations,
+  computeMissingFields,
 };

@@ -22,7 +22,7 @@ const env = {
   qrHmacSecret: process.env.QR_HMAC_SECRET || 'smartlib_ck_qr_hmac_secret_change_in_prod',
   qrTokenTtlSeconds: Number(process.env.QR_TOKEN_TTL_SECONDS) || 60,
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
-  geminiChatModel: process.env.GEMINI_CHAT_MODEL || 'gemini-3.8-flash',
+  geminiChatModel: process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash',
   geminiEmbedModel: process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-001',
   aiFallbackMode: (process.env.AI_FALLBACK_MODE || 'auto').trim().toLowerCase(),
   demoFastTimers: String(process.env.DEMO_FAST_TIMERS || '').toLowerCase() === 'true',

@@ -9,6 +9,14 @@ const { triggerDocumentIngestion } = require('./ingestion.service');
 
 const router = express.Router();
 
+// Register static /ai-reader/compare BEFORE parameterized /ai-reader/:docId/... routes
+router.post(
+  '/ai-reader/compare',
+  authenticate,
+  validate(validator.compareDocsSchema, 'body'),
+  asyncHandler(controller.compareDocs)
+);
+
 router.post(
   '/ai-reader/:docId/reindex',
   authenticate,
@@ -34,6 +42,13 @@ router.post(
 );
 
 router.post(
+  '/ai-reader/:docId/summarize-book',
+  authenticate,
+  validate(validator.docIdParamsSchema, 'params'),
+  asyncHandler(controller.summarizeBook)
+);
+
+router.post(
   '/ai-reader/:docId/ask',
   authenticate,
   validate(validator.docIdParamsSchema, 'params'),
@@ -47,6 +62,22 @@ router.post(
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.explainSelectionSchema, 'body'),
   asyncHandler(controller.explainSelection)
+);
+
+router.post(
+  '/ai-reader/:docId/feedback',
+  authenticate,
+  validate(validator.docIdParamsSchema, 'params'),
+  validate(validator.feedbackSchema, 'body'),
+  asyncHandler(controller.submitFeedback)
+);
+
+router.post(
+  '/ai-reader/:docId/flashcards',
+  authenticate,
+  validate(validator.docIdParamsSchema, 'params'),
+  validate(validator.flashcardsSchema, 'body'),
+  asyncHandler(controller.generateFlashcards)
 );
 
 router.post(

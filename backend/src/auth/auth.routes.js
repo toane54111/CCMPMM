@@ -26,6 +26,12 @@ router.post('/login', validate(authController.loginSchema), authController.login
 router.post('/register', validate(authController.registerSchema), authController.register);
 router.get('/me', authenticate, authController.getMe);
 router.patch('/me', authenticate, validate(authController.updateProfileSchema), authController.updateMe);
+router.patch(
+  '/change-password',
+  authenticate,
+  validate(authController.changePasswordSchema),
+  authController.changePassword
+);
 router.post(
   '/avatar',
   authenticate,

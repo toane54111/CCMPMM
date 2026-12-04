@@ -1,17 +1,16 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Document } from 'react-pdf';
 import dayjs from 'dayjs';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Divider,
   Empty,
-  Input,
   InputNumber,
   List,
+  Select,
   Space,
   Spin,
   Tabs,
@@ -23,12 +22,10 @@ import {
 import {
   ArrowLeftOutlined,
   BookOutlined,
-  CheckCircleOutlined,
   CloseOutlined,
   CloudDownloadOutlined,
   ColumnHeightOutlined,
   CompressOutlined,
-  EnvironmentOutlined,
   EyeOutlined,
   FileOutlined,
   HighlightOutlined,
@@ -40,7 +37,6 @@ import {
   PushpinOutlined,
   RightOutlined,
   RobotOutlined,
-  SyncOutlined,
   UnlockOutlined,
   ZoomInOutlined,
   ZoomOutOutlined,
@@ -53,6 +49,7 @@ import {
   buildDownloadPdfUrl,
   buildStreamPdfUrl,
   getDigitalDoc,
+  getDocumentVersions,
   getReadingProgress,
   saveReadingProgress,
 } from './m3Api';
@@ -116,6 +113,7 @@ const ACCESS_META = {
 
 export default function SplitPdfReaderPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { user, token } = useAuth();
   const { socket, joinDoc } = useSocket();
@@ -129,6 +127,7 @@ export default function SplitPdfReaderPage() {
   } = usePdfReaderBridge();
 
   const [doc, setDoc] = useState(null);
+  const [versions, setVersions] = useState([]);
   const [loadingDoc, setLoadingDoc] = useState(true);
   const [docError, setDocError] = useState('');
 
@@ -185,24 +184,38 @@ export default function SplitPdfReaderPage() {
     return () => clearInterval(timer);
   }, []);
 
+  const pageParam = searchParams.get('page');
+
   const fetchDocAndProgress = useCallback(async () => {
     setLoadingDoc(true);
     setDocError('');
+    setNumPages(0);
+    setProgressLoaded(false);
     try {
-      const [docData, progressData] = await Promise.all([
+      const [docData, progressData, versionsData] = await Promise.all([
         getDigitalDoc(id),
         token ? getReadingProgress(id).catch(() => null) : Promise.resolve(null),
+        getDocumentVersions(id).catch(() => []),
       ]);
       setDoc(docData);
+      setVersions(Array.isArray(versionsData) ? versionsData : []);
+
+      const parsedQueryPage = pageParam !== null ? Number(pageParam) : NaN;
+      const validQueryPage =
+        Number.isInteger(parsedQueryPage) && parsedQueryPage >= 1 ? parsedQueryPage : null;
+      const progressPage = progressData ? Math.max(1, Number(progressData.lastReadPage) || 1) : 1;
+      const startPage = validQueryPage || progressPage;
+
+      setCurrentPage(startPage);
+      currentPageRef.current = startPage;
+      lastSavedPageRef.current = startPage;
+
       if (progressData) {
-        const startPage = Math.max(1, Number(progressData.lastReadPage) || 1);
-        setCurrentPage(startPage);
-        lastSavedPageRef.current = startPage;
         setBookmarks(Array.isArray(progressData.bookmarks) ? progressData.bookmarks : []);
         setHighlights(Array.isArray(progressData.highlights) ? progressData.highlights : []);
       } else {
-        setCurrentPage(1);
-        lastSavedPageRef.current = 1;
+        setBookmarks([]);
+        setHighlights([]);
       }
       setProgressLoaded(true);
     } catch (err) {
@@ -210,7 +223,7 @@ export default function SplitPdfReaderPage() {
     } finally {
       setLoadingDoc(false);
     }
-  }, [id, token]);
+  }, [id, token, pageParam]);
 
   useEffect(() => {
     fetchDocAndProgress();
@@ -268,11 +281,18 @@ export default function SplitPdfReaderPage() {
       }
       return;
     }
-    programmaticScrollUntilRef.current = Date.now() + 700;
+    programmaticScrollUntilRef.current = Date.now() + 800;
     requestAnimationFrame(() => {
       const slotEl = pageSlotRefs.current.get(Number(targetPage));
       if (slotEl) {
         slotEl.scrollIntoView({ behavior, block: 'start' });
+      } else {
+        requestAnimationFrame(() => {
+          const retryEl = pageSlotRefs.current.get(Number(targetPage));
+          if (retryEl) {
+            retryEl.scrollIntoView({ behavior, block: 'start' });
+          }
+        });
       }
     });
   }, [scrollMode]);
@@ -562,6 +582,9 @@ export default function SplitPdfReaderPage() {
   };
   const chapters = Array.isArray(doc.chapters) ? doc.chapters : [];
   const avail = doc.availabilitySummary;
+  const latestVersion = versions.find(
+    (v) => v.isLatestVersion && String(v._id) !== String(doc._id)
+  );
 
   const baseFitWidth = Math.max(300, containerWidth - 36);
   const effectivePageWidth = Math.round(baseFitWidth * zoomFactor);
@@ -591,15 +614,17 @@ export default function SplitPdfReaderPage() {
                 <List.Item
                   className={`cursor-pointer rounded-lg px-2.5! py-2! transition ${
                     isActive
-                      ? 'bg-indigo-50 border border-indigo-200'
-                      : 'hover:bg-slate-50'
+                      ? 'bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-700/70'
+                      : 'hover:bg-slate-50 dark:hover:bg-slate-700/50'
                   }`}
                   onClick={() => goToPage(ch.pdfPageStart)}
                 >
                   <div className="w-full">
                     <div
                       className={`text-xs font-medium line-clamp-2 ${
-                        isActive ? 'text-indigo-700' : 'text-slate-800'
+                        isActive
+                          ? 'text-indigo-700 dark:text-indigo-200'
+                          : 'text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       {ch.title}
@@ -629,7 +654,7 @@ export default function SplitPdfReaderPage() {
             dataSource={bookmarks}
             renderItem={(bm) => (
               <List.Item
-                className="cursor-pointer rounded-lg px-2.5! py-2! hover:bg-slate-50"
+                className="cursor-pointer rounded-lg px-2.5! py-2! hover:bg-slate-50 dark:hover:bg-slate-700/50"
                 onClick={() => goToPage(bm.pdfPageNumber)}
               >
                 <div className="flex items-center justify-between w-full gap-2">
@@ -662,7 +687,7 @@ export default function SplitPdfReaderPage() {
 
       {/* Top Reader Header Bar (compact single-row) */}
       <Card
-        className="border-slate-200 rounded-xl shadow-xs shrink-0"
+        className="border-slate-200 dark:border-slate-700 rounded-xl shadow-xs shrink-0"
         styles={{ body: { padding: '8px 14px' } }}
       >
         <div className="flex items-center justify-between gap-3">
@@ -678,6 +703,22 @@ export default function SplitPdfReaderPage() {
             <Title level={5} className="m-0! truncate" title={doc.title}>
               {doc.title}
             </Title>
+            {versions.length > 1 && (
+              <Select
+                size="small"
+                className="w-[128px] shrink-0"
+                value={String(doc._id)}
+                onChange={(verId) => {
+                  if (verId && String(verId) !== String(doc._id)) {
+                    navigate(`/digital/${verId}`);
+                  }
+                }}
+                options={versions.map((v) => ({
+                  value: String(v._id),
+                  label: `v${v.versionNumber} ${v.isLatestVersion ? '(Mới nhất)' : '(Bản cũ)'}`,
+                }))}
+              />
+            )}
             <Tag color={accessMeta.color} icon={accessMeta.icon} className="m-0! shrink-0 hidden md:inline-flex">
               {doc.accessLevel === 'STREAM_ONLY'
                 ? 'Đọc trực tuyến'
@@ -741,11 +782,54 @@ export default function SplitPdfReaderPage() {
         </div>
       </Card>
 
+      {/* Old Version Notice Banner */}
+      {doc.isLatestVersion === false && latestVersion && (
+        <Alert
+          key={`old-ver-${doc._id}`}
+          type="info"
+          showIcon
+          className="shrink-0 rounded-xl py-1.5!"
+          message={
+            <span className="text-xs">
+              Bạn đang xem phiên bản cũ (v{doc.versionNumber || 1})
+              {doc.versionNote ? ` — ${doc.versionNote}` : ''}. Hiện đã có phiên bản mới hơn (v
+              {latestVersion.versionNumber}).
+            </span>
+          }
+          action={
+            <Button
+              size="small"
+              type="primary"
+              onClick={() => navigate(`/digital/${latestVersion._id}`)}
+            >
+              Mở bản mới nhất
+            </Button>
+          }
+        />
+      )}
+
+      {/* Scanned PDF Quality Diagnostic Banner */}
+      {doc.qualityDiagnostics?.isLikelyScannedPdf && (
+        <Alert
+          key={`scan-warn-${doc._id}`}
+          type="warning"
+          showIcon
+          closable
+          className="shrink-0 rounded-xl py-1.5!"
+          message={
+            <span className="text-xs">
+              {doc.qualityDiagnostics.warningMessage ||
+                'Tài liệu PDF này có mật độ văn bản thấp (khả năng là bản scan ảnh). Tính năng tìm kiếm và Trợ lý AI có thể bị hạn chế.'}
+            </span>
+          }
+        />
+      )}
+
       {/* Split-Screen Main Area: 70% Left PDF Viewer / 30% Right AI Assistant */}
       <div className="flex flex-col lg:flex-row gap-3 flex-1 min-h-0">
         {/* LEFT 70%: PDF Viewer */}
         <div
-          className={`w-full lg:w-[70%] flex flex-col bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden min-h-[500px] ${
+          className={`w-full lg:w-[70%] flex flex-col bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xs overflow-hidden min-h-[500px] ${
             isStreamOnly ? 'smartlib-stream-protected' : ''
           }`}
           onContextMenu={(e) => {
@@ -753,7 +837,7 @@ export default function SplitPdfReaderPage() {
           }}
         >
           {/* PDF Toolbar */}
-          <div className="px-3 py-2 border-b border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-2 shrink-0">
+          <div className="px-3 py-2 border-b border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <Space size="small">
               <Tooltip title={tocOpen ? 'Ẩn mục lục' : 'Mở mục lục & đánh dấu'}>
                 <Button
@@ -867,8 +951,8 @@ export default function SplitPdfReaderPage() {
 
           {/* Highlight quote banner */}
           {highlightQuote && (
-            <div className="px-3 py-1.5 bg-amber-50 border-b border-amber-200 flex items-center justify-between gap-2 text-xs shrink-0">
-              <div className="flex items-center gap-2 min-w-0 text-amber-900">
+            <div className="px-3 py-1.5 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-800/70 flex items-center justify-between gap-2 text-xs shrink-0">
+              <div className="flex items-center gap-2 min-w-0 text-amber-900 dark:text-amber-200">
                 <HighlightOutlined className="shrink-0" />
                 <span className="truncate">
                   Đang tô sáng trích dẫn (Trang {activePdfPage}): &ldquo;{highlightQuote}&rdquo;
@@ -886,7 +970,7 @@ export default function SplitPdfReaderPage() {
           {/* Body: TOC Sidebar + PDF Canvas */}
           <div className="flex flex-1 min-h-0 overflow-hidden">
             {tocOpen && (
-              <div className="w-60 xl:w-64 border-r border-slate-200 bg-white p-2.5 overflow-y-auto shrink-0 hidden sm:block">
+              <div className="w-60 xl:w-64 border-r border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 overflow-y-auto shrink-0 hidden sm:block">
                 <Tabs size="small" items={tocTabs} />
               </div>
             )}
@@ -894,7 +978,7 @@ export default function SplitPdfReaderPage() {
             <div
               ref={pdfScrollRef}
               onScroll={handleContainerScroll}
-              className="flex-1 bg-slate-200/75 overflow-auto p-4"
+              className="flex-1 bg-slate-200/75 dark:bg-slate-950 overflow-auto p-4"
             >
               <div
                 ref={pageBoxRef}
@@ -908,6 +992,8 @@ export default function SplitPdfReaderPage() {
                       setNumPages(loadedPages);
                       const safeTarget = Math.max(1, Math.min(currentPageRef.current, loadedPages));
                       setCurrentPage(safeTarget);
+                      currentPageRef.current = safeTarget;
+                      lastSavedPageRef.current = safeTarget;
                       if (safeTarget > 1) {
                         requestAnimationFrame(() => scrollToPageSlot(safeTarget, 'auto'));
                       }
@@ -919,13 +1005,13 @@ export default function SplitPdfReaderPage() {
                     loading={
                       <div
                         style={{ width: `${effectivePageWidth}px`, height: `${estimatedPageHeight}px` }}
-                        className="flex items-center justify-center bg-white rounded shadow-sm mx-auto"
+                        className="flex items-center justify-center bg-white dark:bg-slate-800 rounded shadow-sm mx-auto"
                       >
                         <Spin tip="Đang tải tệp PDF..." />
                       </div>
                     }
                     error={
-                      <div className="w-[520px] max-w-full p-8 text-center bg-white rounded shadow-sm mx-auto">
+                      <div className="w-[520px] max-w-full p-8 text-center bg-white dark:bg-slate-800 rounded shadow-sm mx-auto">
                         <Alert
                           type="error"
                           message="Lỗi hiển thị PDF"
@@ -985,7 +1071,7 @@ export default function SplitPdfReaderPage() {
         </div>
 
         {/* RIGHT 30%: M4 AI Assistant Panel */}
-        <div className="w-full lg:w-[30%] min-w-[300px] h-full min-h-[460px] flex flex-col bg-white border border-slate-200 rounded-xl shadow-xs overflow-hidden">
+        <div className="w-full lg:w-[30%] min-w-[300px] h-full min-h-[460px] flex flex-col bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xs overflow-hidden">
           {AiReaderPanel ? (
             <AiReaderPanel doc={doc} chapters={chapters} />
           ) : (

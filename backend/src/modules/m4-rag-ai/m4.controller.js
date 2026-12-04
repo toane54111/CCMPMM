@@ -50,26 +50,70 @@ async function summarizeChapter(req, res) {
 
 async function askQuestion(req, res) {
   const { docId } = req.params;
-  const { question, chapterIndex } = req.body;
+  const { question, chapterIndex, level } = req.body;
   const result = await ragService.askDocumentQuestion({
     userId: req.user._id,
     docId,
     question,
     chapterIndex,
+    level,
   });
   return sendSuccess(res, result, 'Đã trả lời câu hỏi dựa trên tài liệu');
 }
 
 async function explainSelection(req, res) {
   const { docId } = req.params;
-  const { selectedText, pdfPageNumber } = req.body;
+  const { selectedText, pdfPageNumber, level } = req.body;
   const result = await ragService.explainSelection({
     userId: req.user._id,
     docId,
     selectedText,
     pdfPageNumber,
+    level,
   });
   return sendSuccess(res, result, 'Đã giải thích đoạn văn bản được chọn');
+}
+
+async function submitFeedback(req, res) {
+  const { docId } = req.params;
+  const { messageId, messageIndex, rating, issueType, comment } = req.body;
+  const result = await ragService.submitMessageFeedback({
+    userId: req.user._id,
+    docId,
+    messageId,
+    messageIndex,
+    rating,
+    issueType,
+    comment,
+  });
+  return sendSuccess(res, result, 'Đã ghi nhận phản hồi chất lượng AI');
+}
+
+async function summarizeBook(req, res) {
+  const { docId } = req.params;
+  const result = await ragService.summarizeWholeBook({ docId });
+  return sendSuccess(res, result, 'Đã tạo tóm tắt tổng quan toàn sách');
+}
+
+async function generateFlashcards(req, res) {
+  const { docId } = req.params;
+  const { chapterIndex, count } = req.body;
+  const result = await ragService.generateFlashcards({
+    docId,
+    chapterIndex,
+    count,
+  });
+  return sendSuccess(res, result, 'Đã tạo bộ thẻ flashcard ôn tập');
+}
+
+async function compareDocs(req, res) {
+  const { documentIds, topic } = req.body;
+  const result = await ragService.compareDocuments({
+    user: req.user,
+    documentIds,
+    topic,
+  });
+  return sendSuccess(res, result, 'Đã đối chiếu đa tài liệu thành công');
 }
 
 async function generateQuiz(req, res) {
@@ -109,8 +153,12 @@ module.exports = {
   reindexDocument,
   getIngestionStatus,
   summarizeChapter,
+  summarizeBook,
   askQuestion,
   explainSelection,
+  submitFeedback,
+  generateFlashcards,
+  compareDocs,
   generateQuiz,
   submitQuiz,
   getHistory,

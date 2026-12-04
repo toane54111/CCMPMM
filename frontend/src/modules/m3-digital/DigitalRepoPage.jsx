@@ -1,11 +1,13 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import dayjs from 'dayjs';
+import ReactMarkdown from 'react-markdown';
 import {
   Alert,
-  Badge,
   Button,
   Card,
   Col,
+  Divider,
   Empty,
   Form,
   Input,
@@ -15,6 +17,8 @@ import {
   Select,
   Space,
   Spin,
+  Switch,
+  Table,
   Tag,
   Tooltip,
   Typography,
@@ -22,18 +26,22 @@ import {
   message,
 } from 'antd';
 import {
+  AuditOutlined,
   BookOutlined,
   CheckCircleOutlined,
   CloudDownloadOutlined,
   CloudUploadOutlined,
+  EditOutlined,
   EnvironmentOutlined,
   EyeOutlined,
   FilePdfOutlined,
+  HistoryOutlined,
   InboxOutlined,
   LockOutlined,
   ReadOutlined,
   RobotOutlined,
   SearchOutlined,
+  SwapOutlined,
   SyncOutlined,
   UnlockOutlined,
 } from '@ant-design/icons';
@@ -42,19 +50,23 @@ import { useSocket } from '../../shared/context/SocketContext';
 import BookCoverArt from '../../shared/components/BookCoverArt';
 import {
   buildDownloadPdfUrl,
+  compareDigitalDocs,
   getBookOptions,
+  getDocumentAccessLogs,
   listDigitalDocs,
+  updateDigitalDoc,
   uploadDigitalDoc,
+  uploadNewVersion,
 } from './m3Api';
 
-const { Title, Text, Paragraph } = Typography;
+const { Title, Text } = Typography;
 const { Dragger } = Upload;
 
 const DOC_TYPE_META = {
-  TEXTBOOK: { label: 'Giáo trình', color: 'indigo' },
+  TEXTBOOK: { label: 'Giáo trình', color: 'geekblue' },
   THESIS: { label: 'Luận văn / Đồ án', color: 'purple' },
   LECTURE_NOTES: { label: 'Bài giảng', color: 'cyan' },
-  REFERENCE: { label: 'Tài liệu tham khảo', color: 'geekblue' },
+  REFERENCE: { label: 'Tài liệu tham khảo', color: 'blue' },
 };
 
 const ACCESS_LEVEL_META = {
@@ -82,11 +94,63 @@ const INGESTION_STATUS_META = {
   FAILED: { label: 'Lỗi lập chỉ mục', color: 'error', icon: null },
 };
 
+const LANGUAGE_OPTIONS = [
+  { value: 'vi', label: 'Tiếng Việt' },
+  { value: 'en', label: 'Tiếng Anh' },
+  { value: 'vi-en', label: 'Song ngữ' },
+];
+
+const ROLE_OPTIONS = [
+  { value: 'STUDENT', label: 'Sinh viên (STUDENT)' },
+  { value: 'LECTURER', label: 'Giảng viên (LECTURER)' },
+  { value: 'LIBRARIAN', label: 'Thủ thư (LIBRARIAN)' },
+  { value: 'ADMIN', label: 'Quản trị viên (ADMIN)' },
+];
+
+const COMPARE_QUICK_PROMPTS = [
+  'So sánh quản lý tiến trình, bộ nhớ và đồng bộ hóa',
+  'Đối chiếu khái niệm cốt lõi và phương pháp luận',
+];
+
+const AUDIT_ACTION_META = {
+  DOC_CREATE: { label: 'Tải lên mới', color: 'purple' },
+  DOC_UPDATE: { label: 'Cập nhật / Phân quyền', color: 'geekblue' },
+  DOC_NEW_VERSION: { label: 'Phiên bản mới', color: 'blue' },
+  DOC_REVOKE: { label: 'Thu hồi', color: 'red' },
+  DOC_UNREVOKE: { label: 'Khôi phục', color: 'lime' },
+  DOC_STREAM: { label: 'Đọc trực tuyến', color: 'cyan' },
+  DOC_DOWNLOAD: { label: 'Tải PDF', color: 'green' },
+  DOC_VIEW: { label: 'Xem tài liệu', color: 'blue' },
+  VIEW: { label: 'Xem tài liệu', color: 'blue' },
+  STREAM: { label: 'Đọc trực tuyến', color: 'cyan' },
+  PREVIEW: { label: 'Xem trước', color: 'gold' },
+  DOWNLOAD: { label: 'Tải PDF', color: 'green' },
+  UPLOAD: { label: 'Tải lên', color: 'purple' },
+  UPDATE: { label: 'Cập nhật', color: 'geekblue' },
+  NEW_VERSION: { label: 'Phiên bản mới', color: 'blue' },
+  REVOKE: { label: 'Thu hồi', color: 'red' },
+  COMPARE: { label: 'Đối chiếu AI', color: 'magenta' },
+};
+
+function toDateTimeLocalValue(isoVal) {
+  if (!isoVal) return '';
+  const parsed = dayjs(isoVal);
+  return parsed.isValid() ? parsed.format('YYYY-MM-DDTHH:mm') : '';
+}
+
+function fromDateTimeLocalValue(localVal) {
+  if (!localVal || !String(localVal).trim()) return null;
+  const parsed = dayjs(localVal);
+  return parsed.isValid() ? parsed.toISOString() : null;
+}
+
 export default function DigitalRepoPage() {
   const navigate = useNavigate();
   const { user, token } = useAuth();
   const { socket } = useSocket();
 
+  const isLoggedIn = Boolean(user && token);
+  const isStaff = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
   const canUpload = ['LIBRARIAN', 'ADMIN', 'LECTURER'].includes(user?.role);
 
   const [docs, setDocs] = useState([]);
@@ -98,6 +162,7 @@ export default function DigitalRepoPage() {
   const [docTypeFilter, setDocTypeFilter] = useState(undefined);
   const [categoryFilter, setCategoryFilter] = useState(undefined);
   const [accessLevelFilter, setAccessLevelFilter] = useState(undefined);
+  const [showArchivedRevoked, setShowArchivedRevoked] = useState(false);
 
   // Upload modal state
   const [uploadModalOpen, setUploadModalOpen] = useState(false);
@@ -108,6 +173,36 @@ export default function DigitalRepoPage() {
   const [form] = Form.useForm();
   const selectedAccessLevel = Form.useWatch('accessLevel', form);
 
+  // Edit / Permissions / Revoke modal state
+  const [editModalOpen, setEditModalOpen] = useState(false);
+  const [editingDoc, setEditingDoc] = useState(null);
+  const [savingEdit, setSavingEdit] = useState(false);
+  const [editForm] = Form.useForm();
+  const editAccessLevel = Form.useWatch('accessLevel', editForm);
+  const editIsRevoked = Form.useWatch('isRevoked', editForm);
+
+  // New Version (v+1) modal state
+  const [versionModalOpen, setVersionModalOpen] = useState(false);
+  const [versioningDoc, setVersioningDoc] = useState(null);
+  const [versionFile, setVersionFile] = useState(null);
+  const [uploadingVersion, setUploadingVersion] = useState(false);
+  const [versionForm] = Form.useForm();
+
+  // Access Audit Log modal state
+  const [auditModalOpen, setAuditModalOpen] = useState(false);
+  const [auditDoc, setAuditDoc] = useState(null);
+  const [auditLogs, setAuditLogs] = useState([]);
+  const [loadingAudit, setLoadingAudit] = useState(false);
+
+  // Multi-Document AI Compare modal state
+  const [compareModalOpen, setCompareModalOpen] = useState(false);
+  const [comparePool, setComparePool] = useState([]);
+  const [compareDocIds, setCompareDocIds] = useState([]);
+  const [compareTopic, setCompareTopic] = useState('');
+  const [comparing, setComparing] = useState(false);
+  const [compareError, setCompareError] = useState('');
+  const [compareResult, setCompareResult] = useState(null);
+
   const fetchDocs = useCallback(async () => {
     setLoading(true);
     try {
@@ -116,6 +211,8 @@ export default function DigitalRepoPage() {
         docType: docTypeFilter,
         category: categoryFilter,
         accessLevel: accessLevelFilter,
+        includeArchived: isStaff && showArchivedRevoked ? 'true' : undefined,
+        includeRevoked: isStaff && showArchivedRevoked ? 'true' : undefined,
         limit: 60,
       });
       setDocs(data.items || []);
@@ -125,7 +222,7 @@ export default function DigitalRepoPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, docTypeFilter, categoryFilter, accessLevelFilter]);
+  }, [searchQuery, docTypeFilter, categoryFilter, accessLevelFilter, isStaff, showArchivedRevoked]);
 
   useEffect(() => {
     fetchDocs();
@@ -151,6 +248,7 @@ export default function DigitalRepoPage() {
                 ...d,
                 ingestionStatus: payload.ingestionStatus || d.ingestionStatus,
                 pageCount: payload.pageCount ?? d.pageCount,
+                qualityDiagnostics: payload.qualityDiagnostics ?? d.qualityDiagnostics,
               }
             : d
         )
@@ -170,6 +268,8 @@ export default function DigitalRepoPage() {
       docType: 'TEXTBOOK',
       accessLevel: 'STREAM_ONLY',
       previewPageLimit: 10,
+      language: 'vi',
+      allowedRoles: [],
     });
     setUploadModalOpen(true);
 
@@ -203,6 +303,16 @@ export default function DigitalRepoPage() {
       if (values.previewPageLimit) {
         formData.append('previewPageLimit', String(values.previewPageLimit));
       }
+      if (values.isbn?.trim()) formData.append('isbn', values.isbn.trim());
+      if (values.publisher?.trim()) formData.append('publisher', values.publisher.trim());
+      if (values.language) formData.append('language', values.language);
+      if (Array.isArray(values.allowedRoles) && values.allowedRoles.length > 0) {
+        formData.append('allowedRoles', JSON.stringify(values.allowedRoles));
+      }
+      const availableUntilIso = fromDateTimeLocalValue(values.availableUntil);
+      if (availableUntilIso) {
+        formData.append('availableUntil', availableUntilIso);
+      }
       if (values.linkedBookTitleId) {
         formData.append('linkedBookTitleId', values.linkedBookTitleId);
       }
@@ -233,32 +343,282 @@ export default function DigitalRepoPage() {
     }
   };
 
+  // Edit / Permissions / Revoke handlers
+  const openEditModal = (doc) => {
+    setEditingDoc(doc);
+    editForm.resetFields();
+    editForm.setFieldsValue({
+      title: doc.title || '',
+      isbn: doc.isbn || '',
+      publisher: doc.publisher || '',
+      language: doc.language || 'vi',
+      accessLevel: doc.accessLevel || 'STREAM_ONLY',
+      previewPageLimit: doc.previewPageLimit || 10,
+      allowedRoles: Array.isArray(doc.allowedRoles) ? doc.allowedRoles : [],
+      availableUntil: toDateTimeLocalValue(doc.availableUntil),
+      isRevoked: Boolean(doc.isRevoked),
+      revokedReason: doc.revokedReason || '',
+    });
+    setEditModalOpen(true);
+  };
+
+  const handleEditSubmit = async (values) => {
+    if (!editingDoc?._id) return;
+    setSavingEdit(true);
+    try {
+      const payload = {
+        title: values.title.trim(),
+        isbn: (values.isbn || '').trim(),
+        publisher: (values.publisher || '').trim(),
+        language: values.language || 'vi',
+        accessLevel: values.accessLevel,
+        previewPageLimit:
+          values.accessLevel === 'PUBLIC_PREVIEW'
+            ? Number(values.previewPageLimit) || 10
+            : editingDoc.previewPageLimit || 10,
+        allowedRoles: Array.isArray(values.allowedRoles) ? values.allowedRoles : [],
+        availableUntil: fromDateTimeLocalValue(values.availableUntil),
+        isRevoked: Boolean(values.isRevoked),
+        revokedReason: values.isRevoked ? (values.revokedReason || '').trim() : '',
+      };
+
+      await updateDigitalDoc(editingDoc._id, payload);
+      message.success('Đã cập nhật thông tin & chính sách truy cập tài liệu');
+      setEditModalOpen(false);
+      setEditingDoc(null);
+      await fetchDocs();
+    } catch (err) {
+      message.error(err.message || 'Không thể cập nhật thông tin tài liệu');
+    } finally {
+      setSavingEdit(false);
+    }
+  };
+
+  // New Version handlers
+  const openVersionModal = (doc) => {
+    setVersioningDoc(doc);
+    setVersionFile(null);
+    versionForm.resetFields();
+    versionForm.setFieldsValue({
+      versionNote: '',
+      title: doc.title || '',
+      accessLevel: doc.accessLevel || 'STREAM_ONLY',
+    });
+    setVersionModalOpen(true);
+  };
+
+  const handleVersionSubmit = async (values) => {
+    if (!versioningDoc?._id) return;
+    if (!versionFile) {
+      message.warning('Vui lòng chọn tệp PDF phiên bản mới');
+      return;
+    }
+
+    setUploadingVersion(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', versionFile);
+      if (values.versionNote?.trim()) {
+        formData.append('versionNote', values.versionNote.trim());
+      }
+      if (values.title?.trim()) {
+        formData.append('title', values.title.trim());
+      }
+      if (values.accessLevel) {
+        formData.append('accessLevel', values.accessLevel);
+      }
+
+      const created = await uploadNewVersion(versioningDoc._id, formData);
+      message.success(
+        `Đã tải lên phiên bản mới v${created?.versionNumber || (versioningDoc.versionNumber || 1) + 1}! Hệ thống đang lập chỉ mục AI.`
+      );
+      setVersionModalOpen(false);
+      setVersioningDoc(null);
+      setVersionFile(null);
+      versionForm.resetFields();
+      await fetchDocs();
+      if (created?._id) {
+        navigate(`/digital/${created._id}`);
+      }
+    } catch (err) {
+      message.error(err.message || 'Không thể tải lên phiên bản mới');
+    } finally {
+      setUploadingVersion(false);
+    }
+  };
+
+  // Access Audit Log handlers
+  const openAuditModal = async (doc) => {
+    setAuditDoc(doc);
+    setAuditLogs([]);
+    setAuditModalOpen(true);
+    setLoadingAudit(true);
+    try {
+      const items = await getDocumentAccessLogs(doc._id);
+      setAuditLogs(Array.isArray(items) ? items : []);
+    } catch (err) {
+      message.error(err.message || 'Không thể tải nhật ký truy cập tài liệu');
+    } finally {
+      setLoadingAudit(false);
+    }
+  };
+
+  // Multi-Document AI Compare handlers
+  const openCompareModal = async () => {
+    setCompareError('');
+    setCompareModalOpen(true);
+    try {
+      const data = await listDigitalDocs({ limit: 80 });
+      const readyItems = (data?.items || []).filter(
+        (d) => d.ingestionStatus === 'READY' && !d.isRevoked
+      );
+      setComparePool(readyItems);
+    } catch (err) {
+      // Fall back silently to already-loaded docs
+    }
+  };
+
+  const readyCompareDocs = useMemo(() => {
+    const map = new Map();
+    [...comparePool, ...docs].forEach((d) => {
+      if (d?._id && d.ingestionStatus === 'READY' && !d.isRevoked) {
+        if (!map.has(String(d._id))) {
+          map.set(String(d._id), d);
+        }
+      }
+    });
+    return Array.from(map.values());
+  }, [comparePool, docs]);
+
+  const handleRunCompare = async () => {
+    if (compareDocIds.length < 2 || compareDocIds.length > 4) {
+      message.warning('Vui lòng chọn từ 2 đến 4 tài liệu AI Sẵn sàng để đối chiếu');
+      return;
+    }
+    const cleanTopic = compareTopic.trim();
+    if (cleanTopic.length < 2) {
+      message.warning('Vui lòng nhập chủ đề hoặc câu hỏi cần đối chiếu');
+      return;
+    }
+
+    setCompareError('');
+    setComparing(true);
+    try {
+      const data = await compareDigitalDocs({
+        documentIds: compareDocIds,
+        topic: cleanTopic,
+      });
+      setCompareResult(data);
+    } catch (err) {
+      setCompareError(err.message || 'Không thể thực hiện đối chiếu đa tài liệu');
+    } finally {
+      setComparing(false);
+    }
+  };
+
   const categoryOptions = useMemo(
     () => categories.map((cat) => ({ label: cat, value: cat })),
     [categories]
+  );
+
+  const auditColumns = useMemo(
+    () => [
+      {
+        title: 'Hành động',
+        dataIndex: 'action',
+        key: 'action',
+        width: 150,
+        render: (action) => {
+          const meta = AUDIT_ACTION_META[action] || { label: action || '—', color: 'default' };
+          return (
+            <Tag color={meta.color} className="m-0!">
+              {meta.label}
+            </Tag>
+          );
+        },
+      },
+      {
+        title: 'Người thực hiện',
+        dataIndex: 'actorId',
+        key: 'actorId',
+        render: (actor) => {
+          if (!actor) {
+            return <Text type="secondary">Khách / Ẩn danh</Text>;
+          }
+          const sub = [actor.studentCode, actor.email].filter(Boolean).join(' • ');
+          return (
+            <div className="min-w-0">
+              <div className="font-medium text-slate-900 dark:text-slate-100 flex items-center gap-1.5 flex-wrap">
+                <span>{actor.fullName || 'Người dùng'}</span>
+                {actor.role && (
+                  <Tag className="m-0! text-[10px]" color="default">
+                    {actor.role}
+                  </Tag>
+                )}
+              </div>
+              {sub && <div className="text-xs text-slate-500 dark:text-slate-400 truncate">{sub}</div>}
+            </div>
+          );
+        },
+      },
+      {
+        title: 'Địa chỉ IP',
+        dataIndex: 'ipAddress',
+        key: 'ipAddress',
+        width: 135,
+        render: (ip) => (
+          <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{ip || '—'}</span>
+        ),
+      },
+      {
+        title: 'Thời gian',
+        dataIndex: 'createdAt',
+        key: 'createdAt',
+        width: 150,
+        render: (val) => (
+          <span className="text-xs text-slate-600 dark:text-slate-300">
+            {val ? dayjs(val).format('DD/MM/YYYY HH:mm') : '—'}
+          </span>
+        ),
+      },
+    ],
+    []
   );
 
   return (
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
         <Title level={3} className="m-0! flex items-center gap-2">
-          <FilePdfOutlined className="text-indigo-600" />
+          <FilePdfOutlined className="text-indigo-600 dark:text-indigo-400" />
           <span>Kho Tài liệu Số</span>
         </Title>
 
-        {canUpload && (
-          <Button
-            type="primary"
-            icon={<CloudUploadOutlined />}
-            onClick={openUploadModal}
-          >
-            Tải lên PDF
-          </Button>
-        )}
+        <Space wrap>
+          {isLoggedIn && (
+            <Button
+              icon={<SwapOutlined />}
+              onClick={openCompareModal}
+            >
+              Đối chiếu Đa tài liệu (AI)
+            </Button>
+          )}
+          {canUpload && (
+            <Button
+              type="primary"
+              icon={<CloudUploadOutlined />}
+              onClick={openUploadModal}
+            >
+              Tải lên PDF
+            </Button>
+          )}
+        </Space>
       </div>
 
       {/* Filter Bar */}
-      <Card className="shadow-xs border-slate-200 rounded-xl" bodyStyle={{ padding: '16px' }}>
+      <Card
+        className="shadow-xs border-slate-200 dark:border-slate-700 rounded-xl"
+        styles={{ body: { padding: '16px' } }}
+      >
         <Row gutter={[12, 12]} align="middle">
           <Col xs={24} md={9}>
             <Input
@@ -307,6 +667,22 @@ export default function DigitalRepoPage() {
             />
           </Col>
         </Row>
+
+        {isStaff && (
+          <div className="mt-3 pt-3 border-t border-slate-100 dark:border-slate-700/80 flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs text-slate-500 dark:text-slate-400">
+              Bộ lọc quản trị kho số
+            </span>
+            <label className="inline-flex items-center gap-2 cursor-pointer select-none text-xs font-medium text-slate-700 dark:text-slate-200">
+              <Switch
+                size="small"
+                checked={showArchivedRevoked}
+                onChange={setShowArchivedRevoked}
+              />
+              <span>Hiện bản cũ / thu hồi</span>
+            </label>
+          </div>
+        )}
       </Card>
 
       {/* Documents List */}
@@ -315,7 +691,7 @@ export default function DigitalRepoPage() {
           <Spin size="large" tip="Đang tải kho tài liệu số..." />
         </div>
       ) : docs.length === 0 ? (
-        <Card className="rounded-xl border-slate-200">
+        <Card className="rounded-xl border-slate-200 dark:border-slate-700">
           <Empty
             description="Không tìm thấy tài liệu số nào phù hợp với bộ lọc"
             image={Empty.PRESENTED_IMAGE_SIMPLE}
@@ -349,11 +725,24 @@ export default function DigitalRepoPage() {
                 ? `Xem trước ${doc.previewPageLimit || 10} trang`
                 : accessMeta.label;
 
+            const uploaderId = doc.uploadedById?._id || doc.uploadedById;
+            const isUploader = Boolean(
+              user?._id && uploaderId && String(uploaderId) === String(user._id)
+            );
+            const canManageDoc = isStaff || isUploader;
+            const versionNum = Number(doc.versionNumber) || 1;
+            const pubMetaParts = [
+              doc.publisher ? `NXB: ${doc.publisher}` : null,
+              doc.isbn ? `ISBN: ${doc.isbn}` : null,
+            ].filter(Boolean);
+
             return (
               <Col xs={24} md={12} xl={8} key={doc._id}>
                 <Card
                   hoverable
-                  className="h-full flex flex-col justify-between rounded-xl border-slate-200 hover:border-indigo-300 shadow-xs transition-all"
+                  className={`h-full flex flex-col justify-between rounded-xl border-slate-200 dark:border-slate-700 hover:border-indigo-300 dark:hover:border-indigo-500 shadow-xs transition-all ${
+                    doc.isRevoked ? 'border-rose-200 dark:border-rose-800/80 opacity-90' : ''
+                  }`}
                   styles={{
                     body: {
                       display: 'flex',
@@ -366,7 +755,7 @@ export default function DigitalRepoPage() {
                   }}
                 >
                   <div className="space-y-3">
-                    {/* Thumbnail cover + max 2 primary badges */}
+                    {/* Thumbnail cover + primary/status badges */}
                     <div className="flex items-start gap-3.5">
                       <Link to={`/digital/${doc._id}`} className="shrink-0">
                         <BookCoverArt
@@ -384,7 +773,7 @@ export default function DigitalRepoPage() {
                         <div className="flex flex-wrap items-center gap-1.5 mb-2">
                           <span className="sl-category-pill">{typeMeta.label}</span>
                           {doc.ingestionStatus === 'READY' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 text-indigo-700 border border-indigo-200">
+                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700/70">
                               <RobotOutlined />
                               <span>AI Sẵn sàng</span>
                             </span>
@@ -393,39 +782,83 @@ export default function DigitalRepoPage() {
                               {ingestMeta.label}
                             </Tag>
                           )}
+
+                          {versionNum > 1 && (
+                            <Tag color="geekblue" className="m-0!">
+                              v{versionNum}
+                            </Tag>
+                          )}
+                          {doc.isLatestVersion === false && (
+                            <Tag color="default" className="m-0!">
+                              Bản cũ
+                            </Tag>
+                          )}
+                          {doc.isRevoked && (
+                            <Tooltip title={doc.revokedReason || 'Tài liệu đã bị thu hồi quyền truy cập'}>
+                              <Tag color="red" className="m-0!">
+                                Đã thu hồi
+                              </Tag>
+                            </Tooltip>
+                          )}
+                          {doc.qualityDiagnostics?.isLikelyScannedPdf && (
+                            <Tooltip
+                              title={
+                                doc.qualityDiagnostics?.warningMessage ||
+                                'PDF có mật độ chữ thấp (khả năng là bản scan ảnh)'
+                              }
+                            >
+                              <Tag color="gold" className="m-0!">
+                                PDF scan (ít chữ)
+                              </Tag>
+                            </Tooltip>
+                          )}
                         </div>
 
                         <Tooltip title={doc.title} mouseEnterDelay={0.5}>
                           <Link
                             to={`/digital/${doc._id}`}
-                            className="text-[15px] leading-[1.35] font-semibold text-slate-900 hover:text-indigo-600 line-clamp-2 min-h-[2.6rem] block"
+                            className="text-[15px] leading-[1.35] font-semibold text-slate-900 dark:text-slate-100 hover:text-indigo-600 dark:hover:text-indigo-400 line-clamp-2 min-h-[2.6rem] block"
                           >
                             {doc.title}
                           </Link>
                         </Tooltip>
 
-                        <div className="text-xs text-slate-600 truncate mt-1" title={authorsText}>
+                        <div
+                          className="text-xs text-slate-600 dark:text-slate-400 truncate mt-1"
+                          title={authorsText}
+                        >
                           {authorsText}
                           {doc.publishYear ? ` • ${doc.publishYear}` : ''}
                         </div>
+
+                        {pubMetaParts.length > 0 && (
+                          <div
+                            className="text-[11px] text-slate-500 dark:text-slate-400 truncate mt-0.5"
+                            title={pubMetaParts.join(' • ')}
+                          >
+                            {pubMetaParts.join(' • ')}
+                          </div>
+                        )}
                       </div>
                     </div>
 
-                    {/* Clean single metadata line instead of badge overload */}
-                    <div className="pt-2.5 border-t border-slate-100 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600">
-                      <span className="font-medium text-slate-700">{doc.category}</span>
-                      <span className="text-slate-300">•</span>
+                    {/* Clean single metadata line */}
+                    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700/80 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-slate-600 dark:text-slate-400">
+                      <span className="font-medium text-slate-700 dark:text-slate-200">
+                        {doc.category}
+                      </span>
+                      <span className="text-slate-300 dark:text-slate-600">•</span>
                       <span>{doc.pageCount || 0} trang PDF</span>
-                      <span className="text-slate-300">•</span>
+                      <span className="text-slate-300 dark:text-slate-600">•</span>
                       <span>{doc.viewCount || 0} lượt đọc</span>
-                      <span className="text-slate-300">•</span>
+                      <span className="text-slate-300 dark:text-slate-600">•</span>
                       <span
                         className={`inline-flex items-center gap-1 font-medium ${
                           canDownload
-                            ? 'text-slate-700'
+                            ? 'text-slate-700 dark:text-slate-200'
                             : doc.accessLevel === 'PUBLIC_PREVIEW'
-                              ? 'text-amber-700'
-                              : 'text-slate-600'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         {accessMeta.icon}
@@ -438,8 +871,8 @@ export default function DigitalRepoPage() {
                       <div
                         className={`rounded-lg px-3 py-2 border text-xs ${
                           avail.availableCopies > 0
-                            ? 'bg-emerald-50/60 border-emerald-200 text-emerald-950'
-                            : 'bg-amber-50/60 border-amber-200 text-amber-950'
+                            ? 'bg-emerald-50/60 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-800/70 text-emerald-950 dark:text-emerald-200'
+                            : 'bg-amber-50/60 dark:bg-amber-950/40 border-amber-200 dark:border-amber-800/70 text-amber-950 dark:text-amber-200'
                         }`}
                       >
                         <div className="flex items-center justify-between gap-2">
@@ -451,14 +884,14 @@ export default function DigitalRepoPage() {
                           </span>
                           <Link
                             to={`/books/${avail.bookTitleId}`}
-                            className="text-sky-700 hover:text-indigo-700 hover:underline font-medium shrink-0"
+                            className="text-sky-700 dark:text-sky-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline font-medium shrink-0"
                           >
                             Xem bản giấy
                           </Link>
                         </div>
                         {avail.shelfLocationLabel && (
-                          <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-600">
-                            <EnvironmentOutlined className="text-indigo-600" />
+                          <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
+                            <EnvironmentOutlined className="text-indigo-600 dark:text-indigo-400" />
                             <span>{avail.shelfLocationLabel}</span>
                           </div>
                         )}
@@ -466,38 +899,73 @@ export default function DigitalRepoPage() {
                     )}
                   </div>
 
-                  <div className="pt-2.5 border-t border-slate-100 flex items-center gap-2">
-                    <Button
-                      type="primary"
-                      icon={<ReadOutlined />}
-                      className="flex-1"
-                      onClick={() => navigate(`/digital/${doc._id}`)}
-                    >
-                      Đọc PDF & AI
-                    </Button>
-                    {canDownload ? (
-                      <Tooltip title="Tải về bản PDF gốc">
-                        <Button
-                          icon={<CloudDownloadOutlined />}
-                          href={buildDownloadPdfUrl(doc._id, token)}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                        >
-                          Tải PDF
-                        </Button>
-                      </Tooltip>
-                    ) : (
-                      <Tooltip
-                        title={
-                          doc.accessLevel === 'PUBLIC_PREVIEW'
-                            ? 'Tài liệu ở chế độ xem trước giới hạn trang, không hỗ trợ tải file gốc'
-                            : 'Tài liệu bản quyền chỉ cho phép đọc trực tuyến kèm Watermark'
-                        }
+                  <div className="space-y-2">
+                    <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700/80 flex items-center gap-2">
+                      <Button
+                        type="primary"
+                        icon={<ReadOutlined />}
+                        className="flex-1"
+                        onClick={() => navigate(`/digital/${doc._id}`)}
                       >
-                        <Button icon={<LockOutlined />} disabled>
-                          Tải PDF
-                        </Button>
-                      </Tooltip>
+                        Đọc PDF & AI
+                      </Button>
+                      {canDownload ? (
+                        <Tooltip title="Tải về bản PDF gốc">
+                          <Button
+                            icon={<CloudDownloadOutlined />}
+                            href={buildDownloadPdfUrl(doc._id, token)}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Tải PDF
+                          </Button>
+                        </Tooltip>
+                      ) : (
+                        <Tooltip
+                          title={
+                            doc.accessLevel === 'PUBLIC_PREVIEW'
+                              ? 'Tài liệu ở chế độ xem trước giới hạn trang, không hỗ trợ tải file gốc'
+                              : 'Tài liệu bản quyền chỉ cho phép đọc trực tuyến kèm Watermark'
+                          }
+                        >
+                          <Button icon={<LockOutlined />} disabled>
+                            Tải PDF
+                          </Button>
+                        </Tooltip>
+                      )}
+                    </div>
+
+                    {canManageDoc && (
+                      <div className="pt-2 border-t border-slate-100 dark:border-slate-700/70 flex items-center justify-between gap-2">
+                        <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                          Quản trị tài liệu
+                        </span>
+                        <Space size={6}>
+                          <Tooltip title="Sửa / Phân quyền & Thu hồi">
+                            <Button
+                              size="small"
+                              icon={<EditOutlined />}
+                              onClick={() => openEditModal(doc)}
+                            />
+                          </Tooltip>
+                          <Tooltip title={`Tải phiên bản mới (v${versionNum + 1})`}>
+                            <Button
+                              size="small"
+                              icon={<HistoryOutlined />}
+                              onClick={() => openVersionModal(doc)}
+                            />
+                          </Tooltip>
+                          {isStaff && (
+                            <Tooltip title="Nhật ký truy cập (Audit Log)">
+                              <Button
+                                size="small"
+                                icon={<AuditOutlined />}
+                                onClick={() => openAuditModal(doc)}
+                              />
+                            </Tooltip>
+                          )}
+                        </Space>
+                      </div>
                     )}
                   </div>
                 </Card>
@@ -513,12 +981,12 @@ export default function DigitalRepoPage() {
         onCancel={() => !uploading && setUploadModalOpen(false)}
         title={
           <Space>
-            <CloudUploadOutlined className="text-indigo-600" />
+            <CloudUploadOutlined className="text-indigo-600 dark:text-indigo-400" />
             <span>Tải lên Tài liệu Số (PDF)</span>
           </Space>
         }
         footer={null}
-        width={680}
+        width={700}
         destroyOnClose
       >
         {duplicateAlert && (
@@ -553,6 +1021,8 @@ export default function DigitalRepoPage() {
             docType: 'TEXTBOOK',
             accessLevel: 'STREAM_ONLY',
             previewPageLimit: 10,
+            language: 'vi',
+            allowedRoles: [],
           }}
         >
           <Form.Item label="Tệp PDF giáo trình / tài liệu" required>
@@ -629,6 +1099,24 @@ export default function DigitalRepoPage() {
 
           <Row gutter={12}>
             <Col xs={24} sm={8}>
+              <Form.Item name="isbn" label="ISBN (tùy chọn)">
+                <Input placeholder="978-604-..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={9}>
+              <Form.Item name="publisher" label="Nhà xuất bản (tùy chọn)">
+                <Input placeholder="NXB ĐHQG TP.HCM" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={7}>
+              <Form.Item name="language" label="Ngôn ngữ">
+                <Select allowClear placeholder="Chọn ngôn ngữ" options={LANGUAGE_OPTIONS} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={12}>
+            <Col xs={24} sm={8}>
               <Form.Item name="docType" label="Loại tài liệu" rules={[{ required: true }]}>
                 <Select
                   options={Object.entries(DOC_TYPE_META).map(([value, meta]) => ({
@@ -664,6 +1152,32 @@ export default function DigitalRepoPage() {
             </Col>
           </Row>
 
+          <Row gutter={12}>
+            <Col xs={24} sm={14}>
+              <Form.Item
+                name="allowedRoles"
+                label="Giới hạn vai trò được xem (tùy chọn)"
+                tooltip="Để trống nếu cho phép tất cả vai trò truy cập theo chính sách bản quyền"
+              >
+                <Select
+                  mode="multiple"
+                  allowClear
+                  placeholder="Mặc định: Tất cả vai trò"
+                  options={ROLE_OPTIONS}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={10}>
+              <Form.Item
+                name="availableUntil"
+                label="Hạn khả dụng (tùy chọn)"
+                tooltip="Sau thời điểm này tài liệu sẽ tạm ẩn khỏi độc giả thông thường"
+              >
+                <Input type="datetime-local" />
+              </Form.Item>
+            </Col>
+          </Row>
+
           <Form.Item name="linkedBookTitleId" label="Liên kết đầu sách giấy tại thư viện (nếu có)">
             <Select
               allowClear
@@ -694,6 +1208,522 @@ export default function DigitalRepoPage() {
             </Button>
           </div>
         </Form>
+      </Modal>
+
+      {/* Edit / Permissions & Revoke Modal */}
+      <Modal
+        open={editModalOpen}
+        onCancel={() => !savingEdit && setEditModalOpen(false)}
+        title={
+          <Space>
+            <EditOutlined className="text-indigo-600 dark:text-indigo-400" />
+            <span>Sửa thông tin, Phân quyền & Thu hồi</span>
+          </Space>
+        }
+        footer={null}
+        width={640}
+        destroyOnClose
+      >
+        <Form form={editForm} layout="vertical" onFinish={handleEditSubmit}>
+          <Form.Item
+            name="title"
+            label="Tiêu đề tài liệu"
+            rules={[{ required: true, message: 'Vui lòng nhập tiêu đề' }]}
+          >
+            <Input placeholder="Tiêu đề tài liệu" />
+          </Form.Item>
+
+          <Row gutter={12}>
+            <Col xs={24} sm={8}>
+              <Form.Item name="isbn" label="ISBN">
+                <Input placeholder="978-604-..." />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={9}>
+              <Form.Item name="publisher" label="Nhà xuất bản">
+                <Input placeholder="NXB ĐHQG TP.HCM" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={7}>
+              <Form.Item name="language" label="Ngôn ngữ">
+                <Select allowClear placeholder="Ngôn ngữ" options={LANGUAGE_OPTIONS} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={12}>
+            <Col xs={24} sm={16}>
+              <Form.Item
+                name="accessLevel"
+                label="Chính sách bản quyền"
+                rules={[{ required: true }]}
+              >
+                <Select
+                  options={Object.entries(ACCESS_LEVEL_META).map(([value, meta]) => ({
+                    value,
+                    label: meta.label,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={8}>
+              <Form.Item name="previewPageLimit" label="Số trang xem trước">
+                <InputNumber
+                  className="w-full!"
+                  min={1}
+                  max={100}
+                  disabled={editAccessLevel !== 'PUBLIC_PREVIEW'}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <Row gutter={12}>
+            <Col xs={24} sm={14}>
+              <Form.Item
+                name="allowedRoles"
+                label="Vai trò được phép truy cập"
+                tooltip="Để trống = cho phép tất cả vai trò"
+              >
+                <Select
+                  mode="multiple"
+                  allowClear
+                  placeholder="Mặc định: Tất cả vai trò"
+                  options={ROLE_OPTIONS}
+                />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={10}>
+              <Form.Item
+                name="availableUntil"
+                label="Hạn khả dụng"
+                tooltip="Xóa trắng nếu muốn bỏ giới hạn thời gian"
+              >
+                <Input type="datetime-local" />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/50 dark:bg-rose-950/30 p-3.5 mb-4 space-y-2">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <div className="text-sm font-medium text-rose-900 dark:text-rose-200">
+                  Thu hồi quyền truy cập tài liệu
+                </div>
+                <div className="text-xs text-slate-600 dark:text-slate-400">
+                  Khi bật, độc giả sẽ không thể xem hoặc tải xuống tài liệu này
+                </div>
+              </div>
+              <Form.Item name="isRevoked" valuePropName="checked" className="m-0!">
+                <Switch />
+              </Form.Item>
+            </div>
+
+            {editIsRevoked && (
+              <Form.Item
+                name="revokedReason"
+                label="Lý do thu hồi"
+                className="mb-0! pt-1"
+              >
+                <Input.TextArea
+                  rows={2}
+                  placeholder="Ví dụ: Hết bản quyền xuất bản, chờ cập nhật tái bản mới..."
+                />
+              </Form.Item>
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2">
+            <Button onClick={() => setEditModalOpen(false)} disabled={savingEdit}>
+              Hủy
+            </Button>
+            <Button type="primary" htmlType="submit" loading={savingEdit} icon={<EditOutlined />}>
+              Lưu thay đổi
+            </Button>
+          </div>
+        </Form>
+      </Modal>
+
+      {/* New Version (v+1) Modal */}
+      <Modal
+        open={versionModalOpen}
+        onCancel={() => !uploadingVersion && setVersionModalOpen(false)}
+        title={
+          <Space>
+            <HistoryOutlined className="text-indigo-600 dark:text-indigo-400" />
+            <span>
+              Tải phiên bản mới (v{(Number(versioningDoc?.versionNumber) || 1) + 1})
+            </span>
+          </Space>
+        }
+        footer={null}
+        width={600}
+        destroyOnClose
+      >
+        {versioningDoc && (
+          <Alert
+            type="info"
+            showIcon
+            className="mb-4!"
+            message={`Tài liệu gốc: ${versioningDoc.title}`}
+            description={`Phiên bản hiện tại: v${Number(versioningDoc.versionNumber) || 1}. Phiên bản cũ sẽ được lưu trữ lịch sử để độc giả có thể đối chiếu khi cần.`}
+          />
+        )}
+
+        <Form form={versionForm} layout="vertical" onFinish={handleVersionSubmit}>
+          <Form.Item label="Tệp PDF phiên bản mới" required>
+            <Dragger
+              accept=".pdf,application/pdf"
+              maxCount={1}
+              multiple={false}
+              fileList={versionFile ? [versionFile] : []}
+              beforeUpload={(file) => {
+                const isPdf =
+                  file.type === 'application/pdf' ||
+                  file.name.toLowerCase().endsWith('.pdf');
+                if (!isPdf) {
+                  message.error('Chỉ chấp nhận tệp định dạng .pdf');
+                  return Upload.LIST_IGNORE;
+                }
+                setVersionFile(file);
+                return false;
+              }}
+              onRemove={() => setVersionFile(null)}
+            >
+              <p className="ant-upload-drag-icon">
+                <InboxOutlined />
+              </p>
+              <p className="ant-upload-text">Nhấn hoặc kéo thả tệp PDF phiên bản mới</p>
+              <p className="ant-upload-hint">
+                Hệ thống sẽ tạo phiên bản v{(Number(versioningDoc?.versionNumber) || 1) + 1} và tự động lập chỉ mục AI
+              </p>
+            </Dragger>
+          </Form.Item>
+
+          <Form.Item
+            name="versionNote"
+            label="Ghi chú phiên bản (thay đổi chính)"
+          >
+            <Input.TextArea
+              rows={2}
+              placeholder="Ví dụ: Tái bản 2026 — Bổ sung chương 6 về Kubernetes & sửa lỗi trích dẫn..."
+            />
+          </Form.Item>
+
+          <Row gutter={12}>
+            <Col xs={24} sm={14}>
+              <Form.Item name="title" label="Tiêu đề hiển thị (tùy chọn)">
+                <Input placeholder="Giữ nguyên tiêu đề cũ nếu không đổi" />
+              </Form.Item>
+            </Col>
+            <Col xs={24} sm={10}>
+              <Form.Item name="accessLevel" label="Chính sách bản quyền">
+                <Select
+                  options={Object.entries(ACCESS_LEVEL_META).map(([value, meta]) => ({
+                    value,
+                    label: meta.label,
+                  }))}
+                />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          <div className="flex justify-end gap-2 pt-2">
+            <Button onClick={() => setVersionModalOpen(false)} disabled={uploadingVersion}>
+              Hủy
+            </Button>
+            <Button
+              type="primary"
+              htmlType="submit"
+              loading={uploadingVersion}
+              icon={<CloudUploadOutlined />}
+            >
+              Tải lên phiên bản mới
+            </Button>
+          </div>
+        </Form>
+      </Modal>
+
+      {/* Access Audit Log Modal (LIBRARIAN / ADMIN) */}
+      <Modal
+        open={auditModalOpen}
+        onCancel={() => setAuditModalOpen(false)}
+        title={
+          <Space>
+            <AuditOutlined className="text-indigo-600 dark:text-indigo-400" />
+            <span>Nhật ký truy cập (Audit Log)</span>
+          </Space>
+        }
+        footer={
+          <Button onClick={() => setAuditModalOpen(false)}>Đóng</Button>
+        }
+        width={760}
+        destroyOnClose
+      >
+        {auditDoc && (
+          <div className="mb-3 text-xs text-slate-600 dark:text-slate-300">
+            Tài liệu: <strong className="text-slate-900 dark:text-slate-100">{auditDoc.title}</strong>
+            {auditDoc.versionNumber ? ` (v${auditDoc.versionNumber})` : ''}
+          </div>
+        )}
+
+        <Table
+          rowKey={(record, idx) => record._id || `${record.action}_${record.createdAt}_${idx}`}
+          columns={auditColumns}
+          dataSource={auditLogs}
+          loading={loadingAudit}
+          size="small"
+          pagination={{ pageSize: 10, showSizeChanger: false }}
+          locale={{
+            emptyText: (
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Chưa ghi nhận lượt truy cập nào cho tài liệu này"
+              />
+            ),
+          }}
+        />
+      </Modal>
+
+      {/* Multi-Document AI Compare Modal */}
+      <Modal
+        open={compareModalOpen}
+        onCancel={() => !comparing && setCompareModalOpen(false)}
+        title={
+          <Space>
+            <SwapOutlined className="text-indigo-600 dark:text-indigo-400" />
+            <span>Đối chiếu Đa tài liệu (AI RAG)</span>
+          </Space>
+        }
+        footer={null}
+        width={880}
+        destroyOnClose={false}
+      >
+        <div className="space-y-4">
+          <div className="space-y-3">
+            <div>
+              <div className="text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+                Chọn 2 – 4 tài liệu đã sẵn sàng AI (READY)
+              </div>
+              <Select
+                mode="multiple"
+                allowClear
+                showSearch
+                maxCount={4}
+                optionFilterProp="label"
+                className="w-full"
+                placeholder="Chọn ít nhất 2 tài liệu để AI đối chiếu..."
+                value={compareDocIds}
+                onChange={(vals) => {
+                  setCompareDocIds(vals.slice(0, 4));
+                  setCompareError('');
+                }}
+                options={readyCompareDocs.map((d) => ({
+                  value: d._id,
+                  label: `${d.title}${d.versionNumber > 1 ? ` (v${d.versionNumber})` : ''} — ${d.category}`,
+                }))}
+              />
+              <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
+                Đã chọn {compareDocIds.length}/4 tài liệu (tối thiểu 2 tài liệu có trạng thái AI Sẵn sàng).
+              </div>
+            </div>
+
+            <div>
+              <div className="text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
+                Chủ đề / câu hỏi cần đối chiếu
+              </div>
+              <Input.TextArea
+                rows={2}
+                value={compareTopic}
+                onChange={(e) => {
+                  setCompareTopic(e.target.value);
+                  setCompareError('');
+                }}
+                placeholder="Nhập chủ đề học thuật muốn so sánh giữa các tài liệu..."
+                disabled={comparing}
+              />
+              <div className="flex flex-wrap items-center gap-1.5 mt-2">
+                <span className="text-[11px] text-slate-500 dark:text-slate-400">Gợi ý nhanh:</span>
+                {COMPARE_QUICK_PROMPTS.map((chip) => (
+                  <Tag
+                    key={chip}
+                    color="geekblue"
+                    className="cursor-pointer hover:opacity-85 m-0!"
+                    onClick={() => setCompareTopic(chip)}
+                  >
+                    {chip}
+                  </Tag>
+                ))}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2">
+              {compareResult && (
+                <Button
+                  onClick={() => {
+                    setCompareResult(null);
+                    setCompareError('');
+                  }}
+                  disabled={comparing}
+                >
+                  Xóa kết quả
+                </Button>
+              )}
+              <Button
+                type="primary"
+                icon={<RobotOutlined />}
+                loading={comparing}
+                disabled={compareDocIds.length < 2 || !compareTopic.trim()}
+                onClick={handleRunCompare}
+              >
+                Phân tích & Đối chiếu AI
+              </Button>
+            </div>
+          </div>
+
+          {compareError && (
+            <Alert type="error" showIcon message="Lỗi đối chiếu tài liệu" description={compareError} />
+          )}
+
+          {comparing && (
+            <div className="py-10 flex flex-col items-center justify-center gap-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70">
+              <Spin size="large" />
+              <Text type="secondary" className="text-xs">
+                AI đang truy xuất ngữ cảnh từ {compareDocIds.length} tài liệu và tổng hợp đối chiếu...
+              </Text>
+            </div>
+          )}
+
+          {!comparing && compareResult && (
+            <div className="space-y-4 max-h-[58vh] overflow-y-auto pr-1">
+              <Divider className="my-2!" />
+
+              {/* Synthesis Markdown */}
+              {compareResult.synthesisMarkdown && (
+                <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-4 text-sm text-slate-800 dark:text-slate-100 leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-sm [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-semibold [&_p]:my-1.5">
+                  <div className="text-xs font-semibold uppercase tracking-wide text-indigo-600 dark:text-indigo-400 mb-2 flex items-center gap-1.5">
+                    <RobotOutlined />
+                    <span>Tổng hợp đối chiếu: {compareResult.topic}</span>
+                  </div>
+                  <ReactMarkdown>{compareResult.synthesisMarkdown}</ReactMarkdown>
+                </div>
+              )}
+
+              {/* Common Points & Differences */}
+              {((Array.isArray(compareResult.commonPoints) && compareResult.commonPoints.length > 0) ||
+                (Array.isArray(compareResult.differences) && compareResult.differences.length > 0)) && (
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                  <div className="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/60 dark:bg-emerald-950/40 p-3.5">
+                    <div className="text-xs font-semibold text-emerald-900 dark:text-emerald-200 mb-2">
+                      Điểm tương đồng
+                    </div>
+                    {Array.isArray(compareResult.commonPoints) && compareResult.commonPoints.length > 0 ? (
+                      <ul className="list-disc pl-4 space-y-1 text-xs text-emerald-950 dark:text-emerald-100 m-0">
+                        {compareResult.commonPoints.map((pt, idx) => (
+                          <li key={idx}>{pt}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <Text type="secondary" className="text-xs">
+                        Không có điểm chung nổi bật
+                      </Text>
+                    )}
+                  </div>
+
+                  <div className="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/60 dark:bg-amber-950/40 p-3.5">
+                    <div className="text-xs font-semibold text-amber-900 dark:text-amber-200 mb-2">
+                      Điểm khác biệt
+                    </div>
+                    {Array.isArray(compareResult.differences) && compareResult.differences.length > 0 ? (
+                      <ul className="list-disc pl-4 space-y-1 text-xs text-amber-950 dark:text-amber-100 m-0">
+                        {compareResult.differences.map((diff, idx) => (
+                          <li key={idx}>{diff}</li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <Text type="secondary" className="text-xs">
+                        Không có khác biệt đáng kể
+                      </Text>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {/* Per-document Breakdown & Clickable Citations */}
+              {Array.isArray(compareResult.documentBreakdown) &&
+                compareResult.documentBreakdown.length > 0 && (
+                  <div className="space-y-2.5">
+                    <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                      Góc nhìn từng tài liệu & Trích dẫn nguồn
+                    </div>
+                    {compareResult.documentBreakdown.map((item, idx) => (
+                      <div
+                        key={item.documentId || idx}
+                        className="rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-3.5 space-y-2"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-semibold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                            <FilePdfOutlined className="text-indigo-600 dark:text-indigo-400 shrink-0" />
+                            <span>{item.title}</span>
+                          </span>
+                          {item.documentId && (
+                            <Button
+                              size="small"
+                              type="link"
+                              className="p-0! h-auto! shrink-0"
+                              onClick={() => {
+                                setCompareModalOpen(false);
+                                navigate(`/digital/${item.documentId}`);
+                              }}
+                            >
+                              Mở tài liệu
+                            </Button>
+                          )}
+                        </div>
+
+                        {item.keyPerspective && (
+                          <p className="text-xs text-slate-600 dark:text-slate-300 m-0 leading-relaxed">
+                            {item.keyPerspective}
+                          </p>
+                        )}
+
+                        {Array.isArray(item.citations) && item.citations.length > 0 && (
+                          <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                            {item.citations.map((cit, cIdx) => (
+                              <Tooltip
+                                key={`${item.documentId}_${cit.pdfPageNumber}_${cIdx}`}
+                                title={
+                                  cit.quoteSnippet ||
+                                  `Mở tài liệu tại trang PDF ${cit.pdfPageNumber}`
+                                }
+                              >
+                                <Tag
+                                  color="blue"
+                                  className="cursor-pointer hover:opacity-85 m-0!"
+                                  onClick={() => {
+                                    setCompareModalOpen(false);
+                                    navigate(
+                                      `/digital/${item.documentId}?page=${cit.pdfPageNumber}`
+                                    );
+                                  }}
+                                >
+                                  Trang PDF {cit.pdfPageNumber}
+                                  {cit.printedPageLabel &&
+                                  String(cit.printedPageLabel) !== String(cit.pdfPageNumber)
+                                    ? ` (tr. ${cit.printedPageLabel})`
+                                    : ''}
+                                </Tag>
+                              </Tooltip>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+            </div>
+          )}
+        </div>
       </Modal>
     </div>
   );

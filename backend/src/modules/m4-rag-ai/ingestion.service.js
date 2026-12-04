@@ -391,6 +391,20 @@ async function runIngestionPipeline(documentId) {
     }
 
     const { pageCount, pages, outlineChapters } = await extractPdfPagesAndOutline(filePath);
+    const emptyPageCount = pages.filter((p) => String(p.text || '').trim().length < 15).length;
+    const textCoverageRatio =
+      pageCount > 0 ? Number((Math.max(0, pageCount - emptyPageCount) / pageCount).toFixed(2)) : 0;
+    const isLikelyScannedPdf = pageCount > 0 && textCoverageRatio < 0.25;
+    const warningMessage = isLikelyScannedPdf
+      ? 'Tài liệu có tỷ lệ văn bản trích xuất thấp (nghi ngờ PDF bản scan ảnh). Trợ lý AI có thể bị giới hạn ngữ cảnh.'
+      : '';
+    const qualityDiagnostics = {
+      textCoverageRatio,
+      emptyPageCount,
+      isLikelyScannedPdf,
+      warningMessage,
+    };
+
     const chapters = await detectChapters({ doc, pages, outlineChapters });
     const rawChunks = chunkPagesAware({ pages, chapters, docTitle: doc.title });
     const embeddedChunks = await embedChunksInBatches(rawChunks, 5);
@@ -434,6 +448,7 @@ async function runIngestionPipeline(documentId) {
           pageCount,
           chapters,
           embedding: docEmbedding,
+          qualityDiagnostics,
           ingestionStatus: 'READY',
           ingestionError: '',
         },
@@ -453,6 +468,7 @@ async function runIngestionPipeline(documentId) {
       pageCount,
       chaptersCount: chapters.length,
       chunksCount: chunkDocs.length,
+      qualityDiagnostics,
     };
   } catch (err) {
     await DigitalDocument.updateOne(

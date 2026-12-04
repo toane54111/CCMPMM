@@ -59,8 +59,13 @@ const updateUserReputationSchema = z
     message: 'Cần cung cấp delta hoặc reputationScore',
   });
 
+const naturalQuerySchema = z.object({
+  query: z.string().trim().min(2, 'Vui lòng nhập câu hỏi tra cứu').max(400),
+});
+
 module.exports = {
   updatePoliciesSchema,
   updateUserStatusSchema,
   updateUserReputationSchema,
+  naturalQuerySchema,
 };

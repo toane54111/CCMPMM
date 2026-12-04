@@ -34,6 +34,16 @@ const updateProfileSchema = z.object({
   department: z.string().trim().max(120).optional().default(''),
 });
 
+const changePasswordSchema = z
+  .object({
+    currentPassword: z.string().min(1, 'Vui lòng nhập mật khẩu hiện tại'),
+    newPassword: z.string().min(6, 'Mật khẩu mới phải có ít nhất 6 ký tự').max(100),
+  })
+  .refine((d) => d.currentPassword !== d.newPassword, {
+    message: 'Mật khẩu mới phải khác mật khẩu hiện tại',
+    path: ['newPassword'],
+  });
+
 function signAuthJwt(user) {
   return jwt.sign(
     {
@@ -225,14 +235,34 @@ const getDemoPicker = asyncHandler(async (req, res) => {
   return sendSuccess(res, items, 'Lấy danh sách tài khoản demo thành công');
 });
 
+const changePassword = asyncHandler(async (req, res) => {
+  const { currentPassword, newPassword } = req.body;
+  const user = await User.findById(req.user._id).select('+passwordHash');
+  if (!user) {
+    throw new AppError('Không tìm thấy tài khoản', 404, 'USER_NOT_FOUND');
+  }
+
+  const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!isMatch) {
+    throw new AppError('Mật khẩu hiện tại không chính xác', 400, 'INVALID_CURRENT_PASSWORD');
+  }
+
+  user.passwordHash = await bcrypt.hash(newPassword, 10);
+  await user.save();
+
+  return sendSuccess(res, { updated: true }, 'Đổi mật khẩu thành công');
+});
+
 module.exports = {
   loginSchema,
   registerSchema,
   updateProfileSchema,
+  changePasswordSchema,
   login,
   register,
   getMe,
   updateMe,
+  changePassword,
   uploadAvatar,
   getQrToken,
   getDemoPicker,

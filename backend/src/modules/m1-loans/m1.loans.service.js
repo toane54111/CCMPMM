@@ -19,6 +19,7 @@ const {
   calculateOverdueFine,
 } = require('../../shared/utils/datePolicy');
 const { notifyUser } = require('../../shared/services/notification.service');
+const { logAudit } = require('../../shared/services/audit.service');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
 const {
   syncBookTitleCounts,
@@ -1068,6 +1069,19 @@ async function settleFine(fineId, currentUser, method, notes = '') {
     }). Dư nợ còn lại: ${result.unpaidFineTotal.toLocaleString('vi-VN')}đ.`,
     link: '/my-loans',
   }).catch(() => {});
+
+  await logAudit({
+    actorId: currentUser._id,
+    action: method === 'CASH' ? 'FINE_PAY_CASH' : 'FINE_PAY_VIETQR',
+    targetType: 'FineLedger',
+    targetId: existing._id,
+    metadata: {
+      borrowerId: String(existing.userId),
+      amount: existing.amount,
+      paymentMethod: method,
+      notes: notes || '',
+    },
+  });
 
   return result;
 }

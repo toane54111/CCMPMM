@@ -1,0 +1,562 @@
+1
+00:00:00,050 --> 00:00:01,332
+Xin chào các bạn.
+
+2
+00:00:02,019 --> 00:00:05,392
+Đây là bản trình diễn đầy đủ toàn
+bộ chức năng của SmartLib AI,
+
+3
+00:00:05,392 --> 00:00:08,263
+hệ thống thư viện đại học thông
+minh tích hợp trí tuệ nhân tạo.
+
+4
+00:00:08,953 --> 00:00:14,460
+Hệ thống kết nối liền mạch năm phân hệ cốt lõi: Quản
+lý kho sách giấy và mượn trả, Đặt không gian tự học,
+
+5
+00:00:14,460 --> 00:00:19,142
+Kho tài liệu số bảo mật, Trợ lý AI đọc
+hiểu PDF trích dẫn chính xác từng trang,
+
+6
+00:00:19,142 --> 00:00:23,470
+và Phân hệ đối chiếu đề cương cùng thống
+kê điều hành cho thủ thư và quản trị viên.
+
+7
+00:00:25,983 --> 00:00:27,590
+Bắt đầu ở màn hình xác thực,
+
+8
+00:00:27,590 --> 00:00:32,271
+người dùng mới có thể tự đăng ký tài khoản sinh viên
+hoặc đăng nhập nhanh theo bốn vai trò: Sinh viên,
+
+9
+00:00:32,271 --> 00:00:34,364
+Giảng viên, Thủ thư và Quản trị viên.
+
+10
+00:00:35,051 --> 00:00:36,903
+Sau khi đăng nhập với vai trò sinh viên,
+
+11
+00:00:36,903 --> 00:00:39,886
+trang Hồ sơ hiển thị Thẻ QR
+Sinh viên Động tự động làm mới
+
+12
+00:00:39,886 --> 00:00:42,699
+sau mỗi sáu mươi giây nhằm
+chống chụp ảnh màn hình mượn hộ.
+
+13
+00:00:43,389 --> 00:00:45,323
+Tại đây sinh viên theo dõi điểm uy tín,
+
+14
+00:00:45,323 --> 00:00:48,117
+thực hiện đổi mật khẩu an toàn ngay
+trên giao diện và chuyển đổi linh
+
+15
+00:00:48,117 --> 00:00:51,803
+hoạt giữa chế độ giao diện Sáng và
+Tối tùy theo môi trường học tập.
+
+16
+00:00:54,217 --> 00:00:56,042
+Chuyển sang trang Tra cứu Kho sách.
+
+17
+00:00:56,729 --> 00:00:59,500
+Ngay phía trên là dải Gợi ý Học liệu Dành riêng cho Bạn,
+
+18
+00:00:59,500 --> 00:01:01,929
+tự động đề xuất đầu sách phù hợp dựa trên chuyên ngành,
+
+19
+00:01:01,929 --> 00:01:05,473
+lịch sử mượn đọc và đề cương của từng
+sinh viên kèm lý do gợi ý rõ ràng.
+
+20
+00:01:06,163 --> 00:01:09,229
+Người dùng dễ dàng tìm kiếm
+theo từ khóa, lọc chuyên ngành,
+
+21
+00:01:09,229 --> 00:01:12,477
+xem ảnh bìa trực quan cùng nhãn Có bản PDF số đi kèm.
+
+22
+00:01:13,167 --> 00:01:18,179
+Khi mở chi tiết một đầu sách, hệ thống
+chỉ rõ vị trí tầng, khu, kệ, ngăn,
+
+23
+00:01:18,179 --> 00:01:23,877
+trạng thái từng bản sao và cho phép bấm Đặt giữ sách
+trực tuyến hoặc chuyển thẳng sang bản PDF điện tử.
+
+24
+00:01:24,483 --> 00:01:26,066
+Trong mục Sách đang mượn và Phạt,
+
+25
+00:01:26,066 --> 00:01:29,757
+sinh viên quản lý tập trung toàn bộ
+phiếu mượn hiện tại, lịch sử trả sách,
+
+26
+00:01:29,757 --> 00:01:32,505
+các đầu sách đang đặt giữ và
+yêu cầu gia hạn trực tuyến chỉ
+
+27
+00:01:32,505 --> 00:01:35,541
+với một cú bấm nếu sách chưa quá
+hạn và chưa có người xếp hàng chờ.
+
+28
+00:01:36,228 --> 00:01:40,226
+Với các khoản phí phạt phát sinh do trễ
+hạn, hệ thống tự động trừ ngày nghỉ lễ,
+
+29
+00:01:40,226 --> 00:01:45,407
+áp dụng trần phạt bảo vệ người học và hỗ trợ
+thanh toán nhanh qua mã VietQR ngay trên màn hình.
+
+30
+00:01:47,817 --> 00:01:49,353
+Ở phân hệ Không gian Tự học,
+
+31
+00:01:49,353 --> 00:01:54,193
+sinh viên quan sát trực tiếp sơ đồ mặt bằng từng tầng
+từ tầng một đến tầng ba theo từng ngày và từng ca học.
+
+32
+00:01:54,881 --> 00:01:58,754
+Màu sắc phân biệt rõ ghế đơn, phòng họp
+nhóm đang trống hay đã có người đặt.
+
+33
+00:01:59,444 --> 00:02:00,494
+Khi đặt phòng nhóm,
+
+34
+00:02:00,494 --> 00:02:03,206
+trưởng nhóm nhập mã sinh viên các
+thành viên đi cùng và hệ thống tự
+
+35
+00:02:03,206 --> 00:02:06,301
+động chống trùng lịch để mỗi người
+không thể đặt hai chỗ cùng một ca.
+
+36
+00:02:06,992 --> 00:02:09,551
+Mục Lịch đặt của tôi giúp kiểm tra trạng thái xác nhận,
+
+37
+00:02:09,551 --> 00:02:13,397
+check-in hoặc chủ động hủy lịch
+sớm để giữ vững điểm uy tín.
+
+38
+00:02:15,797 --> 00:02:18,960
+Tiếp đến là Kho Tài liệu Số, nơi lưu trữ giáo trình,
+
+39
+00:02:18,960 --> 00:02:22,050
+luận văn và bài giảng điện tử
+với ba cấp độ bản quyền rõ ràng:
+
+40
+00:02:22,050 --> 00:02:23,736
+Xem trước công khai giới hạn trang,
+
+41
+00:02:23,736 --> 00:02:26,855
+Chỉ đọc trực tuyến có đóng dấu
+bảo vệ và Cho phép tải PDF.
+
+42
+00:02:27,542 --> 00:02:32,760
+Mỗi thẻ tài liệu hiển thị đồng thời số lượng bản sách
+giấy còn trên kệ vật lý để người đọc linh hoạt lựa chọn.
+
+43
+00:02:33,450 --> 00:02:38,344
+Đặc biệt, tính năng Đối chiếu Đa tài liệu bằng AI
+cho phép chọn từ hai đến bốn tài liệu cùng lúc,
+
+44
+00:02:38,344 --> 00:02:41,151
+nhập chủ đề cần so sánh để AI tổng hợp điểm giống,
+
+45
+00:02:41,151 --> 00:02:44,737
+điểm khác kèm nút trích dẫn nhảy
+thẳng đến đúng trang tài liệu gốc.
+
+46
+00:02:45,337 --> 00:02:50,051
+Trước khi trải nghiệm Trợ lý Đọc hiểu,
+hãy điểm nhanh công nghệ AI phía sau SmartLib AI.
+
+47
+00:02:50,738 --> 00:02:56,068
+Khi một tệp PDF được tải lên, hệ thống tự động bóc
+tách văn bản từng trang, nhận diện mục lục chương,
+
+48
+00:02:56,068 --> 00:03:00,361
+phân biệt chính xác số trang in với số trang
+vật lý bỏ qua phần bìa và mục lục La Mã,
+
+49
+00:03:00,361 --> 00:03:03,574
+đồng thời kiểm tra chất lượng xem tệp
+có phải bản scan ít chữ hay không.
+
+50
+00:03:04,264 --> 00:03:07,878
+Văn bản sau đó được chia đoạn thông
+minh và chuyển thành vector ngữ nghĩa.
+
+51
+00:03:08,568 --> 00:03:09,960
+Khi người dùng đặt câu hỏi,
+
+52
+00:03:09,960 --> 00:03:13,002
+hệ thống chạy Tìm kiếm Lai kết
+hợp độ tương đồng Vector Cosine
+
+53
+00:03:13,002 --> 00:03:15,962
+và khớp Từ khóa bằng thuật toán hợp nhất xếp hạng RRF,
+
+54
+00:03:15,962 --> 00:03:21,805
+chọn ra các đoạn nguồn sát nhất để gửi tới mô hình
+Google Gemini 2.5 Flash kèm cơ chế dự phòng tự động.
+
+55
+00:03:22,495 --> 00:03:26,115
+Cuối cùng, bộ hậu kiểm trích dẫn xác
+thực từng số trang trước khi hiển thị,
+
+56
+00:03:26,115 --> 00:03:30,837
+và kiên quyết từ chối những câu hỏi ngoài phạm
+vi giáo trình để đảm bảo độ chính xác học thuật.
+
+57
+00:03:31,537 --> 00:03:36,941
+Bước vào Trình đọc PDF chia đôi màn hình, bên trái
+hiển thị tài liệu cuộn mượt mà, mục lục tự động,
+
+58
+00:03:36,941 --> 00:03:39,394
+đánh dấu trang và lớp Watermark động in tên,
+
+59
+00:03:39,394 --> 00:03:41,899
+mã sinh viên cùng thời gian thực nhằm bảo vệ bản quyền.
+
+60
+00:03:42,587 --> 00:03:46,171
+Bên phải là Trợ lý AI: sinh viên
+chọn trình độ giải thích Cơ bản,
+
+61
+00:03:46,171 --> 00:03:49,220
+Trung cấp hoặc Chuyên sâu rồi đặt câu
+hỏi về kiến thức trong giáo trình.
+
+62
+00:03:49,910 --> 00:03:54,302
+Câu trả lời hiển thị kèm nhãn độ tin cậy và
+thẻ Trang PDF bảy tương ứng trang in một.
+
+63
+00:03:54,992 --> 00:03:59,102
+Bấm vào thẻ trích dẫn, trình đọc tự động
+nhảy đúng trang bảy và tô sáng câu gốc.
+
+64
+00:03:59,792 --> 00:04:02,610
+Khi thử hỏi một chủ đề ngoài sách như cách nấu phở bò,
+
+65
+00:04:02,610 --> 00:04:05,293
+AI lập tức từ chối và không đưa trích dẫn giả.
+
+66
+00:04:05,983 --> 00:04:10,701
+Sinh viên cũng có thể bấm thích hoặc báo lỗi
+trích dẫn để hệ thống theo dõi chất lượng AI.
+
+67
+00:04:11,303 --> 00:04:13,086
+Cũng ngay trong khung Trợ lý AI,
+
+68
+00:04:13,086 --> 00:04:16,094
+tab Tóm tắt cho phép chuyển linh
+hoạt giữa tóm tắt từng chương tải tức
+
+69
+00:04:16,094 --> 00:04:19,431
+thì từ bộ nhớ đệm và tóm tắt
+Toàn sách với các chủ đề cốt lõi,
+
+70
+00:04:19,431 --> 00:04:23,163
+lộ trình học tập cùng nút Xuất Ghi chú
+định dạng Markdown để ôn thi ngoại tuyến.
+
+71
+00:04:23,850 --> 00:04:27,577
+Chuyển sang tab Flashcard, AI tự
+động sinh bộ thẻ ghi nhớ tương tác:
+
+72
+00:04:27,577 --> 00:04:29,746
+bấm vào thẻ để lật mặt trước và mặt sau,
+
+73
+00:04:29,746 --> 00:04:33,184
+đánh dấu Đã thuộc hay Cần ôn lại
+và bấm nhảy thẳng về trang PDF gốc.
+
+74
+00:04:33,874 --> 00:04:37,105
+Cuối cùng, tab Quiz tạo bài trắc
+nghiệm bám sát nội dung chương,
+
+75
+00:04:37,105 --> 00:04:41,587
+chấm điểm tức thì và gắn nút Xem lại kiến
+thức tại đúng trang sách cho từng câu hỏi.
+
+76
+00:04:44,003 --> 00:04:46,046
+Tại phân hệ AI Đề cương Môn học,
+
+77
+00:04:46,046 --> 00:04:49,684
+sinh viên hoặc giảng viên chỉ cần tải
+tệp hoặc dán nội dung đề cương học phần.
+
+78
+00:04:50,371 --> 00:04:54,952
+AI tự động phân tích các tuần học và đối chiếu
+toàn bộ kho sách giấy lẫn kho số của thư viện.
+
+79
+00:04:55,642 --> 00:04:57,659
+Kết quả phân loại minh bạch thành ba nhóm:
+
+80
+00:04:57,659 --> 00:05:00,536
+Sách đang có sẵn kèm vị trí kệ cụ thể để đặt giữ ngay,
+
+81
+00:05:00,536 --> 00:05:03,024
+Sách đã hết bản giấy kèm ngày dự kiến trả sớm nhất,
+
+82
+00:05:03,024 --> 00:05:05,784
+bản đọc PDF trực tuyến và các sách thay thế tương đương,
+
+83
+00:05:05,784 --> 00:05:10,855
+và cuối cùng là những chủ đề chưa có trong thư viện
+để tự động chuyển sang danh sách đề xuất bổ sung.
+
+84
+00:05:13,270 --> 00:05:15,366
+Chuyển sang giao diện tác nghiệp của Thủ thư.
+
+85
+00:05:16,053 --> 00:05:17,598
+Tại Quầy Mượn Trả POS,
+
+86
+00:05:17,598 --> 00:05:21,926
+thủ thư quét hoặc chọn mã QR động sáu mươi giây
+của sinh viên để kiểm tra ngay hạn mức mượn,
+
+87
+00:05:21,926 --> 00:05:25,110
+sách quá hạn hay dư nợ phạt trước khi
+lập phiếu mượn nhiều cuốn cùng lúc,
+
+88
+00:05:25,110 --> 00:05:27,934
+đồng thời hỗ trợ trả lẻ từng
+cuốn và thu phí phạt linh hoạt.
+
+89
+00:05:28,624 --> 00:05:32,456
+Chuyển sang Kiosk Check-in Không gian,
+thủ thư xác nhận check-in theo ca,
+
+90
+00:05:32,456 --> 00:05:34,933
+kiểm soát đủ ít nhất hai thành viên với phòng họp nhóm,
+
+91
+00:05:34,933 --> 00:05:36,820
+và khi một phòng cần bảo trì khẩn cấp,
+
+92
+00:05:36,820 --> 00:05:41,346
+hệ thống tự động dời lịch đặt sang phòng trống
+tương đương cùng gửi thông báo ngay cho sinh viên.
+
+93
+00:05:41,946 --> 00:05:43,446
+Trong trang Quản lý Kho sách,
+
+94
+00:05:43,446 --> 00:05:48,977
+thủ thư có thể bật bộ lọc Chỉ hiện sách thiếu Metadata
+để nhanh chóng phát hiện các đầu sách thiếu ISBN,
+
+95
+00:05:48,977 --> 00:05:50,681
+nhà xuất bản hay năm xuất bản.
+
+96
+00:05:51,368 --> 00:05:56,238
+Khi thêm hoặc cập nhật sách, nút AI Gợi ý
+Phân loại và Từ khóa tự động đề xuất danh mục,
+
+97
+00:05:56,238 --> 00:05:58,697
+bộ từ khóa và mô tả học thuật chỉ trong một giây.
+
+98
+00:05:59,387 --> 00:06:03,786
+Tại Kho Tài liệu Số với quyền Thủ thư,
+hệ thống bổ sung bộ công cụ quản trị hoàn chỉnh:
+
+99
+00:06:03,786 --> 00:06:06,946
+tải lên phiên bản mới mà không làm
+mất lịch sử đọc cũ của sinh viên,
+
+100
+00:06:06,946 --> 00:06:10,484
+chỉnh sửa phân quyền theo vai trò hay thời
+hạn và thu hồi quyền truy cập tức thì,
+
+101
+00:06:10,484 --> 00:06:14,558
+cùng hộp thoại Nhật ký truy cập ghi lại
+đầy đủ mọi thao tác phục vụ kiểm toán.
+
+102
+00:06:16,958 --> 00:06:20,764
+Trang Thống kê Điều hành cung cấp bức
+tranh toàn cảnh cho ban giám đốc thư viện.
+
+103
+00:06:21,451 --> 00:06:25,272
+Nổi bật ở đầu trang là Trợ lý Tra
+cứu Số liệu bằng Ngôn ngữ Tự nhiên:
+
+104
+00:06:25,272 --> 00:06:29,623
+thủ thư chỉ cần gõ hoặc chọn câu hỏi tiếng Việt như
+Những sách nào về hệ điều hành đang được mượn nhiều,
+
+105
+00:06:29,623 --> 00:06:33,591
+hệ thống phân loại ý định an toàn và trả về
+ngay tóm tắt cùng bảng số liệu chính xác.
+
+106
+00:06:34,281 --> 00:06:37,536
+Phía dưới là biểu đồ lưu thông
+bảy, mười bốn và ba mươi ngày,
+
+107
+00:06:37,536 --> 00:06:41,227
+bảng Dự báo số lượng bản sao cần mua bổ
+sung theo công thức định lượng minh bạch,
+
+108
+00:06:41,227 --> 00:06:46,380
+thẻ theo dõi Chất lượng Trợ lý AI từ phản hồi
+sinh viên, tỷ lệ sử dụng phòng, công nợ phí phạt,
+
+109
+00:06:46,380 --> 00:06:49,287
+cùng nút Xuất báo cáo CSV chuẩn tiếng Việt cho Excel.
+
+110
+00:06:49,977 --> 00:06:54,322
+Toàn bộ bảng điều khiển cũng hiển thị
+sắc nét và dịu mắt ở chế độ Dark Mode.
+
+111
+00:06:54,925 --> 00:06:56,661
+Cuối cùng ở vai trò Quản trị viên,
+
+112
+00:06:56,661 --> 00:07:01,343
+trang Chính sách Hệ thống cho phép điều chỉnh trực tiếp
+hạn mức mượn sinh viên và giảng viên, thời hạn mượn,
+
+113
+00:07:01,343 --> 00:07:05,694
+mức phạt mỗi ngày, trần phạt, lịch ngày
+nghỉ lễ cùng quy tắc điểm uy tín đặt chỗ,
+
+114
+00:07:05,694 --> 00:07:09,191
+và mọi thay đổi có hiệu lực ngay lập
+tức mà không cần khởi động lại hệ thống.
+
+115
+00:07:09,878 --> 00:07:12,625
+Trang Quản lý Người dùng hỗ trợ tìm kiếm theo vai trò,
+
+116
+00:07:12,625 --> 00:07:17,121
+khóa hoặc mở khóa tài khoản và điều chỉnh
+điểm uy tín kèm lý do lưu vết minh bạch.
+
+117
+00:07:17,725 --> 00:07:20,935
+Trên đây là toàn bộ các tính
+năng hiện có của SmartLib AI,
+
+118
+00:07:20,935 --> 00:07:23,093
+kết hợp chặt chẽ quy trình thư viện hiện đại,
+
+119
+00:07:23,093 --> 00:07:25,499
+trải nghiệm mượt mà ở cả chế độ Sáng và Tối,
+
+120
+00:07:25,499 --> 00:07:29,219
+cùng trợ lý trí tuệ nhân tạo có trích dẫn
+minh bạch và kiểm soát chất lượng khép kín.
+
+121
+00:07:29,907 --> 00:07:32,817
+Cảm ơn các bạn đã theo dõi bản trình diễn này.

@@ -10,6 +10,7 @@ import {
   Modal,
   Select,
   Space,
+  Switch,
   Table,
   Tag,
   Typography,
@@ -23,6 +24,7 @@ import {
   PlusOutlined,
   PrinterOutlined,
   QrcodeOutlined,
+  RobotOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
 import { QRCodeCanvas } from 'qrcode.react';
@@ -35,12 +37,14 @@ export default function InventoryManagePage() {
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [missingMetadataOnly, setMissingMetadataOnly] = useState(false);
 
   // Book modal
   const [bookModalOpen, setBookModalOpen] = useState(false);
   const [editingBook, setEditingBook] = useState(null);
   const [savingBook, setSavingBook] = useState(false);
   const [uploadingCover, setUploadingCover] = useState(false);
+  const [aiSuggesting, setAiSuggesting] = useState(false);
   const [bookForm] = Form.useForm();
   const watchedCoverUrl = Form.useWatch('coverUrl', bookForm);
   const watchedTitle = Form.useWatch('title', bookForm);
@@ -61,7 +65,11 @@ export default function InventoryManagePage() {
     setLoading(true);
     try {
       const res = await axiosClient.get('/books', {
-        params: { search: search.trim() || undefined, limit: 60 },
+        params: {
+          search: search.trim() || undefined,
+          missingMetadata: missingMetadataOnly ? 'true' : undefined,
+          limit: 60,
+        },
       });
       setBooks(res?.data?.items || []);
     } catch (err) {
@@ -69,7 +77,7 @@ export default function InventoryManagePage() {
     } finally {
       setLoading(false);
     }
-  }, [search]);
+  }, [search, missingMetadataOnly]);
 
   useEffect(() => {
     loadBooks();
@@ -139,6 +147,39 @@ export default function InventoryManagePage() {
       message.error(err.message || 'Không thể lưu đầu sách');
     } finally {
       setSavingBook(false);
+    }
+  };
+
+  const handleAiAutofillMetadata = async () => {
+    const title = bookForm.getFieldValue('title');
+    if (!title || String(title).trim().length < 2) {
+      message.warning('Vui lòng nhập Tên sách trước khi nhờ AI gợi ý');
+      return;
+    }
+    setAiSuggesting(true);
+    try {
+      const res = await axiosClient.post('/books/ai-autofill', {
+        title: String(title).trim(),
+        authors: bookForm.getFieldValue('authors') || '',
+        isbn: bookForm.getFieldValue('isbn') || '',
+        publisher: bookForm.getFieldValue('publisher') || '',
+        description: bookForm.getFieldValue('description') || '',
+      });
+      const data = res?.data || {};
+      const patch = {};
+      if (data.category) patch.category = data.category;
+      if (Array.isArray(data.keywords) && data.keywords.length > 0) {
+        patch.keywords = data.keywords.join(', ');
+      }
+      if (data.description && String(bookForm.getFieldValue('description') || '').trim().length < 20) {
+        patch.description = data.description;
+      }
+      bookForm.setFieldsValue(patch);
+      message.success('AI đã gợi ý chuyên ngành, từ khóa và mô tả!');
+    } catch (err) {
+      message.error(err.message || 'Không thể gọi AI gợi ý metadata');
+    } finally {
+      setAiSuggesting(false);
     }
   };
 
@@ -241,14 +282,24 @@ export default function InventoryManagePage() {
 
       <Card className="shadow-sm border-slate-200 rounded-xl">
         <div className="mb-4 flex justify-between items-center gap-3 flex-wrap">
-          <Input
-            allowClear
-            prefix={<SearchOutlined />}
-            placeholder="Tìm theo tên sách, tác giả, ISBN..."
-            className="max-w-md"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
+          <Space wrap>
+            <Input
+              allowClear
+              prefix={<SearchOutlined />}
+              placeholder="Tìm theo tên sách, tác giả, ISBN..."
+              className="w-72"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+            />
+            <Space size={6}>
+              <Switch
+                size="small"
+                checked={missingMetadataOnly}
+                onChange={setMissingMetadataOnly}
+              />
+              <Text className="text-xs">Chỉ hiện sách thiếu Metadata</Text>
+            </Space>
+          </Space>
           <Text type="secondary" className="text-xs">
             Tổng: {books.length} đầu sách hiển thị
           </Text>
@@ -285,6 +336,15 @@ export default function InventoryManagePage() {
                     <div className="text-xs text-slate-500 truncate max-w-[320px]">
                       {(r.authors || []).join(', ')} {r.isbn ? `• ISBN: ${r.isbn}` : ''}
                     </div>
+                    {Array.isArray(r.missingFields) && r.missingFields.length > 0 && (
+                      <div className="flex flex-wrap gap-1 mt-1">
+                        {r.missingFields.map((mf) => (
+                          <Tag key={mf} color="gold" className="m-0! text-[10px]">
+                            Thiếu {mf}
+                          </Tag>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 </div>
               ),
@@ -351,7 +411,20 @@ export default function InventoryManagePage() {
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-4">
             <Form.Item
               name="title"
-              label="Tên sách"
+              label={
+                <div className="flex items-center justify-between w-full gap-3">
+                  <span>Tên sách</span>
+                  <Button
+                    size="small"
+                    type="dashed"
+                    icon={<RobotOutlined />}
+                    loading={aiSuggesting}
+                    onClick={handleAiAutofillMetadata}
+                  >
+                    AI Gợi ý Phân loại & Từ khóa
+                  </Button>
+                </div>
+              }
               rules={[{ required: true, message: 'Vui lòng nhập tên sách' }]}
               className="sm:col-span-2"
             >

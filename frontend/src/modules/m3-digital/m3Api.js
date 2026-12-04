@@ -31,6 +31,38 @@ export async function uploadDigitalDoc(formData) {
   return res?.data || null;
 }
 
+export async function updateDigitalDoc(docId, payload) {
+  const res = await axiosClient.patch(`/digital-docs/${docId}`, payload);
+  return res?.data || null;
+}
+
+export async function uploadNewVersion(docId, formData) {
+  const res = await axiosClient.post(`/digital-docs/${docId}/versions`, formData, {
+    headers: {
+      'Content-Type': 'multipart/form-data',
+    },
+    timeout: 60000,
+  });
+  return res?.data || null;
+}
+
+export async function getDocumentVersions(docId) {
+  const res = await axiosClient.get(`/digital-docs/${docId}/versions`);
+  return res?.data?.items || [];
+}
+
+export async function getDocumentAccessLogs(docId) {
+  const res = await axiosClient.get(`/digital-docs/${docId}/access-logs`);
+  return res?.data?.items || [];
+}
+
+export async function compareDigitalDocs(payload) {
+  const res = await axiosClient.post('/ai-reader/compare', payload, {
+    timeout: 60000,
+  });
+  return res?.data || null;
+}
+
 export async function getReadingProgress(docId) {
   const res = await axiosClient.get(`/digital-docs/${docId}/progress`);
   return res?.data || { lastReadPage: 1, bookmarks: [], highlights: [] };

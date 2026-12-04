@@ -9,6 +9,7 @@ import {
   Select,
   Spin,
   Switch,
+  Tag,
   Tooltip,
   Typography,
   message,
@@ -19,11 +20,14 @@ import {
   EnvironmentOutlined,
   FilePdfOutlined,
   ReloadOutlined,
+  RobotOutlined,
   SearchOutlined,
   SortAscendingOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import { useAuth } from '../../shared/context/AuthContext';
+import { useThemeMode } from '../../shared/context/ThemeContext';
 import BookCoverArt from '../../shared/components/BookCoverArt';
 
 const { Title, Text } = Typography;
@@ -36,7 +40,12 @@ const SORT_OPTIONS = [
 ];
 
 export default function CatalogPage() {
+  const { isAuthenticated } = useAuth();
+  const { isDark } = useThemeMode();
   const [books, setBooks] = useState([]);
+  const [recommendations, setRecommendations] = useState([]);
+  const [recSignals, setRecSignals] = useState([]);
+  const [showRecs, setShowRecs] = useState(true);
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [searchInput, setSearchInput] = useState('');
@@ -46,6 +55,25 @@ export default function CatalogPage() {
   const [availableOnly, setAvailableOnly] = useState(false);
   const [page, setPage] = useState(1);
   const [pagination, setPagination] = useState({ total: 0, limit: 12 });
+
+  useEffect(() => {
+    if (!isAuthenticated) {
+      setRecommendations([]);
+      return;
+    }
+    let active = true;
+    axiosClient
+      .get('/books/recommendations', { params: { limit: 6 } })
+      .then((res) => {
+        if (!active) return;
+        setRecommendations(Array.isArray(res?.data?.items) ? res.data.items : []);
+        setRecSignals(Array.isArray(res?.data?.basedOn?.signals) ? res.data.basedOn.signals : []);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [isAuthenticated]);
 
   useEffect(() => {
     const timer = setTimeout(() => {
@@ -108,11 +136,99 @@ export default function CatalogPage() {
           Kho sách Thư viện
         </Title>
         <Link to="/my-loans">
-          <Button icon={<BookOutlined />} className="border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50">
+          <Button
+            icon={<BookOutlined />}
+            className={
+              isDark
+                ? 'border-indigo-500/40 text-indigo-300 bg-indigo-950/50 hover:bg-indigo-900/60'
+                : 'border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50'
+            }
+          >
             Phiếu mượn của tôi
           </Button>
         </Link>
       </div>
+
+      {/* Personalized AI Recommendations Strip */}
+      {isAuthenticated && recommendations.length > 0 && !hasActiveFilter && (
+        <Card
+          className={`shadow-xs rounded-xl ${
+            isDark ? 'border-indigo-800/60' : 'border-indigo-200/70'
+          }`}
+          size="small"
+          title={
+            <div className="flex flex-wrap items-center gap-2">
+              <RobotOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
+              <span>Gợi ý Học liệu Dành riêng cho Bạn</span>
+              {recSignals.slice(0, 2).map((sig) => (
+                <Tag key={sig} color="geekblue" className="m-0! text-[11px]">
+                  {sig}
+                </Tag>
+              ))}
+            </div>
+          }
+          extra={
+            <Button type="link" size="small" onClick={() => setShowRecs((v) => !v)}>
+              {showRecs ? 'Thu gọn' : 'Mở rộng'}
+            </Button>
+          }
+        >
+          {showRecs && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {recommendations.map((rec) => (
+                <Link
+                  key={rec._id}
+                  to={`/books/${rec._id}`}
+                  className={`flex items-center gap-3 p-2.5 rounded-lg border overflow-hidden hover:border-indigo-400 transition-colors ${
+                    isDark
+                      ? 'bg-slate-800/60 border-slate-700'
+                      : 'border-slate-200'
+                  } dark:border-slate-700`}
+                >
+                  <div className="shrink-0">
+                    <BookCoverArt
+                      variant="thumbnail"
+                      title={rec.title}
+                      authors={rec.authors}
+                      category={rec.category}
+                      coverUrl={rec.coverUrl}
+                    />
+                  </div>
+                  <div className="min-w-0 flex-1 overflow-hidden">
+                    <div
+                      className={`text-sm font-semibold line-clamp-2 ${
+                        isDark ? 'text-slate-100' : 'text-slate-900'
+                      } dark:text-slate-100`}
+                    >
+                      {rec.title}
+                    </div>
+                    <div className="text-xs text-slate-500 truncate mt-0.5">
+                      {(rec.authors || []).join(', ') || rec.category}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-1.5 mt-1.5 max-w-full">
+                      <Tooltip title={rec.reasonTag}>
+                        <Tag
+                          color="purple"
+                          className="m-0! text-[10px] max-w-full truncate"
+                          style={{ maxWidth: '100%' }}
+                        >
+                          {rec.reasonTag}
+                        </Tag>
+                      </Tooltip>
+                      <Tag
+                        color={rec.availableCopies > 0 ? 'green' : 'orange'}
+                        className="m-0! text-[10px] shrink-0"
+                      >
+                        {rec.availableCopies > 0 ? `Còn ${rec.availableCopies}/${rec.totalCopies}` : 'Tạm hết'}
+                      </Tag>
+                    </div>
+                  </div>
+                </Link>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
 
       {/* 2-row responsive search, filter & sort bar */}
       <Card className="shadow-xs border-slate-200 rounded-xl" styles={{ body: { padding: '16px' } }}>
@@ -224,8 +340,14 @@ export default function CatalogPage() {
               );
 
               const formatBadge = book.linkedDigitalDocument ? (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium bg-white/95 text-slate-700 border border-slate-200 shadow-2xs">
-                  <FilePdfOutlined className="text-indigo-600" />
+                <span
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border shadow-2xs ${
+                    isDark
+                      ? 'bg-slate-800/95 text-slate-100 border-slate-600'
+                      : 'bg-white/95 text-slate-700 border-slate-200'
+                  }`}
+                >
+                  <FilePdfOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
                   <span>Có PDF</span>
                 </span>
               ) : null;
@@ -296,7 +418,11 @@ export default function CatalogPage() {
 
                       <div className="flex items-center justify-between gap-2">
                         {!hasStock && book.earliestReturnDate ? (
-                          <span className="inline-flex items-center gap-1 text-[11px] font-medium text-amber-700">
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-medium ${
+                              isDark ? 'text-amber-400' : 'text-amber-700'
+                            }`}
+                          >
                             <ClockCircleOutlined />
                             <span>Có lại: {dayjs(book.earliestReturnDate).format('DD/MM')}</span>
                           </span>
@@ -310,7 +436,14 @@ export default function CatalogPage() {
                           {book.linkedDigitalDocument?._id && (
                             <Tooltip title="Đọc PDF & AI ngay">
                               <Link to={`/digital/${book.linkedDigitalDocument._id}`}>
-                                <Button size="small" icon={<FilePdfOutlined className="text-indigo-600" />}>
+                                <Button
+                                  size="small"
+                                  icon={
+                                    <FilePdfOutlined
+                                      className={isDark ? 'text-indigo-400' : 'text-indigo-600'}
+                                    />
+                                  }
+                                >
                                   PDF
                                 </Button>
                               </Link>
@@ -324,7 +457,11 @@ export default function CatalogPage() {
                             ) : (
                               <Button
                                 size="small"
-                                className="border-amber-300! text-amber-800! bg-amber-50! hover:bg-amber-100! font-medium"
+                                className={
+                                  isDark
+                                    ? 'border-amber-700/70! text-amber-300! bg-amber-950/60! hover:bg-amber-900/70! font-medium'
+                                    : 'border-amber-300! text-amber-800! bg-amber-50! hover:bg-amber-100! font-medium'
+                                }
                               >
                                 Đặt giữ chờ
                               </Button>

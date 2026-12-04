@@ -16,6 +16,7 @@ const AiChapterCache = require('./aiChapterCache.model');
 const AiReadingSession = require('./aiReadingSession.model');
 const SyllabusAnalysis = require('./syllabusAnalysis.model');
 const Notification = require('./notification.model');
+const AuditLog = require('./auditLog.model');
 
 module.exports = {
   User,
@@ -36,4 +37,5 @@ module.exports = {
   AiReadingSession,
   SyllabusAnalysis,
   Notification,
+  AuditLog,
 };

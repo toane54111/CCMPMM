@@ -107,6 +107,64 @@ function validateCitationsAgainstChunks(rawCitations = [], retrievedChunks = [])
   return valid;
 }
 
+const VALID_EXPLANATION_LEVELS = new Set(['BASIC', 'INTERMEDIATE', 'ADVANCED']);
+
+function normalizeExplanationLevel(level) {
+  return VALID_EXPLANATION_LEVELS.has(level) ? level : 'INTERMEDIATE';
+}
+
+function getLevelPromptInstruction(level = 'INTERMEDIATE') {
+  const safeLevel = normalizeExplanationLevel(level);
+  if (safeLevel === 'BASIC') {
+    return 'CẤP ĐỘ GIẢI THÍCH (CƠ BẢN - BASIC): Giải thích trực quan, dùng ngôn ngữ đơn giản cho người mới bắt đầu, ưu tiên nêu ví dụ gần gũi, dễ hiểu và chú giải ngắn gọn các thuật ngữ chuyên ngành.';
+  }
+  if (safeLevel === 'ADVANCED') {
+    return 'CẤP ĐỘ GIẢI THÍCH (CHUYÊN SÂU - ADVANCED): Phân tích chuyên sâu cơ chế học thuật bên trong, nêu rõ điều kiện biên, hệ quả thực thi, chi phí tài nguyên và các đánh đổi kỹ thuật (trade-offs) dựa trên dẫn chứng trong tài liệu.';
+  }
+  return 'CẤP ĐỘ GIẢI THÍCH (TRUNG CẤP - INTERMEDIATE): Trình bày cân bằng, chuẩn xác theo giáo trình đại học, nêu rõ định nghĩa, cơ chế vận hành cốt lõi và ngữ cảnh áp dụng.';
+}
+
+function formatDeterministicLevelPrefix(level = 'INTERMEDIATE') {
+  const safeLevel = normalizeExplanationLevel(level);
+  if (safeLevel === 'BASIC') {
+    return '**[Mức Cơ bản — Giải thích trực quan]**';
+  }
+  if (safeLevel === 'ADVANCED') {
+    return '**[Mức Chuyên sâu — Phân tích cơ chế học thuật & đánh đổi kỹ thuật]**';
+  }
+  return '';
+}
+
+function computeGroundingConfidence({
+  isAnsweredInBook,
+  citations = [],
+  bestKeyword = 0,
+  bestCosine = 0,
+  maxOverlapCoverage = 0,
+} = {}) {
+  if (!isAnsweredInBook) {
+    return { confidenceScore: 0, confidenceLevel: 'NONE' };
+  }
+
+  const kwNorm = Math.min(1, Math.max(0, (Number(bestKeyword) || 0) / 2.5));
+  const cosNorm = Math.min(1, Math.max(0, Number(bestCosine) || 0));
+  const covNorm = Math.min(1, Math.max(0, Number(maxOverlapCoverage) || 0));
+  const citationCount = Array.isArray(citations) ? citations.length : 0;
+  const citationBonus = citationCount > 0 ? Math.min(18, 12 + (citationCount - 1) * 3) : 0;
+
+  const rawScore = 30 + kwNorm * 22 + cosNorm * 20 + covNorm * 18 + citationBonus;
+  const confidenceScore = Math.min(98, Math.max(35, Math.round(rawScore)));
+
+  let confidenceLevel = 'LOW';
+  if (confidenceScore >= 75) {
+    confidenceLevel = 'HIGH';
+  } else if (confidenceScore >= 45) {
+    confidenceLevel = 'MEDIUM';
+  }
+
+  return { confidenceScore, confidenceLevel };
+}
+
 function buildDeterministicChapterSummary({ doc, chapter, chunks }) {
   const allSentences = [];
   for (const chunk of chunks) {
@@ -373,7 +431,8 @@ function buildOnTopicFollowUps(doc, chunks = []) {
   return [];
 }
 
-function buildDeterministicRagAnswer({ doc, question, ranked }) {
+function buildDeterministicRagAnswer({ doc, question, ranked, level = 'INTERMEDIATE' }) {
+  const safeLevel = normalizeExplanationLevel(level);
   const contentTokens = extractContentTokens(question);
   const topChunks = ranked.map((r) => r.item);
 
@@ -435,9 +494,33 @@ function buildDeterministicRagAnswer({ doc, question, ranked }) {
     });
   }
 
+  const levelPrefix = formatDeterministicLevelPrefix(safeLevel);
+  let answerMarkdown = `Dựa trên nội dung trong **"${doc.title}"**:\n\n${bullets.join('\n')}`;
+  if (safeLevel === 'BASIC') {
+    answerMarkdown = [
+      levelPrefix,
+      '',
+      `Giải thích ngắn gọn, dễ hiểu theo **"${doc.title}"**:`,
+      '',
+      bullets.join('\n'),
+      '',
+      '*Gợi ý nắm nhanh:* Bạn hãy ghi nhớ ý chính đầu tiên rồi đối chiếu ví dụ minh họa tại trang đã trích dẫn.',
+    ].join('\n');
+  } else if (safeLevel === 'ADVANCED') {
+    answerMarkdown = [
+      levelPrefix,
+      '',
+      `Phân tích học thuật chuyên sâu từ **"${doc.title}"**:`,
+      '',
+      bullets.join('\n'),
+      '',
+      '*Góc nhìn điều kiện biên & đánh đổi kỹ thuật:* Cần đánh giá đồng thời chi phí thực thi, trạng thái đồng bộ và giới hạn áp dụng của cơ chế nêu trên tại các trang đã trích dẫn.',
+    ].join('\n');
+  }
+
   return {
     isAnsweredInBook: true,
-    answerMarkdown: `Dựa trên nội dung trong **"${doc.title}"**:\n\n${bullets.join('\n')}`,
+    answerMarkdown,
     citations,
     suggestedFollowUps: buildOnTopicFollowUps(doc, topChunks),
   };
@@ -446,7 +529,14 @@ function buildDeterministicRagAnswer({ doc, question, ranked }) {
 /**
  * Grounded RAG Q&A with strict anti-hallucination citation post-validation.
  */
-async function askDocumentQuestion({ userId, docId, question, chapterIndex = null }) {
+async function askDocumentQuestion({
+  userId,
+  docId,
+  question,
+  chapterIndex = null,
+  level = 'INTERMEDIATE',
+}) {
+  const safeLevel = normalizeExplanationLevel(level);
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
@@ -469,6 +559,10 @@ async function askDocumentQuestion({ userId, docId, question, chapterIndex = nul
         'Tài liệu này chưa có chỉ mục văn bản (hoặc đang xử lý). Vui lòng đợi hoàn tất bóc tách PDF hoặc bấm Lập chỉ mục lại.',
       citations: [],
       suggestedFollowUps: [],
+      messageId: '',
+      explanationLevel: safeLevel,
+      confidenceLevel: 'NONE',
+      confidenceScore: 0,
     };
   }
 
@@ -561,10 +655,12 @@ async function askDocumentQuestion({ userId, docId, question, chapterIndex = nul
         '2. Nếu câu hỏi không liên quan đến tài liệu (ví dụ hỏi nấu ăn, thời tiết, bóng đá trong sách kỹ thuật) hoặc các CHUNK không chứa câu trả lời, BẮT BUỘC trả về isAnsweredInBook: false, citations: [], và từ chối lịch sự bằng tiếng Việt.',
         '3. Mỗi phần tử trong citations PHẢI có pdfPageNumber nằm đúng trong khoảng [pdfPageStart..pdfPageEnd] của CHUNK bạn đã trích dẫn, kèm quoteSnippet trích nguyên văn từ CHUNK đó.',
         '4. Trả lời bằng tiếng Việt mạch lạc, chuẩn Markdown.',
+        `5. ${getLevelPromptInstruction(safeLevel)}`,
       ].join('\n'),
-      userPrompt: `Tài liệu: "${doc.title}"\nCâu hỏi của sinh viên: "${question}"\n\nCác đoạn ngữ cảnh truy xuất:\n${labeledContext}`,
+      userPrompt: `Tài liệu: "${doc.title}"\nMức độ giải thích: ${safeLevel}\nCâu hỏi của sinh viên: "${question}"\n\nCác đoạn ngữ cảnh truy xuất:\n${labeledContext}`,
       schema,
-      fallbackFn: () => buildDeterministicRagAnswer({ doc, question, ranked }),
+      fallbackFn: () =>
+        buildDeterministicRagAnswer({ doc, question, ranked, level: safeLevel }),
     });
 
     const isAnsweredInBook = Boolean(aiResult?.isAnsweredInBook);
@@ -599,6 +695,15 @@ async function askDocumentQuestion({ userId, docId, question, chapterIndex = nul
     };
   }
 
+  const { confidenceScore, confidenceLevel } = computeGroundingConfidence({
+    isAnsweredInBook: finalResult.isAnsweredInBook,
+    citations: finalResult.citations,
+    bestKeyword,
+    bestCosine,
+    maxOverlapCoverage: maxOverlap.coverage,
+  });
+  const messageId = `msg_${crypto.randomBytes(6).toString('hex')}`;
+
   await AiReadingSession.findOneAndUpdate(
     { userId, documentId: doc._id },
     {
@@ -612,15 +717,20 @@ async function askDocumentQuestion({ userId, docId, question, chapterIndex = nul
               isAnsweredInBook: true,
               citations: [],
               suggestedFollowUps: [],
+              explanationLevel: safeLevel,
               createdAt: new Date(),
             },
             {
+              messageId,
               role: 'ASSISTANT',
               mode: 'QA',
               content: finalResult.answerMarkdown,
               isAnsweredInBook: finalResult.isAnsweredInBook,
               citations: finalResult.citations,
               suggestedFollowUps: finalResult.suggestedFollowUps,
+              explanationLevel: safeLevel,
+              confidenceLevel,
+              confidenceScore,
               createdAt: new Date(),
             },
           ],
@@ -630,13 +740,26 @@ async function askDocumentQuestion({ userId, docId, question, chapterIndex = nul
     { upsert: true, new: true }
   );
 
-  return finalResult;
+  return {
+    ...finalResult,
+    messageId,
+    explanationLevel: safeLevel,
+    confidenceLevel,
+    confidenceScore,
+  };
 }
 
 /**
  * Explain highlighted PDF selection grounded in surrounding page chunks.
  */
-async function explainSelection({ userId, docId, selectedText, pdfPageNumber }) {
+async function explainSelection({
+  userId,
+  docId,
+  selectedText,
+  pdfPageNumber,
+  level = 'INTERMEDIATE',
+}) {
+  const safeLevel = normalizeExplanationLevel(level);
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
@@ -686,17 +809,31 @@ async function explainSelection({ userId, docId, selectedText, pdfPageNumber }) 
     const pageTag = printedPageLabel
       ? `Trang PDF ${safePage} (trang in ${printedPageLabel})`
       : `Trang PDF ${safePage}`;
+    const levelPrefix = formatDeterministicLevelPrefix(safeLevel);
+
+    let levelGuidanceBullet = `- **Gợi ý ghi nhớ:** Hãy đối chiếu khái niệm này với ví dụ hoặc định nghĩa đi kèm ngay trong cùng mục tại ${pageTag}.`;
+    if (safeLevel === 'BASIC') {
+      levelGuidanceBullet = `- **Cách hiểu đơn giản (Cơ bản):** Hãy tách đoạn trên thành từng ý nhỏ, gắn với một ví dụ quen thuộc trong thực tế trước khi đọc tiếp phần sau tại ${pageTag}.`;
+    } else if (safeLevel === 'ADVANCED') {
+      levelGuidanceBullet = `- **Phân tích chuyên sâu (Nâng cao):** Cần kiểm tra điều kiện biên, giả định hệ thống và hệ quả/đánh đổi kỹ thuật của phát biểu này so với các cơ chế liên quan quanh ${pageTag}.`;
+    }
+
+    const lines = [];
+    if (levelPrefix) {
+      lines.push(levelPrefix, '');
+    }
+    lines.push(
+      `**Giải thích đoạn văn bản tại ${pageTag}:**`,
+      `> "${cleanSelected.slice(0, 260)}"`,
+      '',
+      firstContextSentence
+        ? `- **Ngữ cảnh xung quanh trong giáo trình:** ${firstContextSentence}`
+        : `- **Ý nghĩa chính:** Đoạn trích trên nêu trực tiếp khái niệm/quy tắc trọng tâm tại ${pageTag} của tài liệu *"${doc.title}"*.`,
+      levelGuidanceBullet
+    );
 
     return {
-      answerMarkdown: [
-        `**Giải thích đoạn văn bản tại ${pageTag}:**`,
-        `> "${cleanSelected.slice(0, 260)}"`,
-        '',
-        firstContextSentence
-          ? `- **Ngữ cảnh xung quanh trong giáo trình:** ${firstContextSentence}`
-          : `- **Ý nghĩa chính:** Đoạn trích trên nêu trực tiếp khái niệm/quy tắc trọng tâm tại ${pageTag} của tài liệu *"${doc.title}"*.`,
-        `- **Gợi ý ghi nhớ:** Hãy đối chiếu khái niệm này với ví dụ hoặc định nghĩa đi kèm ngay trong cùng mục tại ${pageTag}.`,
-      ].join('\n'),
+      answerMarkdown: lines.join('\n'),
       suggestedFollowUps: [
         `Cho ví dụ minh họa về đoạn này tại trang PDF ${safePage}?`,
         `Nội dung ở trang ${safePage} liên quan gì đến các phần trước?`,
@@ -705,9 +842,11 @@ async function explainSelection({ userId, docId, selectedText, pdfPageNumber }) 
   };
 
   const aiResult = await generateStructuredJson({
-    systemPrompt:
-      'Bạn là gia sư AI. Hãy giải thích đoạn văn bản sinh viên vừa bôi đen trên trang PDF bằng tiếng Việt dễ hiểu, kèm ví dụ hoặc ý nghĩa học thuật dựa trên ngữ cảnh xung quanh trang đó.',
-    userPrompt: `Tài liệu: "${doc.title}"\nTrang PDF đang đọc: ${safePage}\nĐoạn bôi đen: "${selectedText}"\n\nNgữ cảnh xung quanh:\n${contextText || '(Không có thêm ngữ cảnh)'}`,
+    systemPrompt: [
+      'Bạn là gia sư AI. Hãy giải thích đoạn văn bản sinh viên vừa bôi đen trên trang PDF bằng tiếng Việt rõ ràng, kèm ví dụ hoặc ý nghĩa học thuật dựa trên ngữ cảnh xung quanh trang đó.',
+      getLevelPromptInstruction(safeLevel),
+    ].join('\n'),
+    userPrompt: `Tài liệu: "${doc.title}"\nMức độ giải thích: ${safeLevel}\nTrang PDF đang đọc: ${safePage}\nĐoạn bôi đen: "${selectedText}"\n\nNgữ cảnh xung quanh:\n${contextText || '(Không có thêm ngữ cảnh)'}`,
     schema,
     fallbackFn: fallbackExplain,
   });
@@ -729,6 +868,10 @@ async function explainSelection({ userId, docId, selectedText, pdfPageNumber }) 
     .filter(Boolean)
     .slice(0, 3);
 
+  const confidenceScore = surroundingChunks.length > 0 ? 88 : 65;
+  const confidenceLevel = surroundingChunks.length > 0 ? 'HIGH' : 'MEDIUM';
+  const messageId = `msg_${crypto.randomBytes(6).toString('hex')}`;
+
   await AiReadingSession.findOneAndUpdate(
     { userId, documentId: doc._id },
     {
@@ -742,15 +885,20 @@ async function explainSelection({ userId, docId, selectedText, pdfPageNumber }) 
               isAnsweredInBook: true,
               citations,
               suggestedFollowUps: [],
+              explanationLevel: safeLevel,
               createdAt: new Date(),
             },
             {
+              messageId,
               role: 'ASSISTANT',
               mode: 'EXPLAIN_SELECTION',
               content: answerMarkdown,
               isAnsweredInBook: true,
               citations,
               suggestedFollowUps,
+              explanationLevel: safeLevel,
+              confidenceLevel,
+              confidenceScore,
               createdAt: new Date(),
             },
           ],
@@ -765,6 +913,281 @@ async function explainSelection({ userId, docId, selectedText, pdfPageNumber }) 
     answerMarkdown,
     citations,
     suggestedFollowUps,
+    messageId,
+    explanationLevel: safeLevel,
+    confidenceLevel,
+    confidenceScore,
+  };
+}
+
+/**
+ * Record human-in-the-loop quality feedback (UP/DOWN + issueType) on an AI message.
+ */
+async function submitMessageFeedback({
+  userId,
+  docId,
+  messageId,
+  messageIndex,
+  rating,
+  issueType = null,
+  comment = '',
+}) {
+  const session = await AiReadingSession.findOne({ userId, documentId: docId });
+  if (!session) {
+    throw new AppError('Không tìm thấy phiên học tập AI', 404, 'SESSION_NOT_FOUND');
+  }
+
+  let target = null;
+  if (messageId) {
+    target = session.messages.find((m) => m.messageId && m.messageId === messageId) || null;
+  }
+  if (!target && messageIndex !== undefined && messageIndex !== null) {
+    const idx = Number(messageIndex);
+    if (Number.isInteger(idx) && idx >= 0 && idx < session.messages.length) {
+      target = session.messages[idx];
+    }
+  }
+
+  if (!target) {
+    throw new AppError('Không tìm thấy tin nhắn AI để ghi nhận phản hồi', 404, 'MESSAGE_NOT_FOUND');
+  }
+
+  target.feedback = {
+    rating,
+    issueType: rating === 'DOWN' ? issueType || 'OTHER' : null,
+    comment: String(comment || '').trim(),
+    updatedAt: new Date(),
+  };
+
+  session.markModified('messages');
+  await session.save();
+
+  return {
+    messageId: target.messageId || '',
+    feedback: target.feedback,
+  };
+}
+
+function buildDeterministicWholeBookSummary({ doc, chapterDetails, maxPage }) {
+  const firstOverviews = chapterDetails
+    .slice(0, 3)
+    .map((c) => c.overview)
+    .filter(Boolean);
+
+  const bookOverview =
+    firstOverviews.length > 0
+      ? `Tài liệu "${doc.title}" (${chapterDetails.length} phần/chương trọng tâm, tổng ${maxPage} trang PDF) hệ thống hóa các kiến thức cốt lõi sau: ${firstOverviews.join(' ')}`
+      : `Tổng quan toàn sách "${doc.title}" gồm ${chapterDetails.length} chương (tổng ${maxPage} trang PDF).`;
+
+  const coreThemes = chapterDetails.slice(0, 5).map((ch) => {
+    const primaryTerm = Array.isArray(ch.keyTerms) && ch.keyTerms[0] ? ch.keyTerms[0] : null;
+    const primaryPoint = Array.isArray(ch.keyPoints) && ch.keyPoints[0] ? ch.keyPoints[0] : null;
+    return {
+      theme: (primaryTerm?.term || ch.chapterTitle || doc.title).slice(0, 100),
+      description: (
+        primaryTerm?.definition ||
+        primaryPoint?.point ||
+        ch.overview ||
+        `Chủ đề trọng tâm trong ${ch.chapterTitle}`
+      ).slice(0, 240),
+      pdfPageNumber: clampPage(
+        primaryTerm?.pdfPageNumber || primaryPoint?.pdfPageNumber || ch.pdfPageStart,
+        1,
+        maxPage
+      ),
+    };
+  });
+
+  const learningRoadmap = chapterDetails.map(
+    (ch, idx) =>
+      `Bước ${idx + 1}: Đọc hiểu "${ch.chapterTitle}" (Trang PDF ${ch.pdfPageStart}–${ch.pdfPageEnd}) và ôn lại các thuật ngữ chính.`
+  );
+  if (learningRoadmap.length > 0) {
+    learningRoadmap.push(
+      `Bước ${learningRoadmap.length + 1}: Hệ thống hóa kiến thức toàn tài liệu bằng bộ Flashcard và bài Quiz kiểm tra tự đánh giá.`
+    );
+  }
+
+  return {
+    bookOverview,
+    coreThemes,
+    learningRoadmap,
+  };
+}
+
+/**
+ * Summarize the whole book by leveraging cached per-chapter summaries (AiChapterCache)
+ * and synthesizing a structured book-level overview, core themes, and learning roadmap.
+ */
+async function summarizeWholeBook({ docId }) {
+  const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
+  if (!doc) {
+    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
+  }
+
+  const chapters = Array.isArray(doc.chapters) ? doc.chapters : [];
+  const chapterDetails = [];
+
+  if (chapters.length > 0) {
+    const bodyChapters = chapters.filter((c) => Number(c.chapterIndex) >= 1);
+    const selectedChapters = (bodyChapters.length > 0 ? bodyChapters : chapters).slice(0, 8);
+
+    for (const ch of selectedChapters) {
+      try {
+        const sum = await summarizeChapter({
+          docId: doc._id,
+          chapterIndex: ch.chapterIndex,
+        });
+        chapterDetails.push({
+          chapterIndex: Number(ch.chapterIndex),
+          chapterTitle: ch.title,
+          overview: String(sum.overview || '').trim(),
+          pdfPageStart: ch.pdfPageStart,
+          pdfPageEnd: ch.pdfPageEnd,
+          keyPoints: Array.isArray(sum.keyPoints) ? sum.keyPoints : [],
+          keyTerms: Array.isArray(sum.keyTerms) ? sum.keyTerms : [],
+        });
+      } catch (err) {
+        chapterDetails.push({
+          chapterIndex: Number(ch.chapterIndex),
+          chapterTitle: ch.title,
+          overview: `Nội dung chương "${ch.title}" (Trang PDF ${ch.pdfPageStart}–${ch.pdfPageEnd}).`,
+          pdfPageStart: ch.pdfPageStart,
+          pdfPageEnd: ch.pdfPageEnd,
+          keyPoints: [],
+          keyTerms: [],
+        });
+      }
+    }
+  } else {
+    const chunks = await DocumentChunk.find({ documentId: doc._id })
+      .sort({ chunkIndex: 1 })
+      .limit(12)
+      .lean();
+    if (chunks.length === 0) {
+      throw new AppError(
+        'Tài liệu chưa có danh sách chương hoặc dữ liệu văn bản. Vui lòng lập chỉ mục trước.',
+        400,
+        'NO_CHAPTERS'
+      );
+    }
+
+    const synthChapter = {
+      chapterIndex: 0,
+      title: doc.title,
+      pdfPageStart: chunks[0].pdfPageStart || 1,
+      pdfPageEnd: chunks[chunks.length - 1].pdfPageEnd || chunks[0].pdfPageStart || 1,
+    };
+    const synthSummary = buildDeterministicChapterSummary({
+      doc,
+      chapter: synthChapter,
+      chunks,
+    });
+    chapterDetails.push({
+      chapterIndex: 0,
+      chapterTitle: doc.title,
+      overview: synthSummary.overview,
+      pdfPageStart: synthChapter.pdfPageStart,
+      pdfPageEnd: synthChapter.pdfPageEnd,
+      keyPoints: synthSummary.keyPoints,
+      keyTerms: synthSummary.keyTerms,
+    });
+  }
+
+  const maxChapterPage = chapterDetails.reduce(
+    (maxP, ch) => Math.max(maxP, Number(ch.pdfPageEnd) || 1),
+    1
+  );
+  const maxPage = Math.max(1, Number(doc.pageCount) || maxChapterPage);
+
+  const chapterContext = chapterDetails
+    .map(
+      (ch) =>
+        `[Chương ${ch.chapterIndex}: ${ch.chapterTitle} | Trang PDF ${ch.pdfPageStart}-${ch.pdfPageEnd}]\nTóm tắt: ${ch.overview}\nÝ chính: ${(ch.keyPoints || [])
+          .slice(0, 3)
+          .map((kp) => `${kp.point} (Tr.${kp.pdfPageNumber})`)
+          .join('; ')}`
+    )
+    .join('\n\n')
+    .slice(0, 18000);
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      bookOverview: { type: 'STRING' },
+      coreThemes: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            theme: { type: 'STRING' },
+            description: { type: 'STRING' },
+            pdfPageNumber: { type: 'INTEGER' },
+          },
+          required: ['theme', 'description', 'pdfPageNumber'],
+        },
+      },
+      learningRoadmap: {
+        type: 'ARRAY',
+        items: { type: 'STRING' },
+      },
+    },
+    required: ['bookOverview', 'coreThemes', 'learningRoadmap'],
+  };
+
+  const fallbackBook = () =>
+    buildDeterministicWholeBookSummary({ doc, chapterDetails, maxPage });
+
+  const generated = await generateStructuredJson({
+    systemPrompt:
+      'Bạn là trợ lý học thuật AI. Dựa trên tóm tắt từng chương được cung cấp, hãy tổng hợp tóm tắt toàn sách bằng tiếng Việt học thuật gồm: bookOverview (tổng quan mạch lạc), coreThemes (các chủ đề cốt lõi kèm pdfPageNumber chính xác), và learningRoadmap (lộ trình học tập từng bước). Không bịa đặt ngoài nội dung đã cung cấp.',
+    userPrompt: `Tài liệu: "${doc.title}" (${maxPage} trang PDF)\n\nTóm tắt các chương:\n${chapterContext}`,
+    schema,
+    fallbackFn: fallbackBook,
+  });
+
+  const fallbackData = fallbackBook();
+  const bookOverview =
+    String(generated?.bookOverview || '').trim() || fallbackData.bookOverview;
+
+  let coreThemes = (Array.isArray(generated?.coreThemes) ? generated.coreThemes : [])
+    .filter((t) => t?.theme && t?.description)
+    .slice(0, 6)
+    .map((t) => ({
+      theme: String(t.theme).trim(),
+      description: String(t.description).trim(),
+      pdfPageNumber: clampPage(t.pdfPageNumber, 1, maxPage),
+    }));
+  if (coreThemes.length === 0) {
+    coreThemes = fallbackData.coreThemes;
+  }
+
+  let learningRoadmap = (Array.isArray(generated?.learningRoadmap)
+    ? generated.learningRoadmap
+    : []
+  )
+    .map((step) => String(step || '').trim())
+    .filter(Boolean)
+    .slice(0, 8);
+  if (learningRoadmap.length === 0) {
+    learningRoadmap = fallbackData.learningRoadmap;
+  }
+
+  const chapterSummaries = chapterDetails.map((ch) => ({
+    chapterIndex: ch.chapterIndex,
+    chapterTitle: ch.chapterTitle,
+    overview: ch.overview,
+    pdfPageStart: ch.pdfPageStart,
+    pdfPageEnd: ch.pdfPageEnd,
+  }));
+
+  return {
+    documentId: String(doc._id),
+    title: doc.title,
+    bookOverview,
+    coreThemes,
+    learningRoadmap,
+    chapterSummaries,
   };
 }
 
@@ -1083,12 +1506,575 @@ async function getSessionHistory({ userId, docId }) {
   };
 }
 
+function buildDeterministicFlashcards({ doc, chunks, count }) {
+  const cards = [];
+  const seenKeys = new Set();
+
+  // Pass 1: extract Term: Definition lines
+  for (const chunk of chunks) {
+    const lines = String(chunk.content || '').split(/\r?\n/);
+    for (const line of lines) {
+      const defMatch = line.match(/^([A-Za-zÀ-ỹ0-9\s\-()/]{3,60})\s*[:\-–]\s*(.{15,240})$/);
+      if (defMatch) {
+        const term = defMatch[1].trim();
+        const definition = defMatch[2].trim();
+        const key = term.toLowerCase();
+        if (!seenKeys.has(key)) {
+          seenKeys.add(key);
+          cards.push({
+            front: `Khái niệm "${term}" là gì và có vai trò như thế nào?`,
+            back: definition,
+            hint: `Xem định nghĩa tại Trang PDF ${chunk.pdfPageStart}${
+              chunk.printedPageLabel ? ` (trang in ${chunk.printedPageLabel})` : ''
+            }.`,
+            pdfPageNumber: chunk.pdfPageStart,
+            printedPageLabel: chunk.printedPageLabel || '',
+          });
+        }
+      }
+      if (cards.length >= count) break;
+    }
+    if (cards.length >= count) break;
+  }
+
+  // Pass 2: extract informative sentences
+  if (cards.length < count) {
+    const sentenceEntries = [];
+    for (const chunk of chunks) {
+      for (const sentence of splitSentences(chunk.content)) {
+        if (sentence.length >= 25 && sentence.length <= 280) {
+          sentenceEntries.push({
+            sentence,
+            pdfPageNumber: chunk.pdfPageStart,
+            printedPageLabel: chunk.printedPageLabel || '',
+          });
+        }
+      }
+    }
+
+    const step = Math.max(1, Math.floor(sentenceEntries.length / Math.max(1, count)));
+    for (let i = 0; i < sentenceEntries.length && cards.length < count; i += step) {
+      const entry = sentenceEntries[i];
+      const key = entry.sentence.slice(0, 60).toLowerCase();
+      if (seenKeys.has(key)) continue;
+      seenKeys.add(key);
+
+      const words = entry.sentence.split(/\s+/);
+      const topicLead = words.slice(0, Math.min(8, words.length)).join(' ').replace(/[,:;.]+$/, '');
+      cards.push({
+        front: `Theo tài liệu "${doc.title}" (Tr. PDF ${entry.pdfPageNumber}), nội dung cốt lõi về "${topicLead}..." là gì?`,
+        back: entry.sentence,
+        hint: `Gợi ý từ khóa mở đầu: "${words.slice(0, Math.min(4, words.length)).join(' ')}..." (Trang PDF ${entry.pdfPageNumber}).`,
+        pdfPageNumber: entry.pdfPageNumber,
+        printedPageLabel: entry.printedPageLabel,
+      });
+    }
+  }
+
+  // Pass 3: guarantee at least 1 card even for very short synthetic PDFs
+  if (cards.length === 0 && chunks.length > 0) {
+    const fallbackCount = Math.min(count, chunks.length);
+    for (let i = 0; i < fallbackCount; i += 1) {
+      const ch = chunks[i];
+      const rawText = String(ch.content || '').replace(/\s+/g, ' ').trim();
+      cards.push({
+        front: `Trình bày nội dung trọng tâm tại Trang PDF ${ch.pdfPageStart} của "${doc.title}"?`,
+        back: rawText.slice(0, 260) || `Kiến thức trọng tâm tại Trang PDF ${ch.pdfPageStart}.`,
+        hint: `Tham chiếu trực tiếp Trang PDF ${ch.pdfPageStart}.`,
+        pdfPageNumber: ch.pdfPageStart,
+        printedPageLabel: ch.printedPageLabel || '',
+      });
+    }
+  }
+
+  return { cards: cards.slice(0, count) };
+}
+
+/**
+ * Generate interactive study flashcards grounded to exact PDF pages.
+ */
+async function generateFlashcards({ docId, chapterIndex = null, count = 6 }) {
+  const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
+  if (!doc) {
+    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
+  }
+
+  const safeCount = Math.min(15, Math.max(2, Number(count) || 6));
+  const hasChapterFilter =
+    chapterIndex !== null && chapterIndex !== undefined && chapterIndex !== '';
+
+  const queryFilter = { documentId: doc._id };
+  if (hasChapterFilter) {
+    queryFilter.chapterIndex = Number(chapterIndex);
+  }
+
+  let chunks = await DocumentChunk.find(queryFilter).sort({ chunkIndex: 1 }).lean();
+  if (chunks.length === 0 && hasChapterFilter) {
+    chunks = await DocumentChunk.find({ documentId: doc._id }).sort({ chunkIndex: 1 }).lean();
+  }
+  if (chunks.length === 0) {
+    throw new AppError('Tài liệu chưa có dữ liệu để tạo flashcard', 400, 'CHUNKS_NOT_READY');
+  }
+
+  if (!hasChapterFilter) {
+    const bodyChunks = chunks.filter((c) => (c.chapterIndex || 0) >= 1);
+    if (bodyChunks.length > 0) {
+      chunks = bodyChunks;
+    }
+  }
+
+  const step = Math.max(1, Math.floor(chunks.length / 10));
+  const sampledChunks = [];
+  for (let i = 0; i < chunks.length && sampledChunks.length < 10; i += step) {
+    sampledChunks.push(chunks[i]);
+  }
+
+  const contextText = sampledChunks
+    .map(
+      (c) =>
+        `[pdfPageStart: ${c.pdfPageStart} | pdfPageEnd: ${c.pdfPageEnd} | printed: ${
+          c.printedPageLabel || 'N/A'
+        }]\n${c.content}`
+    )
+    .join('\n\n')
+    .slice(0, 18000);
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      cards: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            front: { type: 'STRING' },
+            back: { type: 'STRING' },
+            hint: { type: 'STRING' },
+            pdfPageNumber: { type: 'INTEGER' },
+          },
+          required: ['front', 'back', 'hint', 'pdfPageNumber'],
+        },
+      },
+    },
+    required: ['cards'],
+  };
+
+  const generated = await generateStructuredJson({
+    systemPrompt: `Bạn là trợ lý ôn tập đại học. Hãy tạo chính xác ${safeCount} thẻ Flashcard học thuật bằng tiếng Việt bám sát tài liệu được cung cấp. Mỗi thẻ gồm front (câu hỏi/khái niệm gợi nhớ ngắn gọn), back (câu trả lời rõ ràng, chính xác theo sách), hint (gợi ý ngắn không lộ toàn bộ đáp án), và pdfPageNumber PHẢI nằm trong phạm vi [pdfPageStart..pdfPageEnd] của đoạn tương ứng.`,
+    userPrompt: `Tài liệu: "${doc.title}"\nSố lượng flashcard: ${safeCount}\n\nNội dung:\n${contextText}`,
+    schema,
+    fallbackFn: () =>
+      buildDeterministicFlashcards({ doc, chunks: sampledChunks, count: safeCount }),
+  });
+
+  const rawCards = Array.isArray(generated?.cards) ? generated.cards : [];
+  let cards = rawCards
+    .filter((c) => c?.front && c?.back)
+    .slice(0, safeCount)
+    .map((c, idx) => {
+      const candidatePage = Number(c.pdfPageNumber);
+      const matchedChunk = findMatchingChunkForPage(sampledChunks, candidatePage);
+      const fallbackChunk = sampledChunks[idx % sampledChunks.length];
+      const pdfPageNumber = matchedChunk ? candidatePage : fallbackChunk.pdfPageStart;
+      const printedPageLabel =
+        (matchedChunk || fallbackChunk)?.printedPageLabel || '';
+
+      return {
+        cardId: `fc_${idx + 1}_${crypto.randomBytes(2).toString('hex')}`,
+        front: String(c.front).trim(),
+        back: String(c.back).trim(),
+        hint:
+          String(c.hint || '').trim() ||
+          `Xem lại nội dung tại Trang PDF ${pdfPageNumber}.`,
+        pdfPageNumber,
+        printedPageLabel,
+      };
+    });
+
+  if (cards.length === 0) {
+    const det = buildDeterministicFlashcards({
+      doc,
+      chunks: sampledChunks,
+      count: safeCount,
+    });
+    cards = det.cards.map((c, idx) => ({
+      cardId: `fc_${idx + 1}_${crypto.randomBytes(2).toString('hex')}`,
+      front: c.front,
+      back: c.back,
+      hint: c.hint,
+      pdfPageNumber: c.pdfPageNumber,
+      printedPageLabel: c.printedPageLabel || '',
+    }));
+  }
+
+  return {
+    documentId: String(doc._id),
+    chapterIndex: hasChapterFilter ? Number(chapterIndex) : null,
+    totalCards: cards.length,
+    cards,
+  };
+}
+
+function enforceCompareDocumentAccess(doc, user) {
+  try {
+    const m3Service = require('../m3-digital/m3.service');
+    if (m3Service && typeof m3Service.enforceDocumentAccess === 'function') {
+      m3Service.enforceDocumentAccess(doc, user);
+    }
+  } catch (err) {
+    if (err instanceof AppError) {
+      throw err;
+    }
+  }
+
+  const isStaff = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
+  const isUploader =
+    user?._id && doc.uploadedById && String(doc.uploadedById) === String(user._id);
+  if (isStaff || isUploader) {
+    return;
+  }
+
+  if (doc.isRevoked) {
+    throw new AppError(
+      doc.revokedReason
+        ? `Tài liệu "${doc.title}" đã bị thu hồi quyền truy cập: ${doc.revokedReason}`
+        : `Tài liệu "${doc.title}" đã bị thu hồi quyền truy cập`,
+      403,
+      'DOC_REVOKED'
+    );
+  }
+
+  const now = new Date();
+  if (doc.availableFrom && new Date(doc.availableFrom) > now) {
+    throw new AppError(
+      `Tài liệu "${doc.title}" chưa đến thời gian mở truy cập`,
+      403,
+      'DOC_NOT_YET_AVAILABLE'
+    );
+  }
+  if (doc.availableUntil && new Date(doc.availableUntil) < now) {
+    throw new AppError(
+      `Tài liệu "${doc.title}" đã hết hạn truy cập`,
+      403,
+      'DOC_EXPIRED'
+    );
+  }
+  if (
+    Array.isArray(doc.allowedRoles) &&
+    doc.allowedRoles.length > 0 &&
+    (!user || !doc.allowedRoles.includes(user.role))
+  ) {
+    throw new AppError(
+      'Vai trò tài khoản của bạn không nằm trong nhóm được cấp quyền đọc tài liệu này',
+      403,
+      'DOC_ROLE_FORBIDDEN'
+    );
+  }
+}
+
+function buildDeterministicDocComparison({ topic, perDocEvidence }) {
+  const tokenFreqAcrossDocs = new Map();
+  const perDocTokenSets = [];
+
+  const documentBreakdown = perDocEvidence.map((ev) => {
+    const combinedText = ev.retrievedChunks.map((c) => c.content).join(' ');
+    const docTokens = new Set(extractContentTokens(combinedText));
+    perDocTokenSets.push(docTokens);
+    for (const tok of docTokens) {
+      tokenFreqAcrossDocs.set(tok, (tokenFreqAcrossDocs.get(tok) || 0) + 1);
+    }
+
+    const bestSnippet =
+      ev.topCitations[0]?.quoteSnippet ||
+      String(ev.retrievedChunks[0]?.content || '').replace(/\s+/g, ' ').trim().slice(0, 220);
+
+    const keyPerspective =
+      ev.topCitations.length > 0
+        ? `Tài liệu "${ev.doc.title}" đề cập tới chủ đề "${topic}" tại Trang PDF ${ev.topCitations
+            .map((c) => c.pdfPageNumber)
+            .join(', ')}: ${bestSnippet}`
+        : `Tài liệu "${ev.doc.title}" hiện chưa có đoạn văn bản phù hợp trực tiếp với chủ đề "${topic}".`;
+
+    return {
+      documentId: String(ev.doc._id),
+      title: ev.doc.title,
+      keyPerspective,
+      citations: ev.topCitations,
+    };
+  });
+
+  const sharedTokens = Array.from(tokenFreqAcrossDocs.entries())
+    .filter(([, count]) => count >= 2)
+    .map(([tok]) => tok)
+    .slice(0, 8);
+
+  const commonPoints = [];
+  if (sharedTokens.length > 0) {
+    commonPoints.push(
+      `Các tài liệu cùng chia sẻ nhóm thuật ngữ/khái niệm cốt lõi liên quan đến "${topic}": ${sharedTokens.join(', ')}.`
+    );
+  }
+  const docsWithEvidence = perDocEvidence.filter((ev) => ev.topCitations.length > 0);
+  if (docsWithEvidence.length >= 2) {
+    commonPoints.push(
+      `Cả ${docsWithEvidence.length} tài liệu đều cung cấp dẫn chứng trực tiếp trong văn bản cho phép đối chiếu theo từng trang PDF.`
+    );
+  }
+  if (commonPoints.length === 0) {
+    commonPoints.push(
+      `Các tài liệu được chọn cùng thuộc kho học liệu số SmartLib để tham chiếu xoay quanh chủ đề "${topic}".`
+    );
+  }
+
+  const differences = documentBreakdown.map((item, idx) => {
+    const ev = perDocEvidence[idx];
+    const pageSummary =
+      item.citations.length > 0
+        ? `tập trung tại Trang PDF ${item.citations.map((c) => c.pdfPageNumber).join(', ')}`
+        : 'chưa tìm thấy dẫn chứng chi tiết cho chủ đề này';
+    const docTypeTag = ev.doc.docType ? ` (${ev.doc.docType})` : '';
+    return `**${item.title}**${docTypeTag}: ${pageSummary} — nhấn mạnh góc tiếp cận riêng theo ngữ cảnh giáo trình.`;
+  });
+
+  const synthesisLines = [
+    `### Tổng hợp đối chiếu chủ đề: "${topic}"`,
+    '',
+    `Đã truy xuất ngữ cảnh từ **${perDocEvidence.length} tài liệu số** để so sánh quan điểm và dẫn chứng:`,
+    '',
+    ...documentBreakdown.map(
+      (item, idx) =>
+        `${idx + 1}. **${item.title}**: ${item.keyPerspective}`
+    ),
+  ];
+
+  return {
+    synthesisMarkdown: synthesisLines.join('\n'),
+    commonPoints,
+    differences,
+    documentBreakdown,
+  };
+}
+
+/**
+ * Cross-document grounded AI comparison across 2..4 digital documents.
+ */
+async function compareDocuments({ user, documentIds = [], topic }) {
+  const uniqueIds = Array.from(
+    new Set(
+      (Array.isArray(documentIds) ? documentIds : [])
+        .map((id) => String(id || '').trim())
+        .filter(Boolean)
+    )
+  );
+
+  if (uniqueIds.length < 2) {
+    throw new AppError(
+      'Cần chọn ít nhất 2 tài liệu khác nhau để đối chiếu',
+      400,
+      'INVALID_COMPARE_DOCS'
+    );
+  }
+
+  const docsRaw = await DigitalDocument.find({ _id: { $in: uniqueIds } })
+    .select('-embedding')
+    .lean();
+  if (docsRaw.length !== uniqueIds.length) {
+    throw new AppError('Một hoặc nhiều tài liệu không tồn tại', 404, 'DOCUMENT_NOT_FOUND');
+  }
+
+  const docMap = new Map(docsRaw.map((d) => [String(d._id), d]));
+  const docs = uniqueIds.map((id) => docMap.get(id)).filter(Boolean);
+
+  for (const doc of docs) {
+    enforceCompareDocumentAccess(doc, user);
+  }
+
+  const cleanTopic = String(topic || '').trim();
+  const queryEmbedding = await embedText(cleanTopic);
+
+  const perDocEvidence = [];
+  for (const doc of docs) {
+    const chunks = await DocumentChunk.find({ documentId: doc._id })
+      .sort({ chunkIndex: 1 })
+      .lean();
+
+    const ranked =
+      chunks.length > 0
+        ? hybridRankChunks({
+            queryText: cleanTopic,
+            queryEmbedding,
+            items: chunks,
+            getText: (c) => c.content,
+            getEmbedding: (c) => c.embedding,
+            topK: 4,
+          })
+        : [];
+
+    const retrievedChunks = ranked.map((r) => r.item);
+    const topCitations = [];
+    const seenPages = new Set();
+    for (const entry of ranked) {
+      const ch = entry.item;
+      if (!ch || seenPages.has(ch.pdfPageStart)) continue;
+      seenPages.add(ch.pdfPageStart);
+      const snippet =
+        splitSentences(ch.content)[0] ||
+        String(ch.content || '').replace(/\s+/g, ' ').trim();
+      topCitations.push({
+        pdfPageNumber: ch.pdfPageStart,
+        printedPageLabel: ch.printedPageLabel || '',
+        quoteSnippet: snippet.slice(0, 200),
+      });
+      if (topCitations.length >= 3) break;
+    }
+
+    perDocEvidence.push({
+      doc,
+      ranked,
+      retrievedChunks,
+      topCitations,
+    });
+  }
+
+  const evidenceContext = perDocEvidence
+    .map(
+      (ev, idx) =>
+        `=== TÀI LIỆU ${idx + 1} | documentId: ${ev.doc._id} | Tiêu đề: "${ev.doc.title}" ===\n` +
+        (ev.retrievedChunks.length > 0
+          ? ev.retrievedChunks
+              .map(
+                (c) =>
+                  `[pdfPageStart: ${c.pdfPageStart} | pdfPageEnd: ${c.pdfPageEnd} | printed: ${
+                    c.printedPageLabel || 'N/A'
+                  }]\n${c.content}`
+              )
+              .join('\n---\n')
+          : '(Chưa có đoạn văn bản chỉ mục cho tài liệu này)')
+    )
+    .join('\n\n')
+    .slice(0, 22000);
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      synthesisMarkdown: { type: 'STRING' },
+      commonPoints: { type: 'ARRAY', items: { type: 'STRING' } },
+      differences: { type: 'ARRAY', items: { type: 'STRING' } },
+      documentBreakdown: {
+        type: 'ARRAY',
+        items: {
+          type: 'OBJECT',
+          properties: {
+            documentId: { type: 'STRING' },
+            keyPerspective: { type: 'STRING' },
+            citations: {
+              type: 'ARRAY',
+              items: {
+                type: 'OBJECT',
+                properties: {
+                  pdfPageNumber: { type: 'INTEGER' },
+                  printedPageLabel: { type: 'STRING' },
+                  quoteSnippet: { type: 'STRING' },
+                },
+                required: ['pdfPageNumber', 'printedPageLabel', 'quoteSnippet'],
+              },
+            },
+          },
+          required: ['documentId', 'keyPerspective', 'citations'],
+        },
+      },
+    },
+    required: ['synthesisMarkdown', 'commonPoints', 'differences', 'documentBreakdown'],
+  };
+
+  const fallbackCompare = () =>
+    buildDeterministicDocComparison({ topic: cleanTopic, perDocEvidence });
+
+  const generated = await generateStructuredJson({
+    systemPrompt: [
+      'Bạn là trợ lý nghiên cứu học thuật AI chuyên đối chiếu đa tài liệu.',
+      'QUY TẮC NGHIÊM NGẶT:',
+      '1. CHỈ sử dụng nội dung từ các đoạn ngữ cảnh của từng tài liệu được cung cấp.',
+      '2. Phân tích rõ điểm tương đồng (commonPoints), điểm khác biệt/bổ sung (differences), và góc nhìn chính của từng tài liệu (documentBreakdown) theo đúng documentId.',
+      '3. Mỗi citation PHẢI có pdfPageNumber nằm đúng trong [pdfPageStart..pdfPageEnd] của tài liệu tương ứng.',
+      '4. Trình bày tiếng Việt học thuật, rõ ràng, synthesisMarkdown chuẩn Markdown.',
+    ].join('\n'),
+    userPrompt: `Chủ đề đối chiếu: "${cleanTopic}"\n\nNgữ cảnh truy xuất từ các tài liệu:\n${evidenceContext}`,
+    schema,
+    fallbackFn: fallbackCompare,
+  });
+
+  const fallbackData = fallbackCompare();
+  const rawBreakdownList = Array.isArray(generated?.documentBreakdown)
+    ? generated.documentBreakdown
+    : [];
+  const rawBreakdownMap = new Map(
+    rawBreakdownList
+      .filter((item) => item?.documentId)
+      .map((item) => [String(item.documentId).trim(), item])
+  );
+
+  const documentBreakdown = perDocEvidence.map((ev, idx) => {
+    const idStr = String(ev.doc._id);
+    const rawItem = rawBreakdownMap.get(idStr) || rawBreakdownList[idx] || null;
+    let validatedCitations = validateCitationsAgainstChunks(
+      rawItem?.citations,
+      ev.retrievedChunks
+    );
+    if (validatedCitations.length === 0 && ev.topCitations.length > 0) {
+      validatedCitations = ev.topCitations;
+    }
+
+    const fallbackItem = fallbackData.documentBreakdown[idx];
+    return {
+      documentId: idStr,
+      title: ev.doc.title,
+      keyPerspective:
+        String(rawItem?.keyPerspective || '').trim() || fallbackItem.keyPerspective,
+      citations: validatedCitations,
+    };
+  });
+
+  const commonPoints = (Array.isArray(generated?.commonPoints)
+    ? generated.commonPoints
+    : []
+  )
+    .map((s) => String(s || '').trim())
+    .filter(Boolean)
+    .slice(0, 6);
+
+  const differences = (Array.isArray(generated?.differences)
+    ? generated.differences
+    : []
+  )
+    .map((s) => String(s || '').trim())
+    .filter(Boolean)
+    .slice(0, 6);
+
+  return {
+    topic: cleanTopic,
+    synthesisMarkdown:
+      String(generated?.synthesisMarkdown || '').trim() ||
+      fallbackData.synthesisMarkdown,
+    commonPoints: commonPoints.length > 0 ? commonPoints : fallbackData.commonPoints,
+    differences: differences.length > 0 ? differences : fallbackData.differences,
+    documentBreakdown,
+  };
+}
+
 module.exports = {
   summarizeChapter,
+  summarizeWholeBook,
   askDocumentQuestion,
   explainSelection,
+  submitMessageFeedback,
   generateQuiz,
   submitQuiz,
+  generateFlashcards,
+  compareDocuments,
   getSessionHistory,
   validateCitationsAgainstChunks,
+  computeGroundingConfidence,
+  getLevelPromptInstruction,
+  formatDeterministicLevelPrefix,
 };

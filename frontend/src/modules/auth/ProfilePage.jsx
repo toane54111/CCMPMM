@@ -17,6 +17,7 @@ import {
 import {
   CameraOutlined,
   EditOutlined,
+  KeyOutlined,
   SafetyCertificateOutlined,
   UserOutlined,
   WalletOutlined,
@@ -47,6 +48,9 @@ export default function ProfilePage() {
   const [editOpen, setEditOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
   const [form] = Form.useForm();
+  const [pwdOpen, setPwdOpen] = useState(false);
+  const [savingPwd, setSavingPwd] = useState(false);
+  const [pwdForm] = Form.useForm();
 
   if (!user) return null;
 
@@ -97,6 +101,23 @@ export default function ProfilePage() {
     }
   };
 
+  const handleChangePassword = async (values) => {
+    setSavingPwd(true);
+    try {
+      await axiosClient.patch('/auth/change-password', {
+        currentPassword: values.currentPassword,
+        newPassword: values.newPassword,
+      });
+      message.success('Đổi mật khẩu thành công!');
+      pwdForm.resetFields();
+      setPwdOpen(false);
+    } catch (err) {
+      message.error(err.message || 'Không thể đổi mật khẩu');
+    } finally {
+      setSavingPwd(false);
+    }
+  };
+
   return (
     <div className="max-w-5xl mx-auto space-y-6">
       <div>
@@ -120,9 +141,14 @@ export default function ProfilePage() {
               </Space>
             }
             extra={
-              <Button size="small" icon={<EditOutlined />} onClick={openEditModal}>
-                Sửa
-              </Button>
+              <Space size="small">
+                <Button size="small" icon={<KeyOutlined />} onClick={() => setPwdOpen(true)}>
+                  Đổi mật khẩu
+                </Button>
+                <Button size="small" icon={<EditOutlined />} onClick={openEditModal}>
+                  Sửa
+                </Button>
+              </Space>
             }
           >
             {/* Avatar Header Strip */}
@@ -237,6 +263,55 @@ export default function ProfilePage() {
           </Form.Item>
           <Form.Item name="department" label="Khoa / Đơn vị">
             <Input placeholder="VD: Khoa Công nghệ Thông tin" />
+          </Form.Item>
+        </Form>
+      </Modal>
+
+      <Modal
+        open={pwdOpen}
+        onCancel={() => !savingPwd && setPwdOpen(false)}
+        title="Đổi mật khẩu Tài khoản"
+        onOk={() => pwdForm.submit()}
+        confirmLoading={savingPwd}
+        okText="Cập nhật mật khẩu"
+        cancelText="Hủy"
+        destroyOnClose
+      >
+        <Form form={pwdForm} layout="vertical" onFinish={handleChangePassword}>
+          <Form.Item
+            name="currentPassword"
+            label="Mật khẩu hiện tại"
+            rules={[{ required: true, message: 'Vui lòng nhập mật khẩu hiện tại' }]}
+          >
+            <Input.Password />
+          </Form.Item>
+          <Form.Item
+            name="newPassword"
+            label="Mật khẩu mới (tối thiểu 6 ký tự)"
+            rules={[
+              { required: true, message: 'Vui lòng nhập mật khẩu mới' },
+              { min: 6, message: 'Mật khẩu mới phải có ít nhất 6 ký tự' },
+            ]}
+          >
+            <Input.Password />
+          </Form.Item>
+          <Form.Item
+            name="confirmPassword"
+            label="Xác nhận mật khẩu mới"
+            dependencies={['newPassword']}
+            rules={[
+              { required: true, message: 'Vui lòng xác nhận mật khẩu mới' },
+              ({ getFieldValue }) => ({
+                validator(_, value) {
+                  if (!value || getFieldValue('newPassword') === value) {
+                    return Promise.resolve();
+                  }
+                  return Promise.reject(new Error('Mật khẩu xác nhận không khớp'));
+                },
+              }),
+            ]}
+          >
+            <Input.Password />
           </Form.Item>
         </Form>
       </Modal>

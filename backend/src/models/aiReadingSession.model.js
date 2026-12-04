@@ -11,12 +11,34 @@ const citationSchema = new mongoose.Schema(
 
 const messageSchema = new mongoose.Schema(
   {
+    messageId: { type: String, default: '' },
     role: { type: String, enum: ['USER', 'ASSISTANT'], required: true },
     mode: { type: String, enum: ['QA', 'EXPLAIN_SELECTION', 'QUIZ'], default: 'QA' },
     content: { type: String, required: true },
     isAnsweredInBook: { type: Boolean, default: true },
     citations: { type: [citationSchema], default: [] },
     suggestedFollowUps: { type: [String], default: [] },
+    explanationLevel: {
+      type: String,
+      enum: ['BASIC', 'INTERMEDIATE', 'ADVANCED'],
+      default: 'INTERMEDIATE',
+    },
+    confidenceLevel: {
+      type: String,
+      enum: ['HIGH', 'MEDIUM', 'LOW', 'NONE'],
+      default: 'HIGH',
+    },
+    confidenceScore: { type: Number, default: null },
+    feedback: {
+      rating: { type: String, enum: ['UP', 'DOWN', null], default: null },
+      issueType: {
+        type: String,
+        enum: ['WRONG_CITATION', 'INCOMPLETE', 'INACCURATE', 'OTHER', null],
+        default: null,
+      },
+      comment: { type: String, default: '' },
+      updatedAt: { type: Date, default: null },
+    },
     createdAt: { type: Date, default: Date.now },
   },
   { _id: false }

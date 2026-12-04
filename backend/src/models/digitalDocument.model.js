@@ -44,6 +44,21 @@ const digitalDocumentSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    isbn: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    publisher: {
+      type: String,
+      default: '',
+      trim: true,
+    },
+    language: {
+      type: String,
+      default: 'vi',
+      trim: true,
+    },
     linkedBookTitleId: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'BookTitle',
@@ -86,6 +101,67 @@ const digitalDocumentSchema = new mongoose.Schema(
       type: Number,
       default: 10,
       min: 1,
+    },
+    versionNumber: {
+      type: Number,
+      default: 1,
+      min: 1,
+    },
+    versionNote: {
+      type: String,
+      default: '',
+    },
+    parentDocumentId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DigitalDocument',
+      default: null,
+      index: true,
+    },
+    previousVersionId: {
+      type: mongoose.Schema.Types.ObjectId,
+      ref: 'DigitalDocument',
+      default: null,
+    },
+    isLatestVersion: {
+      type: Boolean,
+      default: true,
+      index: true,
+    },
+    isArchived: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    isRevoked: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    revokedReason: {
+      type: String,
+      default: '',
+    },
+    availableFrom: {
+      type: Date,
+      default: null,
+    },
+    availableUntil: {
+      type: Date,
+      default: null,
+    },
+    allowedRoles: {
+      type: [String],
+      default: [],
+    },
+    allowedDepartments: {
+      type: [String],
+      default: [],
+    },
+    qualityDiagnostics: {
+      textCoverageRatio: { type: Number, default: 1 },
+      emptyPageCount: { type: Number, default: 0 },
+      isLikelyScannedPdf: { type: Boolean, default: false },
+      warningMessage: { type: String, default: '' },
     },
     chapters: {
       type: [chapterSchema],

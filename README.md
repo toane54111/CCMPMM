@@ -5,18 +5,18 @@
 ---
 
 ## Kiến trúc & Công nghệ
-- **Frontend**: React 18 (Vite), Ant Design 5, TailwindCSS, TanStack Query, Socket.IO Client, `react-pdf` (`pdfjs-dist`), `qrcode.react`, `html5-qrcode`.
-- **Backend**: Node.js (CommonJS), Express.js, Mongoose 8, Zod, Socket.IO, `node-cron`, `multer`, `pdfjs-dist`, `pdf-lib`, `mammoth`, `@google/genai`.
-- **Database**: MongoDB (tương thích cả **Standalone** `mongodb://127.0.0.1:27017/smartlib_ck` và **MongoDB Atlas / Replica Set** thông qua `withSafeTransaction` + Unique Partial Indexes + Hybrid Cosine/BM25 Engine).
+- **Frontend**: React 18 (Vite), Ant Design 5, TailwindCSS, Giao diện Sáng/Tối đồng bộ (`ThemeContext` — Light/Dark Mode), TanStack Query, Socket.IO Client, `react-pdf` (`pdfjs-dist`), `qrcode.react`, `html5-qrcode`.
+- **Backend**: Node.js (CommonJS), Express.js, Mongoose 8 (**19 Mongoose models**, bao gồm `AuditLog` và dịch vụ kiểm toán `audit.service.js`), Zod, Socket.IO, `node-cron`, `multer`, `pdfjs-dist`, `pdf-lib`, `mammoth`, `@google/genai`.
+- **Database**: MongoDB (**19 thực thể**, tương thích cả **Standalone** `mongodb://127.0.0.1:27017/smartlib_ck` và **MongoDB Atlas / Replica Set** thông qua `withSafeTransaction` + Unique Partial Indexes + Hybrid Cosine/BM25 Engine).
 
 ---
 
 ## 5 Phân hệ Nghiệp vụ
-1. **M1 — Kho sách & Quy trình Mượn/Trả QR**: Tách `BookTitle` & `BookCopy`, thẻ QR động 60s, đặt giữ sách online theo giờ mở cửa, trả lẻ từng cuốn, tính phí trễ hạn bỏ Chủ nhật & ngày lễ cùng trần phạt, sổ nợ `FineLedger`.
+1. **Auth & M1 — Kho sách & Quy trình Mượn/Trả QR**: Tách `BookTitle` & `BookCopy`, thẻ QR động 60s, đổi mật khẩu an toàn (`PATCH /auth/change-password`), gợi ý học liệu cá nhân hóa (`GET /books/recommendations`), lọc sách thiếu Metadata (`?missingMetadata=true`), AI gợi ý phân loại & từ khóa (`POST /books/ai-autofill`), đặt giữ sách online theo giờ mở cửa, trả lẻ từng cuốn, cron nhắc hạn trả trước 24h (`LOAN_DUE_SOON`), tính phí trễ hạn bỏ Chủ nhật & ngày lễ cùng trần phạt, sổ nợ `FineLedger`.
 2. **M2 — Sơ đồ Đặt chỗ Không gian Tự học theo Ca**: Bản đồ SVG 3 tầng realtime (`Socket.IO`), chặn trùng lịch cá nhân & thành viên nhóm ở tầng DB, check-in QR nhóm tối thiểu 2 người, cron thu hồi `NO_SHOW` sau 15 phút, điểm uy tín & tự động dời phòng khi bảo trì.
-3. **M3 — Kho Tài liệu số & Trình đọc PDF Trực tuyến**: Chống trùng SHA-256, phân quyền 3 cấp (`PUBLIC_PREVIEW`, `STREAM_ONLY` kèm watermark động, `ALLOW_DOWNLOAD`), liên kết sách giấy - bản số, Split-Screen PDF Bridge (`goToPdfPage`).
-4. **M4 — AI Trợ lý Đọc hiểu & Trích dẫn Số trang (RAG)**: Bóc tách chuẩn `pdfPageNumber` vật lý (khắc phục lệch mục lục La Mã), tóm tắt chương có cache, hỏi đáp kèm trích dẫn nhảy đúng trang & từ chối ngoài phạm vi, tạo Quiz trắc nghiệm sửa sai theo trang.
-5. **M5 — AI Gợi ý Sách từ Đề cương & Phân hệ Thủ thư/Thống kê**: Bóc tách đề cương `.pdf`/`.docx`/`.txt`, đối chiếu đa tầng kho thư viện (còn kệ / ngày dự kiến trả / bản PDF số / sách thay thế), log nhu cầu thiếu sách, cấu hình `SystemPolicy` động & Dashboard thống kê.
+3. **M3 — Kho Tài liệu số & Trình đọc PDF Trực tuyến**: Chống trùng SHA-256, Metadata mở rộng (`ISBN`, `NXB`, `Ngôn ngữ`), quản lý phiên bản không phá hủy (`v+1`, giữ nguyên tiến độ đọc cũ), phân quyền 3 cấp (`PUBLIC_PREVIEW`, `STREAM_ONLY` kèm watermark động, `ALLOW_DOWNLOAD`) kết hợp phân quyền theo vai trò/khoa/thời hạn & thu hồi tức thì (`isRevoked`), phát hiện PDF bản scan ít chữ (`qualityDiagnostics`), giới hạn tần suất stream/tải & nhật ký truy cập (`AuditLog`), liên kết sách giấy - bản số, Split-Screen PDF Bridge (`goToPdfPage`) và Modal Đối chiếu Đa tài liệu bằng AI (`POST /ai-reader/compare`).
+4. **M4 — AI Trợ lý Đọc hiểu & Trích dẫn Số trang (RAG)**: Bóc tách chuẩn `pdfPageNumber` vật lý (khắc phục lệch mục lục La Mã), giải thích thích ứng 3 trình độ (`Cơ bản / Trung cấp / Chuyên sâu`), điểm độ tin cậy trích dẫn (`confidenceLevel` / `confidenceScore`), phản hồi chất lượng câu trả lời 👍/👎 (`POST /ai-reader/:docId/feedback`), hỏi đáp kèm trích dẫn nhảy đúng trang & từ chối ngoài phạm vi, tóm tắt chương có cache & tóm tắt toàn sách kèm xuất ghi chú `.md`, tạo Quiz trắc nghiệm sửa sai theo trang và Tab Flashcard tương tác gắn trang PDF.
+5. **M5 — AI Gợi ý Sách từ Đề cương & Phân hệ Thủ thư/Thống kê**: Bóc tách đề cương `.pdf`/`.docx`/`.txt`, đối chiếu đa tầng kho thư viện (còn kệ / ngày dự kiến trả / bản PDF số / sách thay thế), dự báo số lượng sách cần mua bổ sung theo công thức định lượng (`0.5×Miss + Waitlist + Cao tải`), tra cứu số liệu bằng ngôn ngữ tự nhiên an toàn (`POST /admin/analytics/natural-query`), thống kê chất lượng Trợ lý AI (`aiQualityStats`), xuất báo cáo `.CSV` chuẩn UTF-8 BOM, cấu hình `SystemPolicy` động & Dashboard điều hành.
 
 ---
 
@@ -108,29 +108,36 @@ Lệnh này **an toàn khi chạy lại nhiều lần (idempotent)** và sẽ t�
 | Sinh viên 3 | `sv3@smartlib.edu.vn` (`23110003`) | `User@123` |
 
 ### Checklist test nhanh giao diện Web
-1. **M1 — Kho sách & Quầy POS QR 60s**:
-   - Đăng nhập **Sinh viên 1** → mở nút **Thẻ QR 60s** ở góc trên (hoặc vào trang Hồ sơ) để copy *Demo Token*, đồng thời thử **Đặt giữ sách** ở trang *Mượn & Đặt giữ sách*.
-   - Đăng nhập **Thủ thư** → vào **Quầy POS Mượn/Trả** → dùng Scanner chế độ *Demo Token Picker* để quét thẻ sinh viên, quét/chọn mã vạch sách để xuất phiếu mượn, trả lẻ từng cuốn và kiểm tra sổ phạt `FineLedger`.
+1. **Auth & M1 — Kho sách, Gợi ý Cá nhân hóa & Quầy POS QR 60s**:
+   - Chuyển đổi giao diện **Light / Dark Mode** (`ThemeContext`) trên thanh Header; vào **Hồ sơ cá nhân** thử **Đổi mật khẩu** (`PATCH /auth/change-password`) và mở **Thẻ QR 60s** để copy *Demo Token*.
+   - Đăng nhập **Sinh viên 1** → xem dải **Gợi ý học liệu cá nhân hóa** (`GET /books/recommendations`) tại trang *Kho sách*, và thử **Đặt giữ sách** ở trang *Mượn & Đặt giữ sách* (hệ thống có cron tự động nhắc hạn trả trước 24h `LOAN_DUE_SOON`).
+   - Đăng nhập **Thủ thư** → vào **Quản lý Kho sách** thử bộ lọc **Thiếu Metadata** (`?missingMetadata=true`) và nút **AI Gợi ý Phân loại & Từ khóa** (`POST /books/ai-autofill`); vào **Quầy POS Mượn/Trả** dùng *Demo Token Picker* để xuất phiếu mượn, trả lẻ từng cuốn và kiểm tra `FineLedger`.
 2. **M2 — Sơ đồ Đặt chỗ SVG Realtime 3 Tầng**:
    - Mở 2 tab/cửa sổ ẩn danh (tab 1 đăng nhập **SV1**, tab 2 đăng nhập **SV2**) cùng vào **Đặt chỗ Tự học**.
    - SV1 đặt 1 ghế đơn hoặc phòng nhóm (mời SV2) → tab của SV2 tự đổi màu trạng thái **Realtime** không cần F5; thử đặt trùng ca sẽ bị chặn; vào **Kiosk Check-in Không gian** (vai trò Thủ thư) để quét check-in.
-3. **M3 & M4 — Trình đọc PDF Watermark & AI RAG**:
-   - Vào **Tài liệu số & AI Đọc hiểu**, mở cuốn *Giáo trình Hệ Điều Hành & Kiến trúc Máy tính* → kiểm tra watermark động chéo trang.
-   - Ở panel **Trợ lý AI Đọc hiểu**, hỏi: `"Process Control Block (PCB) và Context Switch hoạt động như thế nào?"` → bấm vào chip trích dẫn **Trang PDF 7** để trình đọc tự nhảy tới trang 7 và tô sáng đoạn gốc.
-   - Thử hỏi câu ngoài giáo trình (ví dụ: `"Cách nấu phở bò Hà Nội?"`) để kiểm chứng cơ chế chống ảo giác (*Ngoài phạm vi tài liệu*).
-   - Thử thêm tab **Tóm tắt Chương** và **Quiz ôn tập**.
-4. **M5 — AI Gợi ý theo Đề cương & Quản trị**:
-   - Vào **AI Gợi ý theo Đề cương**, tải lên các file mẫu có sẵn trong `backend/seeds/samples/` (`syllabus_it301_operating_systems.pdf`, `syllabus_se402_software_ai.txt`, `syllabus_mk205_demand_gap.txt`) để xem gợi ý 3 tầng (Còn sẵn trên kệ / Bản số PDF đọc ngay / Thiếu trong kho).
-   - Đăng nhập **Admin** để thử thay đổi **Chính sách Hệ thống** (phí phạt, giờ mở cửa, ngưỡng uy tín) và xem **Thống kê Điều hành**.
+3. **M3 & M4 — Quản trị Tài liệu số, Watermark & Trợ lý AI Đọc hiểu Thích ứng**:
+   - Tại **Tài liệu số & AI Đọc hiểu** (vai trò **Thủ thư/Admin**), kiểm tra Metadata mở rộng (`ISBN`, `NXB`, `Ngôn ngữ`), cảnh báo PDF bản scan ít chữ (`qualityDiagnostics`), tải lên **Phiên bản mới (`v+1`)** không làm mất tiến độ đọc cũ, thiết lập phân quyền vai trò/khoa/thời hạn hoặc **Thu hồi tức thì (`isRevoked`)**, xem **Nhật ký truy cập (`AuditLog`)**, và mở Modal **Đối chiếu Đa tài liệu bằng AI** (`POST /ai-reader/compare`).
+   - Mở cuốn *Giáo trình Hệ Điều Hành & Kiến trúc Máy tính* → kiểm tra watermark động chéo trang; ở panel **Trợ lý AI Đọc hiểu**, chọn trình độ giải thích (`Cơ bản / Trung cấp / Chuyên sâu`) rồi hỏi: `"Process Control Block (PCB) và Context Switch hoạt động như thế nào?"` → kiểm tra nhãn **Độ tin cậy trích dẫn** (`confidenceLevel` / `confidenceScore`), gửi phản hồi 👍/👎 (`POST /ai-reader/:docId/feedback`), và bấm chip **Trang PDF 7** để nhảy tới đúng trang.
+   - Thử hỏi câu ngoài giáo trình (ví dụ: `"Cách nấu phở bò Hà Nội?"`) để kiểm chứng chống ảo giác; trải nghiệm thêm **Tóm tắt Chương / Toàn sách**, nút **Xuất ghi chú `.md`**, **Quiz ôn tập** và **Tab Flashcard tương tác** gắn số trang PDF.
+4. **M5 — AI Gợi ý theo Đề cương, Truy vấn Ngôn ngữ Tự nhiên & Quản trị**:
+   - Vào **AI Gợi ý theo Đề cương**, tải lên các file mẫu trong `backend/seeds/samples/` (`syllabus_it301_operating_systems.pdf`, `syllabus_se402_software_ai.txt`, `syllabus_mk205_demand_gap.txt`) để xem gợi ý 3 tầng (Còn sẵn trên kệ / Bản số PDF đọc ngay / Thiếu trong kho).
+   - Đăng nhập **Thủ thư / Admin** vào **Thống kê Điều hành** để thử **Tra cứu số liệu bằng ngôn ngữ tự nhiên an toàn** (`POST /admin/analytics/natural-query`), xem bảng **Dự báo mua bổ sung định lượng** (`0.5×Miss + Waitlist + Cao tải`), thẻ **Thống kê Chất lượng Trợ lý AI** (`aiQualityStats`), bấm **Xuất báo cáo `.CSV`** (UTF-8 BOM), và thay đổi **Chính sách Hệ thống** động.
 
 ---
 
-## Chạy Bộ Test Tự động (12 Bẫy Nghiệp vụ Lõi)
+## Chạy Bộ Test Tự động (16 Bẫy & Kịch bản Nghiệp vụ Lõi `[T1]`–`[T16]`)
 Tại thư mục `backend/`, chạy:
 ```bash
 npm test
 ```
-Lệnh này chạy `node --test tests/business-logic.test.js` với `supertest` kiểm tra đủ 12 bẫy nghiệp vụ (giữ sách ngoài giờ mở cửa, chặn quá quota/REFERENCE_ONLY, QR động 60s hết hạn, trả lẻ + ngày lễ + trần phạt, gia hạn bị chặn bởi waitlist, race condition `Promise.all` 5 request đồng thời chỉ 1 thắng `409 Conflict`, chống phân thân nhóm, check-in 2 người & `NO_SHOW`, auto-relocate bảo trì phòng, PDF SHA-256 + watermark, RAG trích dẫn trang + out-of-scope, Syllabus 3 tầng).
+Lệnh này chạy `node --test tests/business-logic.test.js` với `supertest` kiểm tra tự động trọn vẹn **16 bẫy & kịch bản nghiệp vụ lõi (`16/16 pass`)**:
+- **`[T1]`–`[T5]` (M1 — Mượn/Trả & Sổ phạt)**: Giữ sách ngoài giờ mở cửa & cron xả giữ quá hạn (`[T1]`); chặn mượn trùng đầu sách, `REFERENCE_ONLY`, quá quota, nợ quá hạn/vượt trần phạt (`[T2]`); thẻ QR động 60s chống giả mạo/hết hạn (`[T3]`); trả lẻ không cần QR sinh viên, tính phạt trừ Chủ nhật & ngày lễ kèm trần phạt `fineCapPercent` & thanh toán `FineLedger`/VietQR (`[T4]`); chặn gia hạn khi hết lượt, quá hạn hoặc có hàng đợi `WAITLISTED` (`[T5]`).
+- **`[T6]`–`[T9]` (M2 — Không gian Tự học & Concurrency)**: Chống race condition `Promise.all` 5 request đồng thời chỉ 1 thắng `201` và 4 nhận `409 Conflict` (`[T6]`); chống phân thân thành viên nhóm qua `participantIds` Multikey Index (`[T7]`); phòng nhóm yêu cầu check-in đủ 2 QR khác nhau & cron `NO_SHOW` trừ điểm uy tín/cấm đặt chỗ (`[T8]`); bảo trì khẩn cấp tự động dời sang phòng tương đương `SPACE_RELOCATED` (`[T9]`).
+- **`[T10]`–`[T12]` (M3, M4, M5 — Cốt lõi Tài liệu số & AI)**: Cắt trang `PUBLIC_PREVIEW`, chặn tải `STREAM_ONLY` kèm watermark & chống trùng SHA-256 (`[T10]`); AI RAG trích dẫn chính xác `pdfPageNumber` vật lý sau trang La Mã & từ chối câu hỏi ngoài phạm vi (`[T11]`); đối chiếu đề cương 3 tầng + tăng `demandMissCount` + áp dụng `SystemPolicy` động tức thì (`[T12]`).
+- **`[T13]` (M3 Nâng cao — Versioning, ACL & AuditLog)**: Metadata mở rộng (`ISBN`, `publisher`, `language`), nâng cấp phiên bản không phá hủy (`v+1` bảo toàn tiến độ đọc), phân quyền vai trò/khoa/thời hạn, thu hồi tức thì (`isRevoked`) và ghi nhận `AuditLog` qua `audit.service.js`.
+- **`[T14]` (M4 Nâng cao — Adaptive RAG, Flashcards & Multi-Doc Compare)**: Giải thích thích ứng 3 trình độ, điểm độ tin cậy trích dẫn (`confidenceLevel` / `confidenceScore`), phản hồi 👍/👎, tóm tắt toàn sách, sinh Flashcard gắn trang PDF và đối chiếu đa tài liệu (`POST /ai-reader/compare`).
+- **`[T15]` (M5 Nâng cao — NL Analytics, Dự báo Định lượng & CSV)**: Tra cứu thống kê bằng ngôn ngữ tự nhiên an toàn, công thức dự báo mua bổ sung (`0.5×Miss + Waitlist + Cao tải`), thống kê `aiQualityStats` và xuất báo cáo `.CSV` chuẩn UTF-8 BOM.
+- **`[T16]` (M1 & Auth Nâng cao)**: Gợi ý học liệu cá nhân hóa, AI tự động gợi ý phân loại & từ khóa sách, lọc sách thiếu Metadata, cron nhắc hạn trả trước 24h (`LOAN_DUE_SOON`) và đổi mật khẩu an toàn (`PATCH /auth/change-password`).
 
 > Lưu ý: Sau khi chạy `npm test`, nên chạy lại `npm run seed` nếu muốn đưa dữ liệu DB về trạng thái demo ban đầu sạch sẽ.
 

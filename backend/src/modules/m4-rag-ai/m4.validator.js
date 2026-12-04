@@ -15,14 +15,46 @@ const summarizeChapterSchema = z.object({
   chapterIndex: z.coerce.number().int().min(0),
 });
 
+const explanationLevelEnum = z.enum(['BASIC', 'INTERMEDIATE', 'ADVANCED']);
+
 const askSchema = z.object({
   question: z.string().trim().min(2, 'Câu hỏi tối thiểu 2 ký tự').max(1500),
   chapterIndex: z.coerce.number().int().min(0).nullable().optional(),
+  level: explanationLevelEnum.optional().default('INTERMEDIATE'),
 });
 
 const explainSelectionSchema = z.object({
   selectedText: z.string().trim().min(2, 'Vui lòng chọn đoạn văn bản cần giải thích').max(4000),
   pdfPageNumber: z.coerce.number().int().min(1).default(1),
+  level: explanationLevelEnum.optional().default('INTERMEDIATE'),
+});
+
+const feedbackSchema = z
+  .object({
+    messageId: z.string().trim().optional(),
+    messageIndex: z.coerce.number().int().min(0).optional(),
+    rating: z.enum(['UP', 'DOWN']),
+    issueType: z
+      .enum(['WRONG_CITATION', 'INCOMPLETE', 'INACCURATE', 'OTHER'])
+      .nullable()
+      .optional(),
+    comment: z.string().trim().max(500).optional().default(''),
+  })
+  .refine((v) => Boolean(v.messageId) || v.messageIndex !== undefined, {
+    message: 'Cần cung cấp messageId hoặc messageIndex',
+  });
+
+const flashcardsSchema = z.object({
+  chapterIndex: z.coerce.number().int().min(0).nullable().optional(),
+  count: z.coerce.number().int().min(2).max(15).default(6),
+});
+
+const compareDocsSchema = z.object({
+  documentIds: z
+    .array(z.string().regex(/^[a-fA-F0-9]{24}$/, 'documentId không hợp lệ'))
+    .min(2, 'Chọn ít nhất 2 tài liệu để đối chiếu')
+    .max(4, 'Tối đa 4 tài liệu mỗi lần đối chiếu'),
+  topic: z.string().trim().min(2, 'Vui lòng nhập chủ đề cần đối chiếu').max(500),
 });
 
 const generateQuizSchema = z.object({
@@ -50,6 +82,9 @@ module.exports = {
   summarizeChapterSchema,
   askSchema,
   explainSelectionSchema,
+  feedbackSchema,
+  flashcardsSchema,
+  compareDocsSchema,
   generateQuizSchema,
   submitQuizSchema,
 };

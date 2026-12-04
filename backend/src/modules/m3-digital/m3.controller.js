@@ -1,5 +1,6 @@
 const fs = require('fs');
 const { sendSuccess, asyncHandler } = require('../../shared/utils/apiResponse');
+const { logAudit } = require('../../shared/services/audit.service');
 const m3Service = require('./m3.service');
 
 function buildInlineContentDisposition(fileName) {
@@ -32,7 +33,7 @@ function parseByteRange(rangeHeader, totalSize) {
 }
 
 const listDocs = asyncHandler(async (req, res) => {
-  const result = await m3Service.listDigitalDocs(req.query);
+  const result = await m3Service.listDigitalDocs(req.query, req.user);
   return sendSuccess(res, result, 'Lấy danh sách tài liệu số thành công');
 });
 
@@ -51,6 +52,7 @@ const uploadDoc = asyncHandler(async (req, res) => {
     file: req.file,
     body: req.body,
     user: req.user,
+    req,
   });
   return sendSuccess(
     res,
@@ -58,6 +60,37 @@ const uploadDoc = asyncHandler(async (req, res) => {
     'Tải lên tài liệu PDF thành công, đang tiến hành lập chỉ mục AI',
     201
   );
+});
+
+const updateDoc = asyncHandler(async (req, res) => {
+  const updated = await m3Service.updateDigitalDoc(req.params.id, req.body, req.user, req);
+  return sendSuccess(res, updated, 'Cập nhật thông tin tài liệu thành công');
+});
+
+const uploadDocVersion = asyncHandler(async (req, res) => {
+  const created = await m3Service.createDocumentVersion({
+    docId: req.params.id,
+    file: req.file,
+    body: req.body,
+    user: req.user,
+    req,
+  });
+  return sendSuccess(
+    res,
+    created,
+    'Tải lên phiên bản mới thành công, đang tiến hành lập chỉ mục AI',
+    201
+  );
+});
+
+const listDocVersions = asyncHandler(async (req, res) => {
+  const result = await m3Service.listDocumentVersions(req.params.id);
+  return sendSuccess(res, result, 'Lấy lịch sử phiên bản tài liệu thành công');
+});
+
+const getDocAccessLogs = asyncHandler(async (req, res) => {
+  const result = await m3Service.getDocumentAccessLogs(req.params.id);
+  return sendSuccess(res, result, 'Lấy nhật ký truy cập tài liệu thành công');
 });
 
 const streamDoc = asyncHandler(async (req, res) => {
@@ -85,6 +118,17 @@ const streamDoc = asyncHandler(async (req, res) => {
 
   if (!req.headers.range || (range && range.start === 0)) {
     m3Service.recordDocumentView(req.params.id);
+    logAudit({
+      actorId: req.user?._id || null,
+      action: 'DOC_STREAM',
+      targetType: 'DigitalDocument',
+      targetId: payload.doc._id,
+      metadata: {
+        isPreview: Boolean(payload.isPreview),
+        hasRangeHeader: Boolean(req.headers.range),
+      },
+      req,
+    });
   }
 
   if (range && range.invalid) {
@@ -114,7 +158,18 @@ const streamDoc = asyncHandler(async (req, res) => {
 });
 
 const downloadDoc = asyncHandler(async (req, res) => {
-  const payload = await m3Service.getDownloadPayload(req.params.id);
+  const payload = await m3Service.getDownloadPayload(req.params.id, req.user);
+
+  logAudit({
+    actorId: req.user?._id || null,
+    action: 'DOC_DOWNLOAD',
+    targetType: 'DigitalDocument',
+    targetId: payload.doc._id,
+    metadata: {
+      fileName: payload.fileName,
+    },
+    req,
+  });
 
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', buildAttachmentContentDisposition(payload.fileName));
@@ -138,6 +193,10 @@ module.exports = {
   getBookOptions,
   getDocDetail,
   uploadDoc,
+  updateDoc,
+  uploadDocVersion,
+  listDocVersions,
+  getDocAccessLogs,
   streamDoc,
   downloadDoc,
   getProgress,

@@ -12,12 +12,17 @@ const docIdParamSchema = z.object({
   id: objectIdSchema,
 });
 
+const optionalDateSchema = z.union([z.null(), z.literal(''), z.coerce.date()]).optional();
+
 const listDocsQuerySchema = z.object({
   docType: z.enum(['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE']).optional(),
   category: z.string().trim().optional(),
   accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD']).optional(),
   search: z.string().trim().optional(),
   linkedBookTitleId: objectIdSchema.optional(),
+  language: z.string().trim().optional(),
+  includeArchived: z.string().optional(),
+  includeRevoked: z.string().optional(),
   page: z.coerce.number().int().min(1).default(1),
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
@@ -47,13 +52,59 @@ const createDocBodySchema = z.object({
   docType: z.enum(['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE']).default('TEXTBOOK'),
   category: z.string().trim().min(1, 'Vui lòng nhập danh mục tài liệu').max(120),
   publishYear: z
-    .union([z.coerce.number().int().min(1900).max(2100), z.literal('')])
+    .union([z.null(), z.literal(''), z.coerce.number().int().min(1900).max(2100)])
     .optional(),
   description: z.string().trim().max(4000).optional().default(''),
   keywords: z.any().optional(),
+  isbn: z.string().trim().max(40).optional().default(''),
+  publisher: z.string().trim().max(200).optional().default(''),
+  language: z.string().trim().max(30).optional().default('vi'),
   linkedBookTitleId: z.union([objectIdSchema, z.literal(''), z.null()]).optional(),
   accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD']).default('STREAM_ONLY'),
   previewPageLimit: z.coerce.number().int().min(1).max(100).default(10),
+  allowedRoles: z.any().optional(),
+  allowedDepartments: z.any().optional(),
+  availableFrom: optionalDateSchema,
+  availableUntil: optionalDateSchema,
+  versionNote: z.string().trim().max(500).optional().default(''),
+});
+
+const updateDocBodySchema = z.object({
+  title: z.string().trim().min(2, 'Tiêu đề tài liệu phải có ít nhất 2 ký tự').max(300).optional(),
+  authors: z.any().optional(),
+  docType: z.enum(['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE']).optional(),
+  category: z.string().trim().min(1, 'Vui lòng nhập danh mục tài liệu').max(120).optional(),
+  publishYear: z
+    .union([z.null(), z.literal(''), z.coerce.number().int().min(1900).max(2100)])
+    .optional(),
+  description: z.string().trim().max(4000).optional(),
+  keywords: z.any().optional(),
+  isbn: z.string().trim().max(40).optional(),
+  publisher: z.string().trim().max(200).optional(),
+  language: z.string().trim().max(30).optional(),
+  linkedBookTitleId: z.union([objectIdSchema, z.literal(''), z.null()]).optional(),
+  accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD']).optional(),
+  previewPageLimit: z.union([z.null(), z.literal(''), z.coerce.number().int().min(1).max(100)]).optional(),
+  versionNote: z.string().trim().max(500).optional(),
+  allowedRoles: z.any().optional(),
+  allowedDepartments: z.any().optional(),
+  availableFrom: optionalDateSchema,
+  availableUntil: optionalDateSchema,
+  isRevoked: z.boolean().optional(),
+  revokedReason: z.string().trim().max(500).optional(),
+});
+
+const createVersionBodySchema = z.object({
+  title: z
+    .union([z.literal(''), z.string().trim().min(2, 'Tiêu đề tài liệu phải có ít nhất 2 ký tự').max(300)])
+    .optional(),
+  versionNote: z.string().trim().max(500).optional().default(''),
+  accessLevel: z
+    .union([z.literal(''), z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD'])])
+    .optional(),
+  previewPageLimit: z
+    .union([z.null(), z.literal(''), z.coerce.number().int().min(1).max(100)])
+    .optional(),
 });
 
 module.exports = {
@@ -61,4 +112,6 @@ module.exports = {
   listDocsQuerySchema,
   updateProgressSchema,
   createDocBodySchema,
+  updateDocBodySchema,
+  createVersionBodySchema,
 };

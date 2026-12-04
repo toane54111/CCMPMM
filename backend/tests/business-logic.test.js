@@ -20,7 +20,7 @@ const app = require('../src/app');
 const { generateStudentQrToken } = require('../src/shared/utils/qrToken');
 const { computeReservationExpiry, formatLocalDate } = require('../src/shared/utils/datePolicy');
 const { embedText } = require('../src/shared/services/aiProvider.service');
-const { expireOverdueReservations } = require('../src/modules/m1-loans/m1.cron');
+const { expireOverdueReservations, remindDueSoonLoans } = require('../src/modules/m1-loans/m1.cron');
 const { runNoShowSweep } = require('../src/modules/m2-spaces/m2.service');
 const { triggerDocumentIngestion } = require('../src/modules/m4-rag-ai');
 
@@ -37,7 +37,9 @@ const {
   ShiftTemplate,
   SpaceBooking,
   DigitalDocument,
+  ReadingProgress,
   Notification,
+  AuditLog,
 } = models;
 
 const createdTestFiles = [];
@@ -1072,4 +1074,425 @@ test('[T12] AI Syllabus Matcher returns IN_STOCK shelf, OUT_OF_STOCK earliestRet
     });
   assert.equal(coBlocked.status, 400);
   assert.equal(coBlocked.body.errorCode, 'BORROW_LIMIT_EXCEEDED');
+});
+
+test('[T13] M3 Metadata, Non-destructive Versioning, Revocation/Expiry ACL & AuditLog', async () => {
+  const v1Buf = await createSamplePdfBytes([
+    'Operating Systems Notes Page 1',
+    'Process scheduling overview',
+    'Memory management overview',
+  ]);
+  const v2Buf = await createSamplePdfBytes([
+    'Operating Systems Notes v2 Page 1',
+    'Updated Process Control Block PCB and Context Switch',
+    'Updated Deadlock prevention',
+    'Updated Virtual Memory',
+  ]);
+
+  // 1) Upload v1 with rich metadata
+  const upV1 = await request(app)
+    .post('/api/v1/digital-docs')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .field('title', 'Bài giảng Hệ điều hành (Phiên bản kiểm thử)')
+    .field('category', 'Hệ điều hành')
+    .field('docType', 'LECTURE_NOTES')
+    .field('accessLevel', 'STREAM_ONLY')
+    .field('isbn', '978-604-999-001')
+    .field('publisher', 'NXB Đại học Quốc gia')
+    .field('language', 'vi')
+    .attach('file', v1Buf, 'os-notes-v1.pdf');
+
+  assert.equal(upV1.status, 201, `Upload v1 failed: ${JSON.stringify(upV1.body)}`);
+  const v1 = upV1.body.data;
+  assert.equal(v1.isbn, '978-604-999-001');
+  assert.equal(v1.publisher, 'NXB Đại học Quốc gia');
+  assert.equal(v1.language, 'vi');
+  assert.equal(v1.versionNumber, 1);
+  createdTestFiles.push(path.join(env.storagePdfsDir, v1.fileStorageKey));
+
+  // 2) Save sv1 reading progress on v1
+  const progRes = await request(app)
+    .put(`/api/v1/digital-docs/${v1._id}/progress`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ lastReadPage: 2 });
+  assert.equal(progRes.status, 200);
+  assert.equal(progRes.body.data.lastReadPage, 2);
+
+  // 3) Upload non-destructive v2
+  const upV2 = await request(app)
+    .post(`/api/v1/digital-docs/${v1._id}/versions`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .field('versionNote', 'Bổ sung chương PCB & Deadlock')
+    .attach('file', v2Buf, 'os-notes-v2.pdf');
+
+  assert.equal(upV2.status, 201, `Upload v2 failed: ${JSON.stringify(upV2.body)}`);
+  const v2 = upV2.body.data;
+  assert.equal(v2.versionNumber, 2);
+  assert.equal(v2.isLatestVersion, true);
+  assert.equal(String(v2.previousVersionId), String(v1._id));
+  createdTestFiles.push(path.join(env.storagePdfsDir, v2.fileStorageKey));
+
+  // 4) Verify v1 ReadingProgress for sv1 is still preserved
+  const v1Progress = await ReadingProgress.findOne({
+    userId: ctx.users.sv1._id,
+    documentId: v1._id,
+  }).lean();
+  assert.ok(v1Progress, 'Expected v1 ReadingProgress for sv1 to be preserved');
+  assert.equal(v1Progress.lastReadPage, 2);
+
+  // 5) Default list shows v2 and hides archived v1; versions endpoint returns [v2, v1]
+  const listRes = await request(app)
+    .get('/api/v1/digital-docs')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(listRes.status, 200);
+  const listedIds = (listRes.body.data.items || []).map((d) => String(d._id));
+  assert.ok(listedIds.includes(String(v2._id)), 'Expected v2 in default digital-docs list');
+  assert.ok(!listedIds.includes(String(v1._id)), 'Expected archived v1 to be hidden by default');
+
+  const verRes = await request(app)
+    .get(`/api/v1/digital-docs/${v2._id}/versions`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(verRes.status, 200);
+  assert.equal(verRes.body.data.items.length, 2);
+  assert.equal(String(verRes.body.data.items[0]._id), String(v2._id));
+  assert.equal(String(verRes.body.data.items[1]._id), String(v1._id));
+
+  // 6) Revoke v2 -> sv1 stream blocked with 403 DOC_REVOKED
+  const revokeRes = await request(app)
+    .patch(`/api/v1/digital-docs/${v2._id}`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ isRevoked: true, revokedReason: 'Hết hạn bản quyền thử nghiệm' });
+  assert.equal(revokeRes.status, 200);
+  assert.equal(revokeRes.body.data.isRevoked, true);
+
+  const revokedStream = await request(app)
+    .get(`/api/v1/digital-docs/${v2._id}/stream`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(revokedStream.status, 403);
+  assert.equal(revokedStream.body.errorCode, 'DOC_REVOKED');
+
+  // 7) Un-revoke and set expired availableUntil -> sv1 stream blocked with 403 DOC_EXPIRED
+  const expireRes = await request(app)
+    .patch(`/api/v1/digital-docs/${v2._id}`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({
+      isRevoked: false,
+      availableUntil: new Date(Date.now() - 3600 * 1000).toISOString(),
+    });
+  assert.equal(expireRes.status, 200);
+
+  const expiredStream = await request(app)
+    .get(`/api/v1/digital-docs/${v2._id}/stream`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(expiredStream.status, 403);
+  assert.equal(expiredStream.body.errorCode, 'DOC_EXPIRED');
+
+  // Restore v2 active access for [T14]
+  const restoreRes = await request(app)
+    .patch(`/api/v1/digital-docs/${v2._id}`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ isRevoked: false, availableUntil: null });
+  assert.equal(restoreRes.status, 200);
+
+  // 8) Verify access-logs endpoint & AuditLog persistence contain DOC_NEW_VERSION and DOC_REVOKE
+  const logsRes = await request(app)
+    .get(`/api/v1/digital-docs/${v2._id}/access-logs`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`);
+  assert.equal(logsRes.status, 200);
+  const actions = (logsRes.body.data.items || []).map((entry) => entry.action);
+  assert.ok(actions.includes('DOC_NEW_VERSION'), `Expected DOC_NEW_VERSION in ${JSON.stringify(actions)}`);
+  assert.ok(actions.includes('DOC_REVOKE'), `Expected DOC_REVOKE in ${JSON.stringify(actions)}`);
+
+  const auditCount = await AuditLog.countDocuments({
+    targetType: 'DigitalDocument',
+    targetId: v2._id,
+  });
+  assert.ok(auditCount >= 2, 'Expected AuditLog records persisted for v2');
+
+  ctx.docs.v2DocId = v2._id;
+
+  // Wait briefly for v1 and v2 async ingestion to settle
+  for (let i = 0; i < 20; i += 1) {
+    const docsState = await DigitalDocument.find({ _id: { $in: [v1._id, v2._id] } })
+      .select('ingestionStatus')
+      .lean();
+    if (
+      docsState.length === 2 &&
+      docsState.every((d) => ['READY', 'FAILED'].includes(d.ingestionStatus))
+    ) {
+      break;
+    }
+    await new Promise((r) => setTimeout(r, 150));
+  }
+});
+
+test('[T14] M4 Adaptive Level, Grounding Confidence, Feedback, Whole-Book Summary, Flashcards & Cross-Document Comparison', async () => {
+  // 1) Ask with adaptive level BASIC -> check confidence & messageId
+  const askRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/ask`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      question: 'Process Control Block (PCB) và Context Switch hoạt động như thế nào?',
+      level: 'BASIC',
+    });
+
+  assert.equal(askRes.status, 200, `AI ask failed: ${JSON.stringify(askRes.body)}`);
+  const askData = askRes.body.data;
+  assert.equal(askData.isAnsweredInBook, true);
+  assert.equal(askData.explanationLevel, 'BASIC');
+  assert.ok(
+    typeof askData.messageId === 'string' && askData.messageId.startsWith('msg_'),
+    `Expected messageId starting with msg_, got ${askData.messageId}`
+  );
+  assert.ok(
+    ['HIGH', 'MEDIUM', 'LOW'].includes(askData.confidenceLevel),
+    `Unexpected confidenceLevel: ${askData.confidenceLevel}`
+  );
+  assert.ok(askData.confidenceScore > 0, `Expected confidenceScore > 0, got ${askData.confidenceScore}`);
+
+  // 2) Submit DOWN feedback on that message
+  const fbRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/feedback`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      messageId: askData.messageId,
+      rating: 'DOWN',
+      issueType: 'WRONG_CITATION',
+      comment: 'Kiểm thử đánh dấu trích dẫn',
+    });
+
+  assert.equal(fbRes.status, 200, `AI feedback failed: ${JSON.stringify(fbRes.body)}`);
+  assert.equal(fbRes.body.data.feedback.rating, 'DOWN');
+  assert.equal(fbRes.body.data.feedback.issueType, 'WRONG_CITATION');
+
+  // 3) Summarize whole book
+  const sumBookRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/summarize-book`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({});
+
+  assert.equal(sumBookRes.status, 200, `Summarize book failed: ${JSON.stringify(sumBookRes.body)}`);
+  assert.ok(
+    typeof sumBookRes.body.data.bookOverview === 'string' &&
+      sumBookRes.body.data.bookOverview.trim().length > 0,
+    'Expected non-empty bookOverview'
+  );
+  assert.ok(
+    Array.isArray(sumBookRes.body.data.chapterSummaries) &&
+      sumBookRes.body.data.chapterSummaries.length >= 1,
+    'Expected non-empty chapterSummaries'
+  );
+
+  // 4) Generate flashcards
+  const fcRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/flashcards`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ count: 4 });
+
+  assert.equal(fcRes.status, 200, `Flashcards failed: ${JSON.stringify(fcRes.body)}`);
+  const cards = fcRes.body.data.cards;
+  assert.ok(Array.isArray(cards) && cards.length >= 1, 'Expected at least 1 flashcard');
+  for (const card of cards) {
+    assert.ok(typeof card.front === 'string' && card.front.trim().length > 0, 'Flashcard front required');
+    assert.ok(typeof card.back === 'string' && card.back.trim().length > 0, 'Flashcard back required');
+    assert.ok(Number(card.pdfPageNumber) >= 1, `Invalid flashcard pdfPageNumber: ${card.pdfPageNumber}`);
+  }
+
+  // 5) Ensure v2DocId is READY before cross-document comparison
+  const v2Doc = await DigitalDocument.findById(ctx.docs.v2DocId).select('ingestionStatus').lean();
+  if (!v2Doc || v2Doc.ingestionStatus !== 'READY') {
+    const reindexRes = await request(app)
+      .post(`/api/v1/ai-reader/${ctx.docs.v2DocId}/reindex`)
+      .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+      .send({ sync: true });
+    assert.equal(reindexRes.status, 200);
+  }
+
+  // 6) Cross-document comparison
+  const cmpRes = await request(app)
+    .post('/api/v1/ai-reader/compare')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      documentIds: [String(ctx.docs.osDoc._id), String(ctx.docs.v2DocId)],
+      topic: 'Process Control Block PCB và Deadlock',
+    });
+
+  assert.equal(cmpRes.status, 200, `Cross-doc compare failed: ${JSON.stringify(cmpRes.body)}`);
+  assert.ok(
+    typeof cmpRes.body.data.synthesisMarkdown === 'string' &&
+      cmpRes.body.data.synthesisMarkdown.trim().length > 0,
+    'Expected non-empty synthesisMarkdown'
+  );
+  assert.ok(
+    Array.isArray(cmpRes.body.data.documentBreakdown) &&
+      cmpRes.body.data.documentBreakdown.length === 2,
+    'Expected documentBreakdown with 2 documents'
+  );
+});
+
+test('[T15] M5 Safe Natural-Language Query, Quantitative Restock Forecast, AI Quality Stats & UTF-8 BOM CSV Export', async () => {
+  // 1) Analytics dashboard: purchaseRecommendations & aiQualityStats
+  const dashRes = await request(app)
+    .get('/api/v1/admin/analytics/dashboard')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`);
+
+  assert.equal(dashRes.status, 200, `Dashboard failed: ${JSON.stringify(dashRes.body)}`);
+  const recs = dashRes.body.data.purchaseRecommendations;
+  assert.ok(Array.isArray(recs) && recs.length >= 1, 'Expected purchaseRecommendations >= 1');
+  assert.ok(recs[0].recommendedExtraCopies >= 1, 'Expected recommendedExtraCopies >= 1');
+  assert.ok(
+    typeof recs[0].formulaBreakdown === 'string' && recs[0].formulaBreakdown.trim().length > 0,
+    'Expected non-empty formulaBreakdown'
+  );
+
+  const aiStats = dashRes.body.data.aiQualityStats;
+  assert.ok(aiStats, 'Expected aiQualityStats in dashboard response');
+  assert.ok(aiStats.downCount >= 1, `Expected aiQualityStats.downCount >= 1, got ${aiStats.downCount}`);
+  assert.ok(aiStats.totalRated >= 1, `Expected aiQualityStats.totalRated >= 1, got ${aiStats.totalRated}`);
+
+  // 2) Safe natural-language analytics query
+  const nlRes = await request(app)
+    .post('/api/v1/admin/analytics/natural-query')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ query: 'Những sách nào về hệ điều hành đang được mượn nhiều?' });
+
+  assert.equal(nlRes.status, 200, `Natural query failed: ${JSON.stringify(nlRes.body)}`);
+  const nlData = nlRes.body.data;
+  assert.ok(typeof nlData.intent === 'string' && nlData.intent.trim().length > 0, 'Expected non-empty intent');
+  assert.ok(
+    typeof nlData.answerMarkdown === 'string' && nlData.answerMarkdown.trim().length > 0,
+    'Expected non-empty answerMarkdown'
+  );
+  assert.ok(Array.isArray(nlData.columns) && nlData.columns.length >= 1, 'Expected non-empty columns');
+  assert.ok(Array.isArray(nlData.rows), 'Expected rows array');
+
+  // 3) UTF-8 BOM CSV export
+  const csvRes = await request(app)
+    .get('/api/v1/admin/analytics/export-csv?type=restock')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`);
+
+  assert.equal(csvRes.status, 200);
+  assert.ok(
+    String(csvRes.headers['content-type'] || '').includes('text/csv'),
+    `Expected text/csv content-type, got ${csvRes.headers['content-type']}`
+  );
+  assert.ok(
+    typeof csvRes.text === 'string' && csvRes.text.startsWith('\uFEFF'),
+    'Expected CSV export to start with UTF-8 BOM (\\uFEFF)'
+  );
+  assert.ok(csvRes.text.includes('Đầu sách'), 'Expected Vietnamese header Đầu sách in restock CSV');
+});
+
+test('[T16] M1 Personalized Recommendations, AI Metadata Autofill, Missing Metadata Filter, 24h Due-Soon Cron & Auth Change Password', async () => {
+  // 1) Personalized recommendations for sv1
+  const recRes = await request(app)
+    .get('/api/v1/books/recommendations')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+
+  assert.equal(recRes.status, 200, `Recommendations failed: ${JSON.stringify(recRes.body)}`);
+  const recItems = recRes.body.data.items;
+  assert.ok(Array.isArray(recItems) && recItems.length >= 1, 'Expected at least 1 recommendation');
+  for (const item of recItems) {
+    assert.ok(
+      typeof item.reasonTag === 'string' && item.reasonTag.trim().length > 0,
+      'Every recommendation item must have a non-empty reasonTag'
+    );
+  }
+
+  // 2) AI metadata autofill
+  const autofillRes = await request(app)
+    .post('/api/v1/books/ai-autofill')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({
+      title: 'Deep Learning và Mạng Nơ-ron Nhân tạo',
+      authors: ['Ian Goodfellow'],
+    });
+
+  assert.equal(autofillRes.status, 200, `AI autofill failed: ${JSON.stringify(autofillRes.body)}`);
+  assert.ok(
+    typeof autofillRes.body.data.category === 'string' && autofillRes.body.data.category.trim().length > 0,
+    'Expected non-empty category'
+  );
+  assert.ok(
+    Array.isArray(autofillRes.body.data.keywords) && autofillRes.body.data.keywords.length >= 2,
+    'Expected at least 2 keywords'
+  );
+  assert.ok(
+    typeof autofillRes.body.data.description === 'string' &&
+      autofillRes.body.data.description.trim().length > 0,
+    'Expected non-empty description'
+  );
+
+  // 3) Missing metadata filter
+  const incompleteBook = await BookTitle.create({
+    isbn: '9786049998881',
+    title: 'Sách Thiếu Metadata Kiểm Thử',
+    authors: ['Tác giả Test'],
+    category: 'Khoa học máy tính',
+  });
+
+  const missingRes = await request(app)
+    .get('/api/v1/books?missingMetadata=true')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`);
+
+  assert.equal(missingRes.status, 200);
+  const foundIncomplete = (missingRes.body.data.items || []).find(
+    (b) => String(b._id) === String(incompleteBook._id)
+  );
+  assert.ok(foundIncomplete, 'Expected newly created book missing metadata in missingMetadata=true results');
+  assert.equal(foundIncomplete.hasMissingMetadata, true);
+  assert.ok(
+    Array.isArray(foundIncomplete.missingFields) &&
+      (foundIncomplete.missingFields.includes('Nhà xuất bản') ||
+        foundIncomplete.missingFields.includes('publisher')),
+    `Expected missingFields to report missing publisher, got ${JSON.stringify(foundIncomplete.missingFields)}`
+  );
+
+  // 4) 24h due-soon reminder cron (idempotent on second run)
+  const dueSoonTicket = await LoanTicket.create({
+    ticketCode: 'LT-TEST-DUESOON-01',
+    borrowerId: ctx.users.sv2._id,
+    issuedByLibrarianId: ctx.users.librarian._id,
+    totalItems: 1,
+  });
+  await LoanItem.create({
+    ticketId: dueSoonTicket._id,
+    borrowerId: ctx.users.sv2._id,
+    bookTitleId: ctx.books.net._id,
+    bookCopyId: ctx.copies.net1._id,
+    dueDate: new Date(Date.now() + 12 * 3600 * 1000),
+    dueSoonReminderSentAt: null,
+    status: 'BORROWED',
+  });
+
+  const firstRemind = await remindDueSoonLoans(new Date());
+  assert.ok(
+    firstRemind.remindedCount >= 1,
+    `Expected first remindDueSoonLoans to remind >= 1 item, got ${firstRemind.remindedCount}`
+  );
+
+  const dueSoonNotif = await Notification.findOne({
+    userId: ctx.users.sv2._id,
+    type: 'LOAN_DUE_SOON',
+  }).lean();
+  assert.ok(dueSoonNotif, 'Expected LOAN_DUE_SOON notification for sv2');
+
+  const secondRemind = await remindDueSoonLoans(new Date());
+  assert.equal(secondRemind.remindedCount, 0, 'Second remindDueSoonLoans call must be idempotent');
+
+  // 5) Auth change password (sv3) & restore original password
+  const changePwRes = await request(app)
+    .patch('/api/v1/auth/change-password')
+    .set('Authorization', `Bearer ${ctx.tokens.sv3}`)
+    .send({ currentPassword: 'Test@1234', newPassword: 'NewPass@1234' });
+  assert.equal(changePwRes.status, 200, `Change password failed: ${JSON.stringify(changePwRes.body)}`);
+
+  const newSv3Token = await loginAs('sv3@test.edu', 'NewPass@1234');
+  assert.ok(typeof newSv3Token === 'string' && newSv3Token.length > 0, 'Expected login token with new password');
+
+  const restorePwRes = await request(app)
+    .patch('/api/v1/auth/change-password')
+    .set('Authorization', `Bearer ${newSv3Token}`)
+    .send({ currentPassword: 'NewPass@1234', newPassword: 'Test@1234' });
+  assert.equal(restorePwRes.status, 200);
 });

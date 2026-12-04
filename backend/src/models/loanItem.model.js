@@ -34,6 +34,10 @@ const loanItemSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    dueSoonReminderSentAt: {
+      type: Date,
+      default: null,
+    },
     returnedAt: {
       type: Date,
       default: null,
