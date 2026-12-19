@@ -8,13 +8,6 @@ const { Title, Text, Paragraph } = Typography;
 
 const DEMO_ACCOUNTS = [
   {
-    label: 'Admin',
-    code: 'ADMIN01',
-    email: 'admin@smartlib.edu.vn',
-    password: 'Admin@123',
-    color: 'purple',
-  },
-  {
     label: 'Thủ thư',
     code: 'LIB01',
     email: 'librarian@smartlib.edu.vn',

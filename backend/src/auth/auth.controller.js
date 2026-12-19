@@ -221,7 +221,12 @@ const getQrToken = asyncHandler(async (req, res) => {
 });
 
 const getDemoPicker = asyncHandler(async (req, res) => {
-  const users = await User.find({ status: 'ACTIVE' })
+  const filter = { status: 'ACTIVE' };
+  if (req.user?.role !== 'ADMIN') {
+    filter.role = { $ne: 'ADMIN' };
+  }
+
+  const users = await User.find(filter)
     .select('_id studentCode fullName email role department reputationScore unpaidFineTotal')
     .sort({ role: 1, studentCode: 1 })
     .limit(20)

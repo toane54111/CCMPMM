@@ -10,6 +10,7 @@ const { authorize } = require('../../shared/middlewares/rbac.middleware');
 const { validate } = require('../../shared/middlewares/validate.middleware');
 const {
   docIdParamSchema,
+  docPageParamSchema,
   listDocsQuerySchema,
   updateProgressSchema,
 } = require('./m3.validator');
@@ -106,7 +107,7 @@ router.get(
 router.post(
   '/digital-docs',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN', 'LECTURER'),
+  authorize('LIBRARIAN', 'ADMIN', 'LECTURER', 'STUDENT'),
   uploadPdf.single('file'),
   controller.uploadDoc
 );
@@ -151,19 +152,19 @@ router.get(
 );
 
 router.get(
-  '/digital-docs/:id/stream',
+  '/digital-docs/:id/pages/:page/text',
   optionalAuthenticate,
   rateLimitPdfAccess,
-  validate(docIdParamSchema, 'params'),
-  controller.streamDoc
+  validate(docPageParamSchema, 'params'),
+  controller.getDocPageText
 );
 
 router.get(
-  '/digital-docs/:id/download',
-  authenticate,
+  '/digital-docs/:id/pages/:page',
+  optionalAuthenticate,
   rateLimitPdfAccess,
-  validate(docIdParamSchema, 'params'),
-  controller.downloadDoc
+  validate(docPageParamSchema, 'params'),
+  controller.getDocPage
 );
 
 router.get(

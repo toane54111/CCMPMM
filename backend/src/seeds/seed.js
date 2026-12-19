@@ -305,7 +305,7 @@ function buildPdfSpecs() {
     docType: 'TEXTBOOK',
     category: 'Kỹ thuật Phần mềm',
     publishYear: 2025,
-    accessLevel: 'ALLOW_DOWNLOAD',
+    accessLevel: 'STREAM_ONLY',
     previewPageLimit: 10,
     keywords: ['Công nghệ phần mềm', 'Agile', 'Scrum', 'Microservices', 'Clean Architecture', 'CI/CD', 'Design Patterns'],
     description:

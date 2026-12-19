@@ -12,12 +12,17 @@ const docIdParamSchema = z.object({
   id: objectIdSchema,
 });
 
+const docPageParamSchema = z.object({
+  id: objectIdSchema,
+  page: z.coerce.number().int().min(1),
+});
+
 const optionalDateSchema = z.union([z.null(), z.literal(''), z.coerce.date()]).optional();
 
 const listDocsQuerySchema = z.object({
   docType: z.enum(['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE']).optional(),
   category: z.string().trim().optional(),
-  accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD']).optional(),
+  accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY']).optional(),
   search: z.string().trim().optional(),
   linkedBookTitleId: objectIdSchema.optional(),
   language: z.string().trim().optional(),
@@ -60,7 +65,11 @@ const createDocBodySchema = z.object({
   publisher: z.string().trim().max(200).optional().default(''),
   language: z.string().trim().max(30).optional().default('vi'),
   linkedBookTitleId: z.union([objectIdSchema, z.literal(''), z.null()]).optional(),
-  accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD']).default('STREAM_ONLY'),
+  accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY']).default('STREAM_ONLY'),
+  isPrivate: z
+    .union([z.boolean(), z.literal('true'), z.literal('false')])
+    .optional()
+    .default(false),
   previewPageLimit: z.coerce.number().int().min(1).max(100).default(10),
   allowedRoles: z.any().optional(),
   allowedDepartments: z.any().optional(),
@@ -83,7 +92,7 @@ const updateDocBodySchema = z.object({
   publisher: z.string().trim().max(200).optional(),
   language: z.string().trim().max(30).optional(),
   linkedBookTitleId: z.union([objectIdSchema, z.literal(''), z.null()]).optional(),
-  accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD']).optional(),
+  accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY']).optional(),
   previewPageLimit: z.union([z.null(), z.literal(''), z.coerce.number().int().min(1).max(100)]).optional(),
   versionNote: z.string().trim().max(500).optional(),
   allowedRoles: z.any().optional(),
@@ -100,7 +109,7 @@ const createVersionBodySchema = z.object({
     .optional(),
   versionNote: z.string().trim().max(500).optional().default(''),
   accessLevel: z
-    .union([z.literal(''), z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD'])])
+    .union([z.literal(''), z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY'])])
     .optional(),
   previewPageLimit: z
     .union([z.null(), z.literal(''), z.coerce.number().int().min(1).max(100)])
@@ -109,6 +118,7 @@ const createVersionBodySchema = z.object({
 
 module.exports = {
   docIdParamSchema,
+  docPageParamSchema,
   listDocsQuerySchema,
   updateProgressSchema,
   createDocBodySchema,

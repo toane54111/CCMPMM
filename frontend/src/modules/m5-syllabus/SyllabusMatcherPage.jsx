@@ -94,7 +94,6 @@ export default function SyllabusMatcherPage() {
   const [fileList, setFileList] = useState([]);
   const [inputMode, setInputMode] = useState('text');
   const [activeAnalysis, setActiveAnalysis] = useState(null);
-  const [reservingBookId, setReservingBookId] = useState(null);
 
   const historyQuery = useQuery({
     queryKey: ['syllabus-history'],
@@ -142,28 +141,6 @@ export default function SyllabusMatcherPage() {
     setFileList([]);
     setInputMode('text');
     message.info(`Đã nạp đề cương mẫu: ${sample.courseCode}`);
-  };
-
-  const handleReserveBook = async (bookTitleId, bookTitle) => {
-    if (!bookTitleId) return;
-    setReservingBookId(String(bookTitleId));
-    try {
-      const res = await axiosClient.post('/reservations', { bookTitleId });
-      const data = res?.data;
-      if (data?.status === 'WAITLISTED') {
-        message.success(
-          `Đã xếp hàng chờ "${bookTitle}" ở vị trí #${data.queuePosition || 1}`
-        );
-      } else {
-        message.success(
-          `Đã đặt giữ thành công "${bookTitle}"! Kiểm tra tại mục Mượn & Đặt giữ.`
-        );
-      }
-    } catch (err) {
-      message.error(err.message || 'Không thể đặt giữ sách lúc này');
-    } finally {
-      setReservingBookId(null);
-    }
   };
 
   const handleSelectHistory = async (item) => {
@@ -678,27 +655,14 @@ export default function SyllabusMatcherPage() {
 
                               <Space wrap>
                                 {rec.bookTitleId && (
-                                  <>
-                                    <Button
-                                      type={isInStock ? 'primary' : 'default'}
-                                      size="small"
-                                      icon={<ReadOutlined />}
-                                      loading={reservingBookId === String(rec.bookTitleId)}
-                                      onClick={() =>
-                                        handleReserveBook(rec.bookTitleId, rec.matchedTitle)
-                                      }
-                                    >
-                                      {isInStock ? 'Đặt giữ sách ngay' : 'Xếp hàng chờ'}
-                                    </Button>
-                                    <Tooltip title="Xem chi tiết đầu sách">
-                                      <Button
-                                        size="small"
-                                        onClick={() => navigate(`/books/${rec.bookTitleId}`)}
-                                      >
-                                        Chi tiết
-                                      </Button>
-                                    </Tooltip>
-                                  </>
+                                  <Button
+                                    type={isInStock ? 'primary' : 'default'}
+                                    size="small"
+                                    icon={<ReadOutlined />}
+                                    onClick={() => navigate(`/books/${rec.bookTitleId}`)}
+                                  >
+                                    Xem sách & vị trí kệ
+                                  </Button>
                                 )}
 
                                 {rec.digitalDocumentId && (
@@ -708,7 +672,7 @@ export default function SyllabusMatcherPage() {
                                     icon={<FilePdfOutlined />}
                                     onClick={() => navigate(`/digital/${rec.digitalDocumentId}`)}
                                   >
-                                    Đọc bản PDF & AI
+                                    Đọc trực tuyến & AI
                                   </Button>
                                 )}
                               </Space>

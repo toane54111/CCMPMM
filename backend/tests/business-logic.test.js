@@ -925,7 +925,13 @@ test('[T9] Emergency Maintenance triggers Auto-Relocate to equivalent free space
   await SpaceBooking.deleteOne({ _id: bookingId });
 });
 
-test('[T10] Digital Document enforces PUBLIC_PREVIEW page slice, STREAM_ONLY auth/no-download, and SHA-256 deduplication', async () => {
+function collectBinaryBody(res, cb) {
+  const chunks = [];
+  res.on('data', (c) => chunks.push(c));
+  res.on('end', () => cb(null, Buffer.concat(chunks)));
+}
+
+test('[T10] Digital Document serves watermarked page images only (no PDF stream/download), enforces preview page limit, and blocks SHA-256 duplicates', async () => {
   const pages12 = Array.from({ length: 12 }, (_, i) => `Digital Security Test Page ${i + 1}`);
   const pdfBuffer = await createSamplePdfBytes(pages12);
 
@@ -944,24 +950,51 @@ test('[T10] Digital Document enforces PUBLIC_PREVIEW page slice, STREAM_ONLY aut
   const uploadedDocId = up1.body.data._id;
   createdTestFiles.push(path.join(env.storagePdfsDir, up1.body.data.fileStorageKey));
 
-  // Unauthenticated stream -> strictly 4 sliced pages
-  const previewStream = await request(app)
-    .get(`/api/v1/digital-docs/${uploadedDocId}/stream`)
-    .buffer(true)
-    .parse((res, cb) => {
-      const chunks = [];
-      res.on('data', (c) => chunks.push(c));
-      res.on('end', () => cb(null, Buffer.concat(chunks)));
-    });
-  assert.equal(previewStream.status, 200);
-  const slicedPdf = await PDFDocument.load(previewStream.body);
-  assert.equal(slicedPdf.getPageCount(), 4, 'Unauthenticated PUBLIC_PREVIEW must slice strictly to previewPageLimit=4');
+  // Raw PDF stream/download endpoints are removed
+  const streamRemoved = await request(app).get(`/api/v1/digital-docs/${uploadedDocId}/stream`);
+  assert.equal(streamRemoved.status, 404);
 
-  // Download blocked for PUBLIC_PREVIEW
-  const dlBlocked = await request(app)
+  const downloadRemoved = await request(app)
     .get(`/api/v1/digital-docs/${uploadedDocId}/download`)
     .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
-  assert.equal(dlBlocked.status, 403);
+  assert.equal(downloadRemoved.status, 404);
+
+  // Unauthenticated preview page 1 returns a watermarked JPEG page image
+  const previewPage1 = await request(app)
+    .get(`/api/v1/digital-docs/${uploadedDocId}/pages/1`)
+    .buffer(true)
+    .parse(collectBinaryBody);
+  assert.equal(previewPage1.status, 200);
+  assert.ok(
+    String(previewPage1.headers['content-type']).startsWith('image/jpeg'),
+    `Expected image/jpeg, got ${previewPage1.headers['content-type']}`
+  );
+  assert.equal(previewPage1.headers['x-preview-mode'], 'true');
+  assert.equal(previewPage1.headers['x-preview-page-limit'], '4');
+  assert.ok(previewPage1.body.length > 1000, 'Expected non-empty JPEG page image');
+  assert.equal(previewPage1.body[0], 0xff);
+  assert.equal(previewPage1.body[1], 0xd8);
+
+  // Page beyond preview limit is blocked
+  const previewPage5 = await request(app).get(
+    `/api/v1/digital-docs/${uploadedDocId}/pages/5`
+  );
+  assert.equal(previewPage5.status, 403);
+  assert.equal(previewPage5.body.errorCode, 'PREVIEW_PAGE_LIMIT');
+
+  // Transparent selectable text layout endpoint mirrors access & preview limits
+  const previewText1 = await request(app).get(
+    `/api/v1/digital-docs/${uploadedDocId}/pages/1/text`
+  );
+  assert.equal(previewText1.status, 200);
+  assert.ok(Array.isArray(previewText1.body.data.items) && previewText1.body.data.items.length > 0);
+  assert.ok(previewText1.body.data.baseWidth > 0);
+
+  const previewText5 = await request(app).get(
+    `/api/v1/digital-docs/${uploadedDocId}/pages/5/text`
+  );
+  assert.equal(previewText5.status, 403);
+  assert.equal(previewText5.body.errorCode, 'PREVIEW_PAGE_LIMIT');
 
   // Duplicate SHA-256 upload blocked with 409 DUPLICATE_FILE
   const upDup = await request(app)
@@ -973,14 +1006,68 @@ test('[T10] Digital Document enforces PUBLIC_PREVIEW page slice, STREAM_ONLY aut
   assert.equal(upDup.status, 409);
   assert.equal(upDup.body.errorCode, 'DUPLICATE_FILE');
 
-  // STREAM_ONLY doc blocks unauthenticated stream with 401 and blocks download with 403
-  const streamUnauth = await request(app).get(`/api/v1/digital-docs/${ctx.docs.osDoc._id}/stream`);
-  assert.equal(streamUnauth.status, 401);
+  // STREAM_ONLY doc blocks unauthenticated page access with 401
+  const pageUnauth = await request(app).get(
+    `/api/v1/digital-docs/${ctx.docs.osDoc._id}/pages/1`
+  );
+  assert.equal(pageUnauth.status, 401);
 
-  const dlStreamOnly = await request(app)
+  // Authenticated reader receives only a JPEG page image (never application/pdf)
+  const authPage = await request(app)
+    .get(`/api/v1/digital-docs/${ctx.docs.osDoc._id}/pages/1`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .buffer(true)
+    .parse(collectBinaryBody);
+  assert.equal(authPage.status, 200);
+  assert.ok(
+    String(authPage.headers['content-type']).startsWith('image/jpeg'),
+    `Expected image/jpeg for STREAM_ONLY, got ${authPage.headers['content-type']}`
+  );
+  assert.notEqual(String(authPage.headers['content-type']), 'application/pdf');
+  assert.ok(authPage.body.length > 1000, 'Expected non-empty JPEG page image');
+
+  // Direct PDF stream/download endpoints remain unavailable for STREAM_ONLY docs
+  const streamOnlyRemoved = await request(app)
     .get(`/api/v1/digital-docs/${ctx.docs.osDoc._id}/download`)
     .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
-  assert.equal(dlStreamOnly.status, 403);
+  assert.equal(streamOnlyRemoved.status, 404);
+
+  // Student personal upload -> private document only visible/readable by owner
+  const privatePdf = await createSamplePdfBytes(['Student Private Upload Page']);
+  const privateUp = await request(app)
+    .post('/api/v1/digital-docs')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .field('title', 'Tài liệu cá nhân của SV1')
+    .field('category', 'Ghi chú cá nhân')
+    .field('docType', 'LECTURE_NOTES')
+    .attach('file', privatePdf, 'sv1-private.pdf');
+  assert.equal(privateUp.status, 201, `Private upload failed: ${JSON.stringify(privateUp.body)}`);
+  const privateDocId = privateUp.body.data._id;
+  assert.equal(privateUp.body.data.isPrivate, true);
+  createdTestFiles.push(path.join(env.storagePdfsDir, privateUp.body.data.fileStorageKey));
+
+  const ownerPage = await request(app)
+    .get(`/api/v1/digital-docs/${privateDocId}/pages/1`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .buffer(true)
+    .parse(collectBinaryBody);
+  assert.equal(ownerPage.status, 200);
+
+  const otherPage = await request(app)
+    .get(`/api/v1/digital-docs/${privateDocId}/pages/1`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`);
+  assert.equal(otherPage.status, 403);
+  assert.equal(otherPage.body.errorCode, 'DOC_PRIVATE');
+
+  const otherList = await request(app)
+    .get('/api/v1/digital-docs')
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`);
+  assert.ok(
+    !(otherList.body.data.items || []).some((d) => String(d._id) === String(privateDocId)),
+    'Private document must not appear in another student library list'
+  );
+
+  fs.rmSync(path.join(env.storagePagesDir, String(privateDocId)), { recursive: true, force: true });
 
   // Wait briefly for async ingestion on uploadedDocId before test ends so no background timer hangs
   for (let i = 0; i < 20; i += 1) {
@@ -988,6 +1075,8 @@ test('[T10] Digital Document enforces PUBLIC_PREVIEW page slice, STREAM_ONLY aut
     if (d && ['READY', 'FAILED'].includes(d.ingestionStatus)) break;
     await new Promise((r) => setTimeout(r, 150));
   }
+
+  fs.rmSync(path.join(env.storagePagesDir, String(uploadedDocId)), { recursive: true, force: true });
 });
 
 test('[T11] AI RAG cites exact physical pdfPageNumber (7 for Printed Page 1 after 6 Roman pages) and refuses out-of-scope queries', async () => {
@@ -1157,7 +1246,7 @@ test('[T13] M3 Metadata, Non-destructive Versioning, Revocation/Expiry ACL & Aud
   assert.equal(String(verRes.body.data.items[0]._id), String(v2._id));
   assert.equal(String(verRes.body.data.items[1]._id), String(v1._id));
 
-  // 6) Revoke v2 -> sv1 stream blocked with 403 DOC_REVOKED
+  // 6) Revoke v2 -> sv1 page access blocked with 403 DOC_REVOKED
   const revokeRes = await request(app)
     .patch(`/api/v1/digital-docs/${v2._id}`)
     .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
@@ -1165,13 +1254,13 @@ test('[T13] M3 Metadata, Non-destructive Versioning, Revocation/Expiry ACL & Aud
   assert.equal(revokeRes.status, 200);
   assert.equal(revokeRes.body.data.isRevoked, true);
 
-  const revokedStream = await request(app)
-    .get(`/api/v1/digital-docs/${v2._id}/stream`)
+  const revokedPage = await request(app)
+    .get(`/api/v1/digital-docs/${v2._id}/pages/1`)
     .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
-  assert.equal(revokedStream.status, 403);
-  assert.equal(revokedStream.body.errorCode, 'DOC_REVOKED');
+  assert.equal(revokedPage.status, 403);
+  assert.equal(revokedPage.body.errorCode, 'DOC_REVOKED');
 
-  // 7) Un-revoke and set expired availableUntil -> sv1 stream blocked with 403 DOC_EXPIRED
+  // 7) Un-revoke and set expired availableUntil -> sv1 page access blocked with 403 DOC_EXPIRED
   const expireRes = await request(app)
     .patch(`/api/v1/digital-docs/${v2._id}`)
     .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
@@ -1181,11 +1270,11 @@ test('[T13] M3 Metadata, Non-destructive Versioning, Revocation/Expiry ACL & Aud
     });
   assert.equal(expireRes.status, 200);
 
-  const expiredStream = await request(app)
-    .get(`/api/v1/digital-docs/${v2._id}/stream`)
+  const expiredPage = await request(app)
+    .get(`/api/v1/digital-docs/${v2._id}/pages/1`)
     .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
-  assert.equal(expiredStream.status, 403);
-  assert.equal(expiredStream.body.errorCode, 'DOC_EXPIRED');
+  assert.equal(expiredPage.status, 403);
+  assert.equal(expiredPage.body.errorCode, 'DOC_EXPIRED');
 
   // Restore v2 active access for [T14]
   const restoreRes = await request(app)
@@ -1298,6 +1387,52 @@ test('[T14] M4 Adaptive Level, Grounding Confidence, Feedback, Whole-Book Summar
     assert.ok(Number(card.pdfPageNumber) >= 1, `Invalid flashcard pdfPageNumber: ${card.pdfPageNumber}`);
   }
 
+  // 4b) Chapter summary (cached) + explain-selection + Quiz generate/submit
+  const osDocFresh = await DigitalDocument.findById(ctx.docs.osDoc._id)
+    .select('chapters')
+    .lean();
+  assert.ok(Array.isArray(osDocFresh.chapters) && osDocFresh.chapters.length > 0);
+  const chapSumRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/summarize-chapter`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ chapterIndex: osDocFresh.chapters[0].chapterIndex });
+  assert.equal(chapSumRes.status, 200, `Summarize chapter failed: ${JSON.stringify(chapSumRes.body)}`);
+  assert.ok(String(chapSumRes.body.data.overview || '').trim().length > 0);
+
+  const explainRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/explain-selection`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      selectedText: 'Process Control Block (PCB) lưu trạng thái tiến trình',
+      pdfPageNumber: 7,
+      level: 'BASIC',
+    });
+  assert.equal(explainRes.status, 200, `Explain selection failed: ${JSON.stringify(explainRes.body)}`);
+  assert.ok(String(explainRes.body.data.answerMarkdown || '').trim().length > 0);
+  assert.equal(explainRes.body.data.citations[0].pdfPageNumber, 7);
+
+  const quizGenRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/quiz/generate`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ count: 3 });
+  assert.equal(quizGenRes.status, 201, `Quiz generate failed: ${JSON.stringify(quizGenRes.body)}`);
+  const quizQuestions = quizGenRes.body.data.questions || [];
+  assert.ok(quizQuestions.length >= 1);
+  assert.equal(quizQuestions[0].correctOptionIndex, undefined, 'Quiz must hide correct answers before submit');
+  assert.ok(Number(quizQuestions[0].sourcePdfPage) >= 1);
+
+  const quizSubmitRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.osDoc._id}/quiz/submit`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      attemptId: quizGenRes.body.data.attemptId,
+      answers: quizQuestions.map(() => 0),
+    });
+  assert.equal(quizSubmitRes.status, 200, `Quiz submit failed: ${JSON.stringify(quizSubmitRes.body)}`);
+  assert.ok(Array.isArray(quizSubmitRes.body.data.results));
+  assert.equal(quizSubmitRes.body.data.results.length, quizQuestions.length);
+  assert.ok(Number(quizSubmitRes.body.data.results[0].correctOptionIndex) >= 0);
+
   // 5) Ensure v2DocId is READY before cross-document comparison
   const v2Doc = await DigitalDocument.findById(ctx.docs.v2DocId).select('ingestionStatus').lean();
   if (!v2Doc || v2Doc.ingestionStatus !== 'READY') {
@@ -1307,6 +1442,33 @@ test('[T14] M4 Adaptive Level, Grounding Confidence, Feedback, Whole-Book Summar
       .send({ sync: true });
     assert.equal(reindexRes.status, 200);
   }
+
+  // 5b) M4 AI endpoints enforce document ACL (role-restricted doc blocked)
+  const restrictRes = await request(app)
+    .patch(`/api/v1/digital-docs/${ctx.docs.v2DocId}`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ allowedRoles: ['ADMIN'] });
+  assert.equal(restrictRes.status, 200);
+
+  const aclAskRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.v2DocId}/ask`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ question: 'Process Control Block là gì?' });
+  assert.equal(aclAskRes.status, 403);
+  assert.equal(aclAskRes.body.errorCode, 'DOC_ROLE_FORBIDDEN');
+
+  const aclQuizRes = await request(app)
+    .post(`/api/v1/ai-reader/${ctx.docs.v2DocId}/quiz/generate`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ count: 2 });
+  assert.equal(aclQuizRes.status, 403);
+  assert.equal(aclQuizRes.body.errorCode, 'DOC_ROLE_FORBIDDEN');
+
+  const unrestrictRes = await request(app)
+    .patch(`/api/v1/digital-docs/${ctx.docs.v2DocId}`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ allowedRoles: [] });
+  assert.equal(unrestrictRes.status, 200);
 
   // 6) Cross-document comparison
   const cmpRes = await request(app)

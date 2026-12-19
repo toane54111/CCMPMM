@@ -519,9 +519,30 @@ async function triggerDocumentIngestion(documentId, { sync = false } = {}) {
   };
 }
 
+async function recoverStaleIngestions({ staleMs = 2 * 60 * 1000 } = {}) {
+  const cutoff = new Date(Date.now() - Math.max(1000, Number(staleMs) || 120000));
+  const staleDocs = await DigitalDocument.find({
+    $or: [
+      { ingestionStatus: 'PROCESSING', updatedAt: { $lt: cutoff } },
+      { ingestionStatus: 'PENDING', updatedAt: { $lt: cutoff } },
+    ],
+  })
+    .select('_id')
+    .limit(50)
+    .lean();
+
+  for (const doc of staleDocs) {
+    triggerDocumentIngestion(doc._id).catch((err) => {
+      console.error(`[M4 Recovery] Failed for document ${doc._id}:`, err.message);
+    });
+  }
+  return staleDocs.length;
+}
+
 module.exports = {
   triggerDocumentIngestion,
   runIngestionPipeline,
+  recoverStaleIngestions,
   extractChaptersByRegex,
   chunkPagesAware,
 };

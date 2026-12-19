@@ -40,7 +40,7 @@ async function getIngestionStatus(req, res) {
 async function summarizeChapter(req, res) {
   const { docId } = req.params;
   const { chapterIndex } = req.body;
-  const summary = await ragService.summarizeChapter({ docId, chapterIndex });
+  const summary = await ragService.summarizeChapter({ docId, chapterIndex, user: req.user });
   return sendSuccess(
     res,
     summary,
@@ -57,6 +57,7 @@ async function askQuestion(req, res) {
     question,
     chapterIndex,
     level,
+    user: req.user,
   });
   return sendSuccess(res, result, 'Đã trả lời câu hỏi dựa trên tài liệu');
 }
@@ -70,6 +71,7 @@ async function explainSelection(req, res) {
     selectedText,
     pdfPageNumber,
     level,
+    user: req.user,
   });
   return sendSuccess(res, result, 'Đã giải thích đoạn văn bản được chọn');
 }
@@ -85,13 +87,14 @@ async function submitFeedback(req, res) {
     rating,
     issueType,
     comment,
+    user: req.user,
   });
   return sendSuccess(res, result, 'Đã ghi nhận phản hồi chất lượng AI');
 }
 
 async function summarizeBook(req, res) {
   const { docId } = req.params;
-  const result = await ragService.summarizeWholeBook({ docId });
+  const result = await ragService.summarizeWholeBook({ docId, user: req.user });
   return sendSuccess(res, result, 'Đã tạo tóm tắt tổng quan toàn sách');
 }
 
@@ -102,6 +105,7 @@ async function generateFlashcards(req, res) {
     docId,
     chapterIndex,
     count,
+    user: req.user,
   });
   return sendSuccess(res, result, 'Đã tạo bộ thẻ flashcard ôn tập');
 }
@@ -124,6 +128,7 @@ async function generateQuiz(req, res) {
     docId,
     chapterIndex,
     count,
+    user: req.user,
   });
   return sendSuccess(res, result, 'Đã tạo bộ câu hỏi ôn tập', 201);
 }
@@ -136,6 +141,7 @@ async function submitQuiz(req, res) {
     docId,
     attemptId,
     answers,
+    user: req.user,
   });
   return sendSuccess(res, result, 'Đã chấm điểm bài quiz ôn tập');
 }
@@ -145,6 +151,7 @@ async function getHistory(req, res) {
   const result = await ragService.getSessionHistory({
     userId: req.user._id,
     docId,
+    user: req.user,
   });
   return sendSuccess(res, result, 'Lịch sử học tập AI');
 }

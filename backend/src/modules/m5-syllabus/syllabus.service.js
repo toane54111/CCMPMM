@@ -320,32 +320,32 @@ async function parseSyllabusStructure(rawText, hints = {}) {
   const clipped = String(rawText).slice(0, 14000);
 
   const schema = {
-    type: 'object',
+    type: 'OBJECT',
     properties: {
-      courseCode: { type: 'string' },
-      courseName: { type: 'string' },
+      courseCode: { type: 'STRING' },
+      courseName: { type: 'STRING' },
       extractedReferences: {
-        type: 'array',
+        type: 'ARRAY',
         items: {
-          type: 'object',
+          type: 'OBJECT',
           properties: {
-            rawTitle: { type: 'string' },
-            authors: { type: 'string' },
-            isbn: { type: 'string' },
+            rawTitle: { type: 'STRING' },
+            authors: { type: 'STRING' },
+            isbn: { type: 'STRING' },
           },
           required: ['rawTitle'],
         },
       },
       weeklyTopics: {
-        type: 'array',
+        type: 'ARRAY',
         items: {
-          type: 'object',
+          type: 'OBJECT',
           properties: {
-            weekLabel: { type: 'string' },
-            topicTitle: { type: 'string' },
+            weekLabel: { type: 'STRING' },
+            topicTitle: { type: 'STRING' },
             keywords: {
-              type: 'array',
-              items: { type: 'string' },
+              type: 'ARRAY',
+              items: { type: 'STRING' },
             },
           },
           required: ['weekLabel', 'topicTitle'],
@@ -471,14 +471,50 @@ function computeExplicitReferenceScore(ref, item) {
   return titleScore + authorScore * 0.5 + tokenCoverage * 1.5;
 }
 
-async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode, courseName }) {
+function isDigitalDocVisibleToUser(doc, user) {
+  if (!doc) return false;
+  if (!user) return false;
+  const role = String(user.role || '').toUpperCase();
+  if (doc.isPrivate) {
+    const uploaderId = doc.uploadedById?._id
+      ? String(doc.uploadedById._id)
+      : String(doc.uploadedById || '');
+    return uploaderId === String(user._id || '');
+  }
+  const isStaff = ['LIBRARIAN', 'ADMIN'].includes(role);
+  if (isStaff) return true;
+  if (doc.isRevoked) return false;
+
+  const now = new Date();
+  if (doc.availableFrom && new Date(doc.availableFrom) > now) return false;
+  if (doc.availableUntil && new Date(doc.availableUntil) < now) return false;
+
+  if (Array.isArray(doc.allowedRoles) && doc.allowedRoles.length > 0) {
+    const allowed = doc.allowedRoles.map((r) => String(r || '').toUpperCase());
+    if (!allowed.includes(role)) return false;
+  }
+
+  if (Array.isArray(doc.allowedDepartments) && doc.allowedDepartments.length > 0 && role === 'STUDENT') {
+    const userDept = normalizeText(user.department || '');
+    const allowedDepts = doc.allowedDepartments.map((d) => normalizeText(d)).filter(Boolean);
+    if (allowedDepts.length > 0 && (!userDept || !allowedDepts.includes(userDept))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode, courseName, user = null }) {
   const { rawText, sourceFileName } = await extractSyllabusText(file, syllabusText);
   const parsed = await parseSyllabusStructure(rawText, { courseCode, courseName });
 
-  const [allBooks, allDigitalDocs] = await Promise.all([
+  const [allBooks, allDigitalDocsRaw] = await Promise.all([
     BookTitle.find({}).select('-textSearchLang').lean(),
-    DigitalDocument.find({}).select('-textSearchLang').lean(),
+    DigitalDocument.find({ isRevoked: { $ne: true }, isLatestVersion: { $ne: false } })
+      .select('-textSearchLang')
+      .lean(),
   ]);
+  const allDigitalDocs = allDigitalDocsRaw.filter((doc) => isDigitalDocVisibleToUser(doc, user));
 
   const bookMap = new Map(allBooks.map((b) => [String(b._id), b]));
   const docByIdMap = new Map(allDigitalDocs.map((d) => [String(d._id), d]));

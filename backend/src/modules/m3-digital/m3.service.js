@@ -2,12 +2,12 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PDFDocument } = require('pdf-lib');
-const env = require('../../config/env');
 const { BookTitle, DigitalDocument, ReadingProgress } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
 const { getBookAvailabilityMap } = require('../../shared/services/availability.service');
 const { normalizeText } = require('../../shared/services/vectorSearch.service');
 const { logAudit, listAuditLogs } = require('../../shared/services/audit.service');
+const { renderWatermarkedPage, extractPageTextLayout } = require('./m3.pages.service');
 const {
   createDocBodySchema,
   updateDocBodySchema,
@@ -23,16 +23,6 @@ function safeUnlink(filePath) {
   } catch (err) {
     console.warn('[M3] Could not remove temp file:', err.message);
   }
-}
-
-function resolvePdfPath(fileStorageKey) {
-  const baseDir = path.resolve(env.storagePdfsDir);
-  const safeKey = path.basename(String(fileStorageKey || ''));
-  const resolved = path.resolve(baseDir, safeKey);
-  if (!safeKey || !resolved.startsWith(baseDir)) {
-    throw new AppError('Đường dẫn tệp PDF không hợp lệ', 400, 'INVALID_FILE_PATH');
-  }
-  return resolved;
 }
 
 function parseStringList(input) {
@@ -99,6 +89,18 @@ function enforceDocumentAccess(doc, user, { allowStaffBypass = true } = {}) {
     ? String(doc.uploadedById)
     : '';
   const isUploader = Boolean(user?._id && uploaderId && uploaderId === String(user._id));
+
+  if (doc.isPrivate) {
+    const isAdmin = user?.role === 'ADMIN';
+    if (!isUploader && !isAdmin) {
+      throw new AppError(
+        'Tài liệu cá nhân chỉ chủ sở hữu mới được truy cập',
+        403,
+        'DOC_PRIVATE'
+      );
+    }
+    return;
+  }
 
   if (allowStaffBypass && (isStaff || isUploader)) {
     return;
@@ -189,6 +191,16 @@ async function listDigitalDocs(query = {}, user = null) {
   if (!includeArchived) {
     filter.isLatestVersion = { $ne: false };
   }
+
+  const privateVisibility = user?._id
+    ? {
+        $or: [
+          { isPrivate: { $ne: true } },
+          { uploadedById: user._id },
+        ],
+      }
+    : { isPrivate: { $ne: true } };
+  filter.$and = [...(Array.isArray(filter.$and) ? filter.$and : []), privateVisibility];
 
   if (includeRevoked) {
     if (!isStaff) {
@@ -293,7 +305,7 @@ async function getDigitalDocById(docId, user = null) {
       accessLevel: doc.accessLevel,
       isPreviewOnly,
       effectivePageLimit,
-      canDownload: doc.accessLevel === 'ALLOW_DOWNLOAD',
+      canDownload: false,
       requiresAuth: doc.accessLevel !== 'PUBLIC_PREVIEW',
     },
   };
@@ -360,12 +372,19 @@ async function createDigitalDoc({ file, body, user, req = null }) {
       linkedBookTitleId = validated.linkedBookTitleId;
     }
 
+    const isStudentUploader = user?.role === 'STUDENT';
+    const isPrivate =
+      isStudentUploader ||
+      validated.isPrivate === true ||
+      validated.isPrivate === 'true';
     const authors = parseStringList(validated.authors);
     const keywords = parseStringList(validated.keywords);
-    const allowedRoles = parseAllowedRoles(validated.allowedRoles);
-    const allowedDepartments = Array.from(new Set(parseStringList(validated.allowedDepartments)));
-    const availableFrom = normalizeDateInput(validated.availableFrom) ?? null;
-    const availableUntil = normalizeDateInput(validated.availableUntil) ?? null;
+    const allowedRoles = isPrivate ? [] : parseAllowedRoles(validated.allowedRoles);
+    const allowedDepartments = isPrivate
+      ? []
+      : Array.from(new Set(parseStringList(validated.allowedDepartments)));
+    const availableFrom = isPrivate ? null : normalizeDateInput(validated.availableFrom) ?? null;
+    const availableUntil = isPrivate ? null : normalizeDateInput(validated.availableUntil) ?? null;
     const publishYear =
       validated.publishYear === '' || validated.publishYear === null || validated.publishYear === undefined
         ? undefined
@@ -388,8 +407,9 @@ async function createDigitalDoc({ file, body, user, req = null }) {
       fileSizeBytes: file.size || fileBuffer.length,
       fileHashSha256,
       pageCount,
-      accessLevel: validated.accessLevel,
-      previewPageLimit: validated.previewPageLimit || 10,
+      isPrivate,
+      accessLevel: isStudentUploader ? 'STREAM_ONLY' : validated.accessLevel,
+      previewPageLimit: isStudentUploader ? 10 : validated.previewPageLimit || 10,
       allowedRoles,
       allowedDepartments,
       availableFrom,
@@ -639,6 +659,7 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
       fileSizeBytes: file.size || fileBuffer.length,
       fileHashSha256,
       pageCount,
+      isPrivate: Boolean(prevDoc.isPrivate),
       accessLevel: nextAccessLevel,
       previewPageLimit: nextPreviewPageLimit,
       availableFrom: prevDoc.availableFrom || null,
@@ -734,7 +755,7 @@ async function getDocumentAccessLogs(docId) {
   return { items };
 }
 
-async function getStreamPayload(docId, { user = null, isPreviewQuery = false } = {}) {
+async function resolvePageAccess(docId, pageNumberRaw, { user = null, isPreviewQuery = false } = {}) {
   const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
@@ -750,81 +771,75 @@ async function getStreamPayload(docId, { user = null, isPreviewQuery = false } =
 
   enforceDocumentAccess(doc, user);
 
-  const filePath = resolvePdfPath(doc.fileStorageKey);
-  if (!fs.existsSync(filePath)) {
-    throw new AppError('Không tìm thấy tệp PDF gốc trên máy chủ', 404, 'PDF_FILE_NOT_FOUND');
+  const pageNumber = Number(pageNumberRaw);
+  if (!Number.isInteger(pageNumber) || pageNumber < 1) {
+    throw new AppError('Số trang tài liệu không hợp lệ', 400, 'INVALID_PAGE_NUMBER');
   }
 
-  const shouldSlicePreview =
+  const isPreviewOnly =
     doc.accessLevel === 'PUBLIC_PREVIEW' && (!user || Boolean(isPreviewQuery));
+  const previewLimit = Math.max(
+    1,
+    Math.min(doc.previewPageLimit || 10, doc.pageCount || 10)
+  );
 
-  if (shouldSlicePreview) {
-    const rawBytes = fs.readFileSync(filePath);
-    const sourcePdf = await PDFDocument.load(rawBytes, { ignoreEncryption: true });
-    const totalPdfPages = sourcePdf.getPageCount();
-    const limit = Math.max(
-      1,
-      Math.min(doc.previewPageLimit || 10, doc.pageCount || totalPdfPages, totalPdfPages)
+  if (isPreviewOnly && pageNumber > previewLimit) {
+    throw new AppError(
+      `Tài liệu xem trước chỉ cho phép đọc tối đa ${previewLimit} trang đầu tiên`,
+      403,
+      'PREVIEW_PAGE_LIMIT',
+      { previewPageLimit: previewLimit }
     );
-
-    const previewPdf = await PDFDocument.create();
-    const pageIndices = Array.from({ length: limit }, (_, idx) => idx);
-    const copiedPages = await previewPdf.copyPages(sourcePdf, pageIndices);
-    copiedPages.forEach((p) => previewPdf.addPage(p));
-    const slicedBytes = await previewPdf.save();
-
-    return {
-      mode: 'buffer',
-      buffer: Buffer.from(slicedBytes),
-      fileName: doc.originalFileName || `${doc._id}-preview.pdf`,
-      isPreview: true,
-      previewPageLimit: limit,
-      doc,
-    };
   }
 
-  const stat = fs.statSync(filePath);
-  return {
-    mode: 'file',
-    filePath,
-    fileSize: stat.size,
-    fileName: doc.originalFileName || `${doc._id}.pdf`,
-    isPreview: false,
+  if (doc.pageCount && pageNumber > doc.pageCount) {
+    throw new AppError('Trang tài liệu không tồn tại', 404, 'PAGE_NOT_FOUND');
+  }
+
+  return { doc, pageNumber, isPreviewOnly, previewLimit };
+}
+
+async function getPageImagePayload(docId, pageNumberRaw, { user = null, isPreviewQuery = false } = {}) {
+  const { doc, pageNumber, isPreviewOnly, previewLimit } = await resolvePageAccess(
+    docId,
+    pageNumberRaw,
+    { user, isPreviewQuery }
+  );
+
+  const buffer = await renderWatermarkedPage({
     doc,
+    pageNumber,
+    user,
+    isPreviewOnly,
+  });
+
+  return {
+    buffer,
+    doc,
+    pageNumber,
+    isPreviewOnly,
+    previewLimit,
+  };
+}
+
+async function getPageTextPayload(docId, pageNumberRaw, { user = null, isPreviewQuery = false } = {}) {
+  const { doc, pageNumber, isPreviewOnly, previewLimit } = await resolvePageAccess(
+    docId,
+    pageNumberRaw,
+    { user, isPreviewQuery }
+  );
+  const layout = await extractPageTextLayout({ doc, pageNumber });
+  return {
+    ...layout,
+    docId: String(doc._id),
+    pageNumber,
+    isPreviewOnly,
+    previewLimit,
   };
 }
 
 async function recordDocumentView(docId) {
   await DigitalDocument.updateOne({ _id: docId }, { $inc: { viewCount: 1 } }).catch(() => {});
-}
-
-async function getDownloadPayload(docId, user = null) {
-  const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
-  if (!doc) {
-    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
-  }
-
-  enforceDocumentAccess(doc, user);
-
-  if (doc.accessLevel !== 'ALLOW_DOWNLOAD') {
-    throw new AppError(
-      'Tài liệu này chỉ cho phép xem trực tuyến, không hỗ trợ tải xuống',
-      403,
-      'FORBIDDEN',
-      { accessLevel: doc.accessLevel }
-    );
-  }
-
-  const filePath = resolvePdfPath(doc.fileStorageKey);
-  if (!fs.existsSync(filePath)) {
-    throw new AppError('Không tìm thấy tệp PDF gốc trên máy chủ', 404, 'PDF_FILE_NOT_FOUND');
-  }
-
-  return {
-    filePath,
-    fileName: doc.originalFileName || `${doc.title || doc._id}.pdf`,
-    doc,
-  };
 }
 
 async function getReadingProgress(docId, userId) {
@@ -913,9 +928,9 @@ module.exports = {
   createDocumentVersion,
   listDocumentVersions,
   getDocumentAccessLogs,
-  getStreamPayload,
+  getPageImagePayload,
+  getPageTextPayload,
   recordDocumentView,
-  getDownloadPayload,
   getReadingProgress,
   upsertReadingProgress,
   getBookTitleOptions,

@@ -5,6 +5,8 @@ const { normalizeText } = require('./vectorSearch.service');
 const LOCAL_EMBEDDING_DIM = 256;
 
 let genaiClient = null;
+let geminiCircuitOpenUntil = 0;
+let geminiCircuitLogged = false;
 
 function isGeminiConfigured() {
   return Boolean(env.geminiApiKey && env.geminiApiKey.length > 0);
@@ -16,6 +18,37 @@ function getGenAIClient() {
     genaiClient = new GoogleGenAI({ apiKey: env.geminiApiKey });
   }
   return genaiClient;
+}
+
+function isGeminiCircuitOpen() {
+  return Date.now() < geminiCircuitOpenUntil;
+}
+
+function openGeminiCircuit(reason) {
+  geminiCircuitOpenUntil = Date.now() + Math.max(1000, env.aiCircuitCooldownMs || 120000);
+  if (!geminiCircuitLogged) {
+    geminiCircuitLogged = true;
+    console.warn(
+      `[aiProvider] Gemini tạm ngưng ${Math.round((env.aiCircuitCooldownMs || 120000) / 1000)}s do lỗi: ${reason}`
+    );
+  }
+}
+
+function closeGeminiCircuit() {
+  geminiCircuitOpenUntil = 0;
+  geminiCircuitLogged = false;
+}
+
+function withTimeout(promise, ms, label = 'Gemini request') {
+  const timeoutMs = Math.max(1000, Number(ms) || 8000);
+  let timer = null;
+  const timeoutPromise = new Promise((_, reject) => {
+    timer = setTimeout(() => reject(new Error(`${label} timeout sau ${timeoutMs}ms`)), timeoutMs);
+    if (typeof timer.unref === 'function') timer.unref();
+  });
+  return Promise.race([promise, timeoutPromise]).finally(() => {
+    if (timer) clearTimeout(timer);
+  });
 }
 
 function hashStringToIndex(str, dim = LOCAL_EMBEDDING_DIM) {
@@ -74,21 +107,33 @@ async function embedText(text = '') {
     return new Array(LOCAL_EMBEDDING_DIM).fill(0);
   }
 
+  // Default: deterministic local embeddings keep vector dimensions consistent across
+  // ingestion and queries (no 256-dim vs Gemini-dim mismatch when falling back).
+  if (env.aiEmbedMode !== 'gemini') {
+    return buildDeterministicEmbedding(cleanText);
+  }
+
   const client = getGenAIClient();
-  if (client) {
+  if (client && !isGeminiCircuitOpen()) {
     try {
-      const response = await client.models.embedContent({
-        model: env.geminiEmbedModel,
-        contents: cleanText,
-      });
+      const response = await withTimeout(
+        client.models.embedContent({
+          model: env.geminiEmbedModel,
+          contents: cleanText,
+        }),
+        env.aiTimeoutMs,
+        'Gemini embedContent'
+      );
       const values =
         response?.embeddings?.[0]?.values ||
         response?.embedding?.values ||
         null;
       if (Array.isArray(values) && values.length > 0) {
+        closeGeminiCircuit();
         return values;
       }
     } catch (err) {
+      openGeminiCircuit(err.message);
       if (env.aiFallbackMode === 'off') {
         throw err;
       }
@@ -128,7 +173,7 @@ async function generateStructuredJson({
 } = {}) {
   const client = getGenAIClient();
 
-  if (client) {
+  if (client && !isGeminiCircuitOpen()) {
     try {
       const config = {
         responseMimeType: 'application/json',
@@ -140,11 +185,15 @@ async function generateStructuredJson({
         config.responseSchema = schema;
       }
 
-      const response = await client.models.generateContent({
-        model: env.geminiChatModel,
-        contents: userPrompt,
-        config,
-      });
+      const response = await withTimeout(
+        client.models.generateContent({
+          model: env.geminiChatModel,
+          contents: userPrompt,
+          config,
+        }),
+        env.aiTimeoutMs,
+        'Gemini generateContent'
+      );
 
       const rawText =
         typeof response?.text === 'function'
@@ -153,9 +202,13 @@ async function generateStructuredJson({
 
       const cleaned = stripJsonCodeFences(rawText);
       if (cleaned) {
-        return JSON.parse(cleaned);
+        const parsed = JSON.parse(cleaned);
+        closeGeminiCircuit();
+        return parsed;
       }
+      throw new Error('Gemini trả về nội dung rỗng');
     } catch (err) {
+      openGeminiCircuit(err.message);
       if (env.aiFallbackMode === 'off') {
         throw err;
       }

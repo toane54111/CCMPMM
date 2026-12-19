@@ -53,6 +53,7 @@ router.post(
   asyncHandler(async (req, res) => {
     const result = await syllabusService.analyzeAndMatchSyllabus({
       userId: req.user._id,
+      user: req.user,
       file: req.file || null,
       syllabusText: req.body?.syllabusText || '',
       courseCode: req.body?.courseCode || '',

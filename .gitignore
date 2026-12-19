@@ -29,3 +29,6 @@ backend/storage/pdfs/*
 
 # Demo video binaries (keep .mp4 local, out of Git history)
 demo/*.mp4
+
+# Rasterized page cache
+backend/storage/pages/

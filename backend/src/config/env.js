@@ -25,6 +25,9 @@ const env = {
   geminiChatModel: process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash',
   geminiEmbedModel: process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-001',
   aiFallbackMode: (process.env.AI_FALLBACK_MODE || 'auto').trim().toLowerCase(),
+  aiEmbedMode: (process.env.AI_EMBED_MODE || 'local').trim().toLowerCase(),
+  aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 8000,
+  aiCircuitCooldownMs: Number(process.env.AI_CIRCUIT_COOLDOWN_MS) || 120000,
   demoFastTimers: String(process.env.DEMO_FAST_TIMERS || '').toLowerCase() === 'true',
   imagekit: {
     urlEndpoint: (process.env.IMAGEKIT_URL_ENDPOINT || '').trim(),
@@ -33,6 +36,7 @@ const env = {
     folder: (process.env.IMAGEKIT_FOLDER || '/CuoiKyCongNgheMoi').trim(),
   },
   storagePdfsDir: path.resolve(__dirname, '../../storage/pdfs'),
+  storagePagesDir: path.resolve(__dirname, '../../storage/pages'),
   uploadsDir: path.resolve(__dirname, '../../uploads'),
 };
 

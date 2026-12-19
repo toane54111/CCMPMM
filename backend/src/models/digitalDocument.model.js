@@ -93,7 +93,7 @@ const digitalDocumentSchema = new mongoose.Schema(
     },
     accessLevel: {
       type: String,
-      enum: ['PUBLIC_PREVIEW', 'STREAM_ONLY', 'ALLOW_DOWNLOAD'],
+      enum: ['PUBLIC_PREVIEW', 'STREAM_ONLY'],
       default: 'STREAM_ONLY',
       index: true,
     },
@@ -128,6 +128,11 @@ const digitalDocumentSchema = new mongoose.Schema(
       index: true,
     },
     isArchived: {
+      type: Boolean,
+      default: false,
+      index: true,
+    },
+    isPrivate: {
       type: Boolean,
       default: false,
       index: true,

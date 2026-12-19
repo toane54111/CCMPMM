@@ -1,4 +1,4 @@
-import axiosClient, { getApiBaseUrl } from '../../shared/api/axiosClient';
+import axiosClient from '../../shared/api/axiosClient';
 
 export async function listDigitalDocs(params = {}) {
   const cleanParams = {};
@@ -73,19 +73,19 @@ export async function saveReadingProgress(docId, payload) {
   return res?.data || null;
 }
 
-export function buildStreamPdfUrl(docId, token, preview = false) {
-  const base = getApiBaseUrl();
-  const params = new URLSearchParams();
-  if (token) params.set('token', token);
-  if (preview) params.set('preview', '1');
-  const qs = params.toString();
-  return `${base}/digital-docs/${docId}/stream${qs ? `?${qs}` : ''}`;
+export async function fetchDocPageImage(docId, pageNumber, { preview = false } = {}) {
+  const blob = await axiosClient.get(`/digital-docs/${docId}/pages/${pageNumber}`, {
+    params: preview ? { preview: '1' } : undefined,
+    responseType: 'blob',
+    timeout: 60000,
+  });
+  return blob;
 }
 
-export function buildDownloadPdfUrl(docId, token) {
-  const base = getApiBaseUrl();
-  const params = new URLSearchParams();
-  if (token) params.set('token', token);
-  const qs = params.toString();
-  return `${base}/digital-docs/${docId}/download${qs ? `?${qs}` : ''}`;
+export async function fetchDocPageTextLayout(docId, pageNumber, { preview = false } = {}) {
+  const res = await axiosClient.get(`/digital-docs/${docId}/pages/${pageNumber}/text`, {
+    params: preview ? { preview: '1' } : undefined,
+    timeout: 30000,
+  });
+  return res?.data || null;
 }

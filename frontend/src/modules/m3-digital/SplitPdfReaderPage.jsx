@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { Document } from 'react-pdf';
 import dayjs from 'dayjs';
 import {
   Alert,
@@ -23,7 +22,6 @@ import {
   ArrowLeftOutlined,
   BookOutlined,
   CloseOutlined,
-  CloudDownloadOutlined,
   ColumnHeightOutlined,
   CompressOutlined,
   EyeOutlined,
@@ -37,7 +35,6 @@ import {
   PushpinOutlined,
   RightOutlined,
   RobotOutlined,
-  UnlockOutlined,
   ZoomInOutlined,
   ZoomOutOutlined,
 } from '@ant-design/icons';
@@ -46,8 +43,6 @@ import { useAuth } from '../../shared/context/AuthContext';
 import { useSocket } from '../../shared/context/SocketContext';
 import { usePdfReaderBridge } from '../../shared/context/PdfReaderBridgeContext';
 import {
-  buildDownloadPdfUrl,
-  buildStreamPdfUrl,
   getDigitalDoc,
   getDocumentVersions,
   getReadingProgress,
@@ -61,54 +56,9 @@ const m4Modules = import.meta.glob('../m4-rag-ai/AiReaderPanel.jsx', { eager: tr
 const m4Module = Object.values(m4Modules)[0];
 const AiReaderPanel = m4Module?.default || m4Module?.AiReaderPanel || null;
 
-function escapeHtml(str = '') {
-  return String(str)
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;')
-    .replace(/'/g, '&#39;');
-}
-
-function normalizeForMatch(str = '') {
-  return String(str)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function shouldHighlightTextItem(itemStr, quoteSnippet) {
-  if (!itemStr || !quoteSnippet) return false;
-  const normItem = normalizeForMatch(itemStr);
-  const normQuote = normalizeForMatch(quoteSnippet);
-  if (!normItem || !normQuote || normItem.length < 3) return false;
-
-  if (normItem.length >= 6 && normQuote.includes(normItem)) {
-    return true;
-  }
-  if (normQuote.length >= 6 && normItem.includes(normQuote)) {
-    return true;
-  }
-
-  const quoteTokens = normQuote.split(' ').filter((w) => w.length >= 4);
-  if (quoteTokens.length === 0) return false;
-  const itemTokens = new Set(normItem.split(' ').filter((w) => w.length >= 4));
-  let hits = 0;
-  for (const qt of quoteTokens) {
-    if (itemTokens.has(qt)) hits += 1;
-  }
-  return hits >= 2 || (quoteTokens.length === 1 && hits === 1 && normItem.length >= 4);
-}
-
 const ACCESS_META = {
   PUBLIC_PREVIEW: { label: 'Xem trước công khai', color: 'gold', icon: <EyeOutlined /> },
   STREAM_ONLY: { label: 'Chỉ đọc trực tuyến (Bảo mật)', color: 'volcano', icon: <LockOutlined /> },
-  ALLOW_DOWNLOAD: { label: 'Cho phép tải xuống', color: 'green', icon: <UnlockOutlined /> },
 };
 
 export default function SplitPdfReaderPage() {
@@ -147,8 +97,6 @@ export default function SplitPdfReaderPage() {
 
   const [previewOnlyMode, setPreviewOnlyMode] = useState(false);
   const [watermarkTime, setWatermarkTime] = useState(() => dayjs().format('YYYY-MM-DD HH:mm'));
-
-  // Floating selection button state
   const [selectionPopup, setSelectionPopup] = useState(null);
 
   const pdfScrollRef = useRef(null);
@@ -171,10 +119,10 @@ export default function SplitPdfReaderPage() {
   // Clear bridge state on unmount or document switch
   useEffect(() => {
     return () => {
-      clearSelectedSnippet();
       clearHighlightQuote();
+      clearSelectedSnippet();
     };
-  }, [id, clearSelectedSnippet, clearHighlightQuote]);
+  }, [id, clearHighlightQuote, clearSelectedSnippet]);
 
   // Update live watermark minute timestamp every 30s
   useEffect(() => {
@@ -199,12 +147,15 @@ export default function SplitPdfReaderPage() {
       ]);
       setDoc(docData);
       setVersions(Array.isArray(versionsData) ? versionsData : []);
+      setNumPages(Number(docData?.pageCount) || 0);
 
       const parsedQueryPage = pageParam !== null ? Number(pageParam) : NaN;
       const validQueryPage =
         Number.isInteger(parsedQueryPage) && parsedQueryPage >= 1 ? parsedQueryPage : null;
       const progressPage = progressData ? Math.max(1, Number(progressData.lastReadPage) || 1) : 1;
-      const startPage = validQueryPage || progressPage;
+      const rawStartPage = validQueryPage || progressPage;
+      const maxPageCount = Math.max(1, Number(docData?.pageCount) || 1);
+      const startPage = Math.min(Math.max(1, rawStartPage), maxPageCount);
 
       setCurrentPage(startPage);
       currentPageRef.current = startPage;
@@ -297,6 +248,15 @@ export default function SplitPdfReaderPage() {
     });
   }, [scrollMode]);
 
+  // Restore saved/query page position once the first page images start rendering
+  useEffect(() => {
+    if (loadingDoc || !doc || !numPages) return undefined;
+    const target = Math.min(Math.max(1, Number(currentPageRef.current) || 1), numPages);
+    if (target <= 1 || scrollMode === 'single') return undefined;
+    const timer = setTimeout(() => scrollToPageSlot(target, 'auto'), 200);
+    return () => clearTimeout(timer);
+  }, [loadingDoc, doc, numPages, scrollMode, scrollToPageSlot]);
+
   // Register PdfReaderBridge jump handler for M4 citations & quiz links
   useEffect(() => {
     return registerPdfJumpHandler((pdfPageNumber) => {
@@ -336,35 +296,33 @@ export default function SplitPdfReaderPage() {
     };
   }, [id, token]);
 
-  // Enforce STREAM_ONLY print / save keyboard shortcut guard
-  const isStreamOnly = doc?.accessLevel === 'STREAM_ONLY';
+  // Every digital document is served as watermarked page images only (no PDF download/stream)
+  const isStreamOnly = Boolean(doc);
   useEffect(() => {
     if (!isStreamOnly) return undefined;
     const handleKeyDown = (e) => {
       if ((e.ctrlKey || e.metaKey) && ['p', 's'].includes(e.key.toLowerCase())) {
         e.preventDefault();
-        message.warning('Tài liệu này ở chế độ STREAM_ONLY, không cho phép in hoặc lưu tệp');
+        message.warning('Tài liệu chỉ được đọc trực tuyến trên hệ thống, không cho phép in hoặc lưu tệp');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [isStreamOnly]);
 
-  const pdfFileConfig = useMemo(() => {
-    if (!id) return null;
-    const url = buildStreamPdfUrl(id, token, previewOnlyMode);
-    return { url };
-  }, [id, token, previewOnlyMode]);
-
   const goToPage = useCallback(
     (targetPage) => {
-      const maxP = numPages || doc?.pageCount || 1;
+      const previewCap =
+        doc?.accessLevel === 'PUBLIC_PREVIEW' && (!token || previewOnlyMode);
+      const maxP = previewCap
+        ? Math.max(1, Math.min(doc?.previewPageLimit || 10, doc?.pageCount || 1))
+        : numPages || doc?.pageCount || 1;
       const clamped = Math.max(1, Math.min(Number(targetPage) || 1, maxP));
       setCurrentPage(clamped);
       setSelectionPopup(null);
       scrollToPageSlot(clamped, 'smooth');
     },
-    [numPages, doc?.pageCount, scrollToPageSlot]
+    [numPages, doc?.pageCount, doc?.accessLevel, doc?.previewPageLimit, token, previewOnlyMode, scrollToPageSlot]
   );
 
   // Sync currentPage smoothly as user scrolls in continuous mode
@@ -444,36 +402,7 @@ export default function SplitPdfReaderPage() {
     }
   };
 
-  // Custom text renderer for M4 citation quote highlighting
-  const createTextRendererForPage = useCallback(
-    (pageNum) =>
-      ({ str }) => {
-        const escaped = escapeHtml(str);
-        if (!highlightQuote || Number(pageNum) !== Number(activePdfPage)) {
-          return escaped;
-        }
-        if (shouldHighlightTextItem(str, highlightQuote)) {
-          return `<mark data-smartlib-highlight="true" style="background-color: rgba(250, 204, 21, 0.55); color: transparent; border-radius: 2px; padding: 1px 0;">${escaped}</mark>`;
-        }
-        return escaped;
-      },
-    [highlightQuote, activePdfPage]
-  );
-
-  const handleRenderTextLayerSuccess = useCallback(
-    (pageNum) => {
-      if (!highlightQuote || Number(pageNum) !== Number(activePdfPage)) return;
-      const slotEl = pageSlotRefs.current.get(Number(pageNum)) || pageBoxRef.current;
-      if (!slotEl) return;
-      const markEl = slotEl.querySelector('mark[data-smartlib-highlight="true"]');
-      if (markEl) {
-        markEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-      }
-    },
-    [highlightQuote, activePdfPage]
-  );
-
-  // Listen to mouseup text selection inside any rendered PDF page slot
+  // Listen to mouseup text selection inside the transparent text layer
   const handlePdfMouseUp = useCallback(() => {
     const selection = window.getSelection();
     if (!selection || selection.isCollapsed) {
@@ -489,11 +418,13 @@ export default function SplitPdfReaderPage() {
 
     const box = pageBoxRef.current;
     if (!box || selection.rangeCount === 0) {
+      setSelectionPopup(null);
       return;
     }
 
     const range = selection.getRangeAt(0);
     if (!box.contains(range.commonAncestorContainer)) {
+      setSelectionPopup(null);
       return;
     }
 
@@ -541,7 +472,13 @@ export default function SplitPdfReaderPage() {
     return `${fullName} - ${studentCode} - ${watermarkTime}`;
   }, [user, watermarkTime]);
 
-  const totalDisplayPages = numPages || doc?.pageCount || 1;
+  const isPublicPreview = doc?.accessLevel === 'PUBLIC_PREVIEW';
+  const isAnonymousPreview = isPublicPreview && !token;
+  const previewActive = isPublicPreview && (isAnonymousPreview || previewOnlyMode);
+  const previewLimit = Math.max(1, Math.min(doc?.previewPageLimit || 10, doc?.pageCount || 10));
+  const totalDisplayPages = previewActive
+    ? previewLimit
+    : numPages || doc?.pageCount || 1;
   const visiblePagesList = useMemo(() => {
     if (scrollMode === 'single') {
       return [Math.min(currentPage, totalDisplayPages)];
@@ -720,11 +657,7 @@ export default function SplitPdfReaderPage() {
               />
             )}
             <Tag color={accessMeta.color} icon={accessMeta.icon} className="m-0! shrink-0 hidden md:inline-flex">
-              {doc.accessLevel === 'STREAM_ONLY'
-                ? 'Đọc trực tuyến'
-                : doc.accessLevel === 'ALLOW_DOWNLOAD'
-                  ? 'Cho tải PDF'
-                  : 'Xem trước'}
+              {doc.accessLevel === 'STREAM_ONLY' ? 'Đọc trực tuyến' : 'Xem trước'}
             </Tag>
           </div>
 
@@ -763,20 +696,6 @@ export default function SplitPdfReaderPage() {
               <Tag color="green" className="m-0!">
                 Đã lưu tr. {currentPage}
               </Tag>
-            )}
-
-            {doc.accessLevel === 'ALLOW_DOWNLOAD' && (
-              <Button
-                size="small"
-                type="primary"
-                ghost
-                icon={<CloudDownloadOutlined />}
-                href={buildDownloadPdfUrl(doc._id, token)}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                Tải PDF
-              </Button>
             )}
           </Space>
         </div>
@@ -985,86 +904,51 @@ export default function SplitPdfReaderPage() {
                 onMouseUp={handlePdfMouseUp}
                 className="mx-auto w-fit flex flex-col gap-4"
               >
-                {pdfFileConfig && (
-                  <Document
-                    file={pdfFileConfig}
-                    onLoadSuccess={({ numPages: loadedPages }) => {
-                      setNumPages(loadedPages);
-                      const safeTarget = Math.max(1, Math.min(currentPageRef.current, loadedPages));
-                      setCurrentPage(safeTarget);
-                      currentPageRef.current = safeTarget;
-                      lastSavedPageRef.current = safeTarget;
-                      if (safeTarget > 1) {
-                        requestAnimationFrame(() => scrollToPageSlot(safeTarget, 'auto'));
-                      }
-                    }}
-                    onLoadError={(err) => {
-                      console.error('[PDF Load Error]', err);
-                      message.error('Không thể tải luồng PDF từ máy chủ');
-                    }}
-                    loading={
-                      <div
-                        style={{ width: `${effectivePageWidth}px`, height: `${estimatedPageHeight}px` }}
-                        className="flex items-center justify-center bg-white dark:bg-slate-800 rounded shadow-sm mx-auto"
-                      >
-                        <Spin tip="Đang tải tệp PDF..." />
-                      </div>
-                    }
-                    error={
-                      <div className="w-[520px] max-w-full p-8 text-center bg-white dark:bg-slate-800 rounded shadow-sm mx-auto">
-                        <Alert
-                          type="error"
-                          message="Lỗi hiển thị PDF"
-                          description="Vui lòng kiểm tra kết nối hoặc phiên đăng nhập của bạn."
-                        />
-                      </div>
-                    }
-                  >
-                    <div className="flex flex-col gap-4">
-                      {visiblePagesList.map((pageNum) => {
-                        const shouldRender =
-                          scrollMode === 'single' ||
-                          Math.abs(pageNum - currentPage) <= 3 ||
-                          (activePdfPage && Number(pageNum) === Number(activePdfPage));
+                <div className="flex flex-col gap-4">
+                  {visiblePagesList.map((pageNum) => {
+                    const shouldRender =
+                      scrollMode === 'single' ||
+                      Math.abs(pageNum - currentPage) <= 3 ||
+                      (activePdfPage && Number(pageNum) === Number(activePdfPage));
 
-                        return (
-                          <PdfPageSlot
-                            key={pageNum}
-                            pageNumber={pageNum}
-                            pageWidth={effectivePageWidth}
-                            estimatedHeight={estimatedPageHeight}
-                            shouldRender={shouldRender}
-                            isStreamOnly={isStreamOnly}
-                            watermarkText={watermarkText}
-                            selectionPopup={selectionPopup}
-                            registerSlotRef={registerSlotRef}
-                            customTextRenderer={createTextRendererForPage(pageNum)}
-                            onPageLoadSuccess={(pdfPage) => {
-                              if (pageNum === 1 && pdfPage?.originalWidth && pdfPage?.originalHeight) {
-                                const nextRatio = pdfPage.originalHeight / pdfPage.originalWidth;
-                                if (Math.abs(nextRatio - pageAspectRatio) > 0.02) {
-                                  setPageAspectRatio(nextRatio);
-                                }
-                              }
-                            }}
-                            onRenderTextLayerSuccess={() => handleRenderTextLayerSuccess(pageNum)}
-                            onExplainSelection={() => (
-                              <Button
-                                type="primary"
-                                size="small"
-                                icon={<RobotOutlined />}
-                                onClick={handleExplainSelectionClick}
-                                className="shadow-md!"
-                              >
-                                Giải thích AI
-                              </Button>
-                            )}
-                          />
-                        );
-                      })}
-                    </div>
-                  </Document>
-                )}
+                    return (
+                      <PdfPageSlot
+                        key={pageNum}
+                        docId={doc._id}
+                        pageNumber={pageNum}
+                        pageWidth={effectivePageWidth}
+                        estimatedHeight={estimatedPageHeight}
+                        shouldRender={shouldRender}
+                        previewOnly={previewActive}
+                        isStreamOnly={isStreamOnly}
+                        watermarkText={watermarkText}
+                        highlightQuote={highlightQuote}
+                        activePdfPage={activePdfPage}
+                        selectionPopup={selectionPopup}
+                        onExplainSelection={() => (
+                          <Button
+                            type="primary"
+                            size="small"
+                            icon={<RobotOutlined />}
+                            onClick={handleExplainSelectionClick}
+                            className="shadow-md!"
+                          >
+                            Giải thích AI
+                          </Button>
+                        )}
+                        registerSlotRef={registerSlotRef}
+                        onPageDimensions={(pNum, naturalWidth, naturalHeight) => {
+                          if (pNum === 1 && naturalWidth > 0 && naturalHeight > 0) {
+                            const nextRatio = naturalHeight / naturalWidth;
+                            if (Math.abs(nextRatio - pageAspectRatio) > 0.02) {
+                              setPageAspectRatio(nextRatio);
+                            }
+                          }
+                        }}
+                      />
+                    );
+                  })}
+                </div>
               </div>
             </div>
           </div>

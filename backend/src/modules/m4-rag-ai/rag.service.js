@@ -256,11 +256,17 @@ function buildDeterministicChapterSummary({ doc, chapter, chunks }) {
 /**
  * Summarize a chapter with cache-first AiChapterCache lookup.
  */
-async function summarizeChapter({ docId, chapterIndex }) {
+function enforceAiDocumentAccess(doc, user) {
+  const m3Service = require('../m3-digital/m3.service');
+  m3Service.enforceDocumentAccess(doc, user);
+}
+
+async function summarizeChapter({ docId, chapterIndex, user = null }) {
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
+  enforceAiDocumentAccess(doc, user);
 
   const chapters = Array.isArray(doc.chapters) ? doc.chapters : [];
   const targetChapter =
@@ -535,12 +541,14 @@ async function askDocumentQuestion({
   question,
   chapterIndex = null,
   level = 'INTERMEDIATE',
+  user = null,
 }) {
   const safeLevel = normalizeExplanationLevel(level);
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
+  enforceAiDocumentAccess(doc, user);
 
   const queryFilter = { documentId: doc._id };
   if (chapterIndex !== null && chapterIndex !== undefined && chapterIndex !== '') {
@@ -758,12 +766,14 @@ async function explainSelection({
   selectedText,
   pdfPageNumber,
   level = 'INTERMEDIATE',
+  user = null,
 }) {
   const safeLevel = normalizeExplanationLevel(level);
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
+  enforceAiDocumentAccess(doc, user);
 
   const maxPage = Math.max(1, doc.pageCount || pdfPageNumber || 1);
   const safePage = clampPage(pdfPageNumber || 1, 1, maxPage);
@@ -931,7 +941,13 @@ async function submitMessageFeedback({
   rating,
   issueType = null,
   comment = '',
+  user = null,
 }) {
+  const doc = await DigitalDocument.findById(docId).lean();
+  if (!doc) {
+    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
+  }
+  enforceAiDocumentAccess(doc, user);
   const session = await AiReadingSession.findOne({ userId, documentId: docId });
   if (!session) {
     throw new AppError('Không tìm thấy phiên học tập AI', 404, 'SESSION_NOT_FOUND');
@@ -1019,11 +1035,12 @@ function buildDeterministicWholeBookSummary({ doc, chapterDetails, maxPage }) {
  * Summarize the whole book by leveraging cached per-chapter summaries (AiChapterCache)
  * and synthesizing a structured book-level overview, core themes, and learning roadmap.
  */
-async function summarizeWholeBook({ docId }) {
+async function summarizeWholeBook({ docId, user = null }) {
   const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
+  enforceAiDocumentAccess(doc, user);
 
   const chapters = Array.isArray(doc.chapters) ? doc.chapters : [];
   const chapterDetails = [];
@@ -1037,6 +1054,7 @@ async function summarizeWholeBook({ docId }) {
         const sum = await summarizeChapter({
           docId: doc._id,
           chapterIndex: ch.chapterIndex,
+          user,
         });
         chapterDetails.push({
           chapterIndex: Number(ch.chapterIndex),
@@ -1246,11 +1264,12 @@ function buildDeterministicQuiz({ doc, chunks, count }) {
 /**
  * Generate MCQs anchored to exact sourcePdfPage & quoteSnippet and store attempt in AiReadingSession.
  */
-async function generateQuiz({ userId, docId, chapterIndex = null, count = 5 }) {
+async function generateQuiz({ userId, docId, chapterIndex = null, count = 5, user = null }) {
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
+  enforceAiDocumentAccess(doc, user);
 
   const safeCount = Math.min(15, Math.max(1, Number(count) || 5));
   const queryFilter = { documentId: doc._id };
@@ -1397,7 +1416,12 @@ async function generateQuiz({ userId, docId, chapterIndex = null, count = 5 }) {
 /**
  * Grade a quiz attempt and return per-question remediation jump links to sourcePdfPage.
  */
-async function submitQuiz({ userId, docId, attemptId, answers = [] }) {
+async function submitQuiz({ userId, docId, attemptId, answers = [], user = null }) {
+  const doc = await DigitalDocument.findById(docId).lean();
+  if (!doc) {
+    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
+  }
+  enforceAiDocumentAccess(doc, user);
   const session = await AiReadingSession.findOne({ userId, documentId: docId });
   if (!session) {
     throw new AppError('Không tìm thấy phiên làm bài quiz', 404, 'SESSION_NOT_FOUND');
@@ -1466,7 +1490,12 @@ async function submitQuiz({ userId, docId, attemptId, answers = [] }) {
   };
 }
 
-async function getSessionHistory({ userId, docId }) {
+async function getSessionHistory({ userId, docId, user = null }) {
+  const doc = await DigitalDocument.findById(docId).lean();
+  if (!doc) {
+    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
+  }
+  enforceAiDocumentAccess(doc, user);
   const session = await AiReadingSession.findOne({
     userId,
     documentId: docId,
@@ -1593,11 +1622,12 @@ function buildDeterministicFlashcards({ doc, chunks, count }) {
 /**
  * Generate interactive study flashcards grounded to exact PDF pages.
  */
-async function generateFlashcards({ docId, chapterIndex = null, count = 6 }) {
+async function generateFlashcards({ docId, chapterIndex = null, count = 6, user = null }) {
   const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
+  enforceAiDocumentAccess(doc, user);
 
   const safeCount = Math.min(15, Math.max(2, Number(count) || 6));
   const hasChapterFilter =

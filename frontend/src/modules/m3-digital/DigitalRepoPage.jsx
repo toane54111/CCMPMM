@@ -29,7 +29,6 @@ import {
   AuditOutlined,
   BookOutlined,
   CheckCircleOutlined,
-  CloudDownloadOutlined,
   CloudUploadOutlined,
   EditOutlined,
   EnvironmentOutlined,
@@ -43,13 +42,11 @@ import {
   SearchOutlined,
   SwapOutlined,
   SyncOutlined,
-  UnlockOutlined,
 } from '@ant-design/icons';
 import { useAuth } from '../../shared/context/AuthContext';
 import { useSocket } from '../../shared/context/SocketContext';
 import BookCoverArt from '../../shared/components/BookCoverArt';
 import {
-  buildDownloadPdfUrl,
   compareDigitalDocs,
   getBookOptions,
   getDocumentAccessLogs,
@@ -79,11 +76,6 @@ const ACCESS_LEVEL_META = {
     label: 'Chỉ đọc trực tuyến',
     color: 'volcano',
     icon: <LockOutlined />,
-  },
-  ALLOW_DOWNLOAD: {
-    label: 'Cho phép tải PDF',
-    color: 'green',
-    icon: <UnlockOutlined />,
   },
 };
 
@@ -151,7 +143,8 @@ export default function DigitalRepoPage() {
 
   const isLoggedIn = Boolean(user && token);
   const isStaff = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
-  const canUpload = ['LIBRARIAN', 'ADMIN', 'LECTURER'].includes(user?.role);
+  const canUpload = ['LIBRARIAN', 'ADMIN', 'LECTURER', 'STUDENT'].includes(user?.role);
+  const isStudentUploader = user?.role === 'STUDENT';
 
   const [docs, setDocs] = useState([]);
   const [categories, setCategories] = useState([]);
@@ -299,7 +292,10 @@ export default function DigitalRepoPage() {
       formData.append('docType', values.docType);
       formData.append('category', values.category.trim());
       if (values.publishYear) formData.append('publishYear', String(values.publishYear));
-      formData.append('accessLevel', values.accessLevel);
+      formData.append('accessLevel', isStudentUploader ? 'STREAM_ONLY' : values.accessLevel);
+      if (isStudentUploader) {
+        formData.append('isPrivate', 'true');
+      }
       if (values.previewPageLimit) {
         formData.append('previewPageLimit', String(values.previewPageLimit));
       }
@@ -719,7 +715,6 @@ export default function DigitalRepoPage() {
               Array.isArray(doc.authors) && doc.authors.length > 0
                 ? doc.authors.join(', ')
                 : 'Tác giả chưa cập nhật';
-            const canDownload = doc.accessLevel === 'ALLOW_DOWNLOAD';
             const accessText =
               doc.accessLevel === 'PUBLIC_PREVIEW'
                 ? `Xem trước ${doc.previewPageLimit || 10} trang`
@@ -788,6 +783,11 @@ export default function DigitalRepoPage() {
                               v{versionNum}
                             </Tag>
                           )}
+                          {doc.isPrivate && (
+                            <Tag color="purple" className="m-0!">
+                              Tài liệu của tôi
+                            </Tag>
+                          )}
                           {doc.isLatestVersion === false && (
                             <Tag color="default" className="m-0!">
                               Bản cũ
@@ -854,11 +854,9 @@ export default function DigitalRepoPage() {
                       <span className="text-slate-300 dark:text-slate-600">•</span>
                       <span
                         className={`inline-flex items-center gap-1 font-medium ${
-                          canDownload
-                            ? 'text-slate-700 dark:text-slate-200'
-                            : doc.accessLevel === 'PUBLIC_PREVIEW'
-                              ? 'text-amber-700 dark:text-amber-300'
-                              : 'text-slate-600 dark:text-slate-300'
+                          doc.accessLevel === 'PUBLIC_PREVIEW'
+                            ? 'text-amber-700 dark:text-amber-300'
+                            : 'text-slate-600 dark:text-slate-300'
                         }`}
                       >
                         {accessMeta.icon}
@@ -907,32 +905,8 @@ export default function DigitalRepoPage() {
                         className="flex-1"
                         onClick={() => navigate(`/digital/${doc._id}`)}
                       >
-                        Đọc PDF & AI
+                        Đọc trực tuyến & AI
                       </Button>
-                      {canDownload ? (
-                        <Tooltip title="Tải về bản PDF gốc">
-                          <Button
-                            icon={<CloudDownloadOutlined />}
-                            href={buildDownloadPdfUrl(doc._id, token)}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                          >
-                            Tải PDF
-                          </Button>
-                        </Tooltip>
-                      ) : (
-                        <Tooltip
-                          title={
-                            doc.accessLevel === 'PUBLIC_PREVIEW'
-                              ? 'Tài liệu ở chế độ xem trước giới hạn trang, không hỗ trợ tải file gốc'
-                              : 'Tài liệu bản quyền chỉ cho phép đọc trực tuyến kèm Watermark'
-                          }
-                        >
-                          <Button icon={<LockOutlined />} disabled>
-                            Tải PDF
-                          </Button>
-                        </Tooltip>
-                      )}
                     </div>
 
                     {canManageDoc && (
@@ -1311,7 +1285,7 @@ export default function DigitalRepoPage() {
                   Thu hồi quyền truy cập tài liệu
                 </div>
                 <div className="text-xs text-slate-600 dark:text-slate-400">
-                  Khi bật, độc giả sẽ không thể xem hoặc tải xuống tài liệu này
+                  Khi bật, độc giả sẽ không thể xem tài liệu này
                 </div>
               </div>
               <Form.Item name="isRevoked" valuePropName="checked" className="m-0!">
