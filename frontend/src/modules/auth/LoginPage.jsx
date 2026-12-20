@@ -15,28 +15,21 @@ const DEMO_ACCOUNTS = [
     color: 'cyan',
   },
   {
-    label: 'Giảng viên',
-    code: 'GV001',
-    email: 'lecturer@smartlib.edu.vn',
-    password: 'User@123',
-    color: 'blue',
-  },
-  {
-    label: 'Sinh viên 1',
+    label: 'Reader 1',
     code: '23110001',
     email: 'sv1@smartlib.edu.vn',
     password: 'User@123',
     color: 'green',
   },
   {
-    label: 'Sinh viên 2',
+    label: 'Reader 2',
     code: '23110002',
     email: 'sv2@smartlib.edu.vn',
     password: 'User@123',
     color: 'green',
   },
   {
-    label: 'Sinh viên 3',
+    label: 'Reader 3',
     code: '23110003',
     email: 'sv3@smartlib.edu.vn',
     password: 'User@123',
@@ -162,7 +155,7 @@ export default function LoginPage() {
               Đăng nhập
             </Title>
             <Text type="secondary" className="block mb-6">
-              Sử dụng Email trường hoặc Mã sinh viên / Giảng viên
+              Sử dụng Email trường hoặc Mã Reader
             </Text>
 
             <Form layout="vertical" onFinish={handleSubmit} requiredMark={false}>
@@ -203,7 +196,7 @@ export default function LoginPage() {
             </Form>
 
             <div className="mt-5 text-center text-sm text-slate-600">
-              Chưa có tài khoản sinh viên?{' '}
+              Chưa có tài khoản?{' '}
               <Link to="/register" className="text-indigo-600 font-medium hover:underline">
                 Đăng ký ngay
               </Link>

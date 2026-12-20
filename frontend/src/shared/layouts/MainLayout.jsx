@@ -48,8 +48,8 @@ const { Text } = Typography;
 const ROLE_LABELS = {
   ADMIN: { label: 'Quản trị viên', className: 'bg-slate-800 text-white' },
   LIBRARIAN: { label: 'Thủ thư', className: 'bg-slate-200 text-slate-800' },
-  LECTURER: { label: 'Giảng viên', className: 'bg-slate-200 text-slate-800' },
-  STUDENT: { label: 'Sinh viên', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
+
+  READER: { label: 'Reader', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
 };
 
 export default function MainLayout({ children }) {
@@ -62,7 +62,7 @@ export default function MainLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
 
-  const role = user?.role || 'STUDENT';
+  const role = user?.role || 'READER';
   const isStaff = role === 'LIBRARIAN' || role === 'ADMIN';
   const isAdmin = role === 'ADMIN';
 
@@ -76,17 +76,7 @@ export default function MainLayout({ children }) {
       {
         key: '/my-loans',
         icon: <ReadOutlined />,
-        label: <Link to="/my-loans">Mượn & Đặt giữ</Link>,
-      },
-      {
-        key: '/spaces',
-        icon: <CompassOutlined />,
-        label: <Link to="/spaces">Đặt chỗ Tự học</Link>,
-      },
-      {
-        key: '/my-bookings',
-        icon: <CalendarOutlined />,
-        label: <Link to="/my-bookings">Lịch đặt chỗ</Link>,
+        label: <Link to="/my-loans">Mượn sách</Link>,
       },
       {
         key: '/digital',
@@ -110,11 +100,6 @@ export default function MainLayout({ children }) {
         key: '/librarian/inventory',
         icon: <DatabaseOutlined />,
         label: <Link to="/librarian/inventory">Đầu sách & Tem QR</Link>,
-      },
-      {
-        key: '/spaces/kiosk',
-        icon: <ScanOutlined />,
-        label: <Link to="/spaces/kiosk">Kiosk Check-in</Link>,
       },
     ];
 
@@ -233,7 +218,6 @@ export default function MainLayout({ children }) {
   );
 
   const roleMeta = ROLE_LABELS[role] || { label: role, className: 'bg-slate-100 text-slate-700' };
-  const reputation = user?.reputationScore ?? 100;
   const unpaidFine = user?.unpaidFineTotal ?? 0;
 
   const userMenuItems = [
@@ -251,13 +235,7 @@ export default function MainLayout({ children }) {
               <span className="text-xs text-slate-500 font-mono">{user.studentCode}</span>
             )}
           </div>
-          <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-            <span className="text-slate-600">Điểm uy tín đặt chỗ</span>
-            <span className={`font-semibold ${reputation >= 70 ? 'text-indigo-600' : 'text-rose-600'}`}>
-              {reputation}/100
-            </span>
           </div>
-        </div>
       ),
     },
     { type: 'divider' },
@@ -266,12 +244,6 @@ export default function MainLayout({ children }) {
       icon: <QrcodeOutlined />,
       label: 'Mở Thẻ QR động (60s)',
       onClick: () => setQrModalOpen(true),
-    },
-    {
-      key: 'my-bookings',
-      icon: <CalendarOutlined />,
-      label: `Lịch đặt & Uy tín (${reputation}/100)`,
-      onClick: () => navigate('/my-bookings'),
     },
     {
       key: 'profile',
@@ -370,16 +342,6 @@ export default function MainLayout({ children }) {
                 Nợ phạt: {unpaidFine.toLocaleString('vi-VN')}đ
               </Tag>
             )}
-            {reputation < 70 && (
-              <Tag
-                color="error"
-                className="m-0! cursor-pointer font-medium hidden md:inline-flex"
-                onClick={() => navigate('/my-bookings')}
-              >
-                Uy tín thấp: {reputation}/100
-              </Tag>
-            )}
-
             <Button
               size="middle"
               icon={<QrcodeOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />}
@@ -439,7 +401,7 @@ export default function MainLayout({ children }) {
                     {user?.fullName || 'Người dùng'}
                   </span>
                   <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {user?.studentCode || roleMeta.label} • Uy tín {reputation}
+                    {user?.studentCode || roleMeta.label}
                   </span>
                 </div>
               </div>
@@ -465,3 +427,4 @@ export default function MainLayout({ children }) {
     </Layout>
   );
 }
+

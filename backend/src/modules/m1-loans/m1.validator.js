@@ -90,10 +90,6 @@ const updateCopySchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
-const createReservationSchema = z.object({
-  bookTitleId: objectIdSchema,
-});
-
 const previewStudentQrSchema = z.object({
   studentQrToken: z.string().trim().min(1, 'Vui lòng cung cấp mã QR sinh viên'),
 });
@@ -133,7 +129,6 @@ module.exports = {
   updateBookSchema,
   createCopiesSchema,
   updateCopySchema,
-  createReservationSchema,
   previewStudentQrSchema,
   checkoutSchema,
   returnCopySchema,

@@ -14,9 +14,6 @@ const {
   LoanTicket,
   LoanItem,
   FineLedger,
-  StudySpace,
-  ShiftTemplate,
-  SpaceBooking,
   DigitalDocument,
   DocumentChunk,
   SyllabusAnalysis,
@@ -1014,89 +1011,6 @@ function buildBookCatalogSeed() {
   return books;
 }
 
-function buildStudySpacesSeed() {
-  const spaces = [];
-
-  // Floor 1: 6 individual seats in 2x3 grid
-  for (let i = 0; i < 6; i += 1) {
-    const col = i % 3;
-    const row = Math.floor(i / 3);
-    spaces.push({
-      code: `F1-S0${i + 1}`,
-      name: `Ghế Yên tĩnh F1-S0${i + 1}`,
-      type: 'INDIVIDUAL_SEAT',
-      floor: 1,
-      zone: 'Khu Yên tĩnh - Tầng 1',
-      mapCoordinates: {
-        x: 60 + col * 240,
-        y: 80 + row * 170,
-        width: 150,
-        height: 95,
-      },
-      minCapacity: 1,
-      maxCapacity: 1,
-      amenities: ['Ổ cắm điện', 'Đèn bàn LED', 'Wifi 6'],
-      status: 'ACTIVE',
-    });
-  }
-
-  // Floor 2: 6 individual monitor seats in 2x3 grid
-  for (let i = 0; i < 6; i += 1) {
-    const col = i % 3;
-    const row = Math.floor(i / 3);
-    spaces.push({
-      code: `F2-M0${i + 1}`,
-      name: `Ghế Màn hình rời F2-M0${i + 1}`,
-      type: 'INDIVIDUAL_SEAT',
-      floor: 2,
-      zone: 'Khu Màn hình rời - Tầng 2',
-      mapCoordinates: {
-        x: 60 + col * 240,
-        y: 80 + row * 170,
-        width: 150,
-        height: 95,
-      },
-      minCapacity: 1,
-      maxCapacity: 1,
-      amenities: ['Màn hình 27" 2K', 'Cổng USB-C/HDMI', 'Ổ cắm điện'],
-      status: 'ACTIVE',
-    });
-  }
-
-  // Floor 3: 6 group rooms in 2x3 grid
-  for (let i = 0; i < 6; i += 1) {
-    const col = i % 3;
-    const row = Math.floor(i / 3);
-    spaces.push({
-      code: `F3-R0${i + 1}`,
-      name: `Phòng Thảo luận Nhóm F3-R0${i + 1}`,
-      type: 'GROUP_ROOM',
-      floor: 3,
-      zone: 'Khu Thảo luận Nhóm - Tầng 3',
-      mapCoordinates: {
-        x: 50 + col * 255,
-        y: 70 + row * 185,
-        width: 195,
-        height: 120,
-      },
-      minCapacity: 3,
-      maxCapacity: 8,
-      amenities: ['TV trình chiếu 65"', 'Bảng trắng kính', 'Cách âm', 'Điều hòa'],
-      status: 'ACTIVE',
-    });
-  }
-
-  return spaces;
-}
-
-const SHIFTS_SEED = [
-  { shiftCode: 'SHIFT_1', name: 'Ca 1 (Sáng sớm)', startTime: '07:30', endTime: '09:30', order: 1 },
-  { shiftCode: 'SHIFT_2', name: 'Ca 2 (Sáng muộn)', startTime: '09:45', endTime: '11:45', order: 2 },
-  { shiftCode: 'SHIFT_3', name: 'Ca 3 (Đầu chiều)', startTime: '13:00', endTime: '15:00', order: 3 },
-  { shiftCode: 'SHIFT_4', name: 'Ca 4 (Cuối chiều)', startTime: '15:15', endTime: '17:15', order: 4 },
-  { shiftCode: 'SHIFT_5', name: 'Ca 5 (Tối)', startTime: '18:00', endTime: '20:00', order: 5 },
-];
-
 async function generateSampleSyllabiFiles(samplesDir) {
   await fs.promises.mkdir(samplesDir, { recursive: true });
 
@@ -1177,7 +1091,6 @@ async function seedUsers() {
       passwordPlain: 'Admin@123',
       role: 'ADMIN',
       department: 'Trung tâm Thư viện Số',
-      reputationScore: 100,
     },
     {
       studentCode: 'LIB001',
@@ -1186,43 +1099,38 @@ async function seedUsers() {
       passwordPlain: 'Lib@12345',
       role: 'LIBRARIAN',
       department: 'Phòng Nghiệp vụ Thư viện',
-      reputationScore: 100,
     },
     {
-      studentCode: 'GV001',
-      fullName: 'TS. Trần Minh Khoa',
-      email: 'lecturer@smartlib.edu.vn',
+      studentCode: '23110004',
+      fullName: 'Phạm Anh Khoa',
+      email: 'user4@smartlib.edu.vn',
       passwordPlain: 'User@123',
-      role: 'LECTURER',
+      role: 'READER',
       department: 'Khoa Công nghệ Thông tin',
-      reputationScore: 100,
     },
     {
       studentCode: '23110001',
       fullName: 'Nguyễn Minh Quân',
       email: 'sv1@smartlib.edu.vn',
       passwordPlain: 'User@123',
-      role: 'STUDENT',
+      role: 'READER',
       department: 'Khoa Công nghệ Thông tin',
-      reputationScore: 95,
     },
     {
       studentCode: '23110002',
       fullName: 'Trần Thảo Vy',
       email: 'sv2@smartlib.edu.vn',
       passwordPlain: 'User@123',
-      role: 'STUDENT',
+      role: 'READER',
       department: 'Khoa Kỹ thuật Phần mềm',
-      reputationScore: 88,
     },
     {
       studentCode: '23110003',
       fullName: 'Lê Hoàng Bảo',
       email: 'sv3@smartlib.edu.vn',
       passwordPlain: 'User@123',
-      role: 'STUDENT',
+      role: 'READER',
       department: 'Khoa Trí tuệ Nhân tạo',
-      reputationScore: 76,
     },
   ];
 
@@ -1239,7 +1147,6 @@ async function seedUsers() {
         role: spec.role,
         department: spec.department,
         status: 'ACTIVE',
-        reputationScore: spec.reputationScore,
         qrSecretSeed: crypto.randomBytes(16).toString('hex'),
       });
     } else {
@@ -1463,90 +1370,6 @@ async function seedBooksAndCirculation(userMap) {
   return bookByIsbn;
 }
 
-async function seedSpacesAndBookings(userMap) {
-  const spaceSpecs = buildStudySpacesSeed();
-  const spaces = [];
-  for (const s of spaceSpecs) {
-    const doc = await StudySpace.findOneAndUpdate(
-      { code: s.code },
-      { $set: s },
-      { upsert: true, new: true }
-    );
-    spaces.push(doc);
-  }
-
-  const shifts = [];
-  for (const sh of SHIFTS_SEED) {
-    const doc = await ShiftTemplate.findOneAndUpdate(
-      { shiftCode: sh.shiftCode },
-      { $set: sh },
-      { upsert: true, new: true }
-    );
-    shifts.push(doc);
-  }
-
-  // Seed historical bookings if none exist yet so Analytics shows real utilization & NO_SHOW
-  const existingBookingCount = await SpaceBooking.countDocuments({});
-  if (existingBookingCount === 0 && spaces.length >= 14 && shifts.length >= 4) {
-    const sv1 = userMap.get('sv1@smartlib.edu.vn');
-    const sv2 = userMap.get('sv2@smartlib.edu.vn');
-    const sv3 = userMap.get('sv3@smartlib.edu.vn');
-    const yesterday = formatLocalDate(new Date(Date.now() - 86400000));
-    const twoDaysAgo = formatLocalDate(new Date(Date.now() - 2 * 86400000));
-
-    if (sv1 && sv2 && sv3) {
-      await SpaceBooking.create([
-        {
-          spaceId: spaces[0]._id, // Floor 1
-          bookingDate: yesterday,
-          shiftId: shifts[0]._id,
-          hostUserId: sv1._id,
-          memberUserIds: [],
-          purpose: 'Ôn thi Hệ điều hành',
-          status: 'COMPLETED',
-          checkedInParticipants: [{ userId: sv1._id, checkedInAt: new Date(Date.now() - 86400000) }],
-          checkedInAt: new Date(Date.now() - 86400000),
-          checkedOutAt: new Date(Date.now() - 82800000),
-        },
-        {
-          spaceId: spaces[6]._id, // Floor 2
-          bookingDate: yesterday,
-          shiftId: shifts[1]._id,
-          hostUserId: sv2._id,
-          memberUserIds: [],
-          purpose: 'Thực hành MERN & AI RAG',
-          status: 'COMPLETED',
-          checkedInParticipants: [{ userId: sv2._id, checkedInAt: new Date(Date.now() - 80000000) }],
-          checkedInAt: new Date(Date.now() - 80000000),
-        },
-        {
-          spaceId: spaces[7]._id, // Floor 2
-          bookingDate: twoDaysAgo,
-          shiftId: shifts[2]._id,
-          hostUserId: sv3._id,
-          memberUserIds: [],
-          purpose: 'Làm bài tập lớn CSDL',
-          status: 'NO_SHOW',
-        },
-        {
-          spaceId: spaces[12]._id, // Floor 3 Group room
-          bookingDate: twoDaysAgo,
-          shiftId: shifts[3]._id,
-          hostUserId: sv1._id,
-          memberUserIds: [sv2._id, sv3._id],
-          purpose: 'Thảo luận đồ án Công nghệ phần mềm mới',
-          status: 'COMPLETED',
-          checkedInParticipants: [
-            { userId: sv1._id, checkedInAt: new Date(Date.now() - 2 * 86400000) },
-            { userId: sv2._id, checkedInAt: new Date(Date.now() - 2 * 86400000) },
-          ],
-          checkedInAt: new Date(Date.now() - 2 * 86400000),
-        },
-      ]);
-    }
-  }
-}
-
 async function seedDigitalDocuments(userMap, bookByIsbn) {
   await fs.promises.mkdir(env.storagePdfsDir, { recursive: true });
   const uploader = userMap.get('librarian@smartlib.edu.vn') || userMap.get('admin@smartlib.edu.vn');
@@ -1651,7 +1474,7 @@ async function seedInitialSyllabusAnalyses(userMap, bookByIsbn) {
   const existing = await SyllabusAnalysis.countDocuments({});
   if (existing > 0) return;
 
-  const lecturer = userMap.get('lecturer@smartlib.edu.vn');
+  const lecturer = userMap.get('user4@smartlib.edu.vn');
   const osBook = bookByIsbn.get('9786040001016');
   const osDoc = await DigitalDocument.findOne({ fileStorageKey: 'os-architecture-standard.pdf' }).lean();
   const silber = bookByIsbn.get('9780133591620');
@@ -1720,8 +1543,6 @@ async function runSeed() {
   const bookByIsbn = await seedBooksAndCirculation(userMap);
   console.log(`[Seed] Seeded ${bookByIsbn.size} BookTitles & physical copies`);
 
-  await seedSpacesAndBookings(userMap);
-  console.log('[Seed] Seeded 18 StudySpaces, 5 ShiftTemplates & sample bookings');
 
   await seedDigitalDocuments(userMap, bookByIsbn);
   console.log('[Seed] Generated 4 academic PDFs & completed M4 ingestion');

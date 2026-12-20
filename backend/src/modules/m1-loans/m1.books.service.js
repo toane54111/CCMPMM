@@ -2,7 +2,6 @@ const mongoose = require('mongoose');
 const {
   BookTitle,
   BookCopy,
-  BookReservation,
   DigitalDocument,
   LoanItem,
   ReadingProgress,
@@ -222,12 +221,11 @@ async function getBookDetail(bookId, currentUser = null) {
     throw new AppError('Không tìm thấy đầu sách', 404, 'BOOK_NOT_FOUND');
   }
 
-  const [copies, linkedDigitalDocument, waitlistCount, earliestLoan] = await Promise.all([
+  const [copies, linkedDigitalDocument, earliestLoan] = await Promise.all([
     BookCopy.find({ bookTitleId: book._id }).sort({ copyCode: 1 }).lean(),
     DigitalDocument.findOne({ linkedBookTitleId: book._id })
       .select('_id title docType accessLevel pageCount ingestionStatus previewPageLimit')
       .lean(),
-    BookReservation.countDocuments({ bookTitleId: book._id, status: 'WAITLISTED' }),
     LoanItem.findOne({
       bookTitleId: book._id,
       status: { $in: ['BORROWED', 'OVERDUE'] },
@@ -237,25 +235,15 @@ async function getBookDetail(bookId, currentUser = null) {
       .lean(),
   ]);
 
-  let myReservation = null;
   let myActiveLoan = null;
   if (currentUser?._id) {
-    [myReservation, myActiveLoan] = await Promise.all([
-      BookReservation.findOne({
-        userId: currentUser._id,
-        bookTitleId: book._id,
-        status: { $in: ['HOLDING', 'WAITLISTED'] },
-      })
-        .populate('assignedCopyId', 'copyCode shelfOverride')
-        .lean(),
-      LoanItem.findOne({
-        borrowerId: currentUser._id,
-        bookTitleId: book._id,
-        status: { $in: ['BORROWED', 'OVERDUE'] },
-      })
-        .populate('bookCopyId', 'copyCode')
-        .lean(),
-    ]);
+    myActiveLoan = await LoanItem.findOne({
+      borrowerId: currentUser._id,
+      bookTitleId: book._id,
+      status: { $in: ['BORROWED', 'OVERDUE'] },
+    })
+      .populate('bookCopyId', 'copyCode')
+      .lean();
   }
 
   const copiesWithShelf = copies.map((c) => {
@@ -274,9 +262,7 @@ async function getBookDetail(bookId, currentUser = null) {
     },
     copies: copiesWithShelf,
     linkedDigitalDocument: linkedDigitalDocument || null,
-    waitlistCount,
     earliestReturnDate: earliestLoan?.dueDate || null,
-    myReservation,
     myActiveLoan,
   };
 }
@@ -504,13 +490,6 @@ async function lookupCopyByCode(rawCode) {
     .populate('ticketId', 'ticketCode borrowedAt')
     .lean();
 
-  const activeReservation = await BookReservation.findOne({
-    assignedCopyId: copy._id,
-    status: 'HOLDING',
-  })
-    .populate('userId', 'studentCode fullName')
-    .lean();
-
   return {
     copy: {
       ...copy,
@@ -519,7 +498,6 @@ async function lookupCopyByCode(rawCode) {
       ),
     },
     activeLoan: activeLoan || null,
-    activeReservation: activeReservation || null,
   };
 }
 

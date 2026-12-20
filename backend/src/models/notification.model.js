@@ -13,12 +13,6 @@ const notificationSchema = new mongoose.Schema(
       enum: [
         'LOAN_DUE',
         'LOAN_DUE_SOON',
-        'RESERVATION_READY',
-        'RESERVATION_EXPIRED',
-        'SPACE_INVITE',
-        'SPACE_RELOCATED',
-        'SPACE_CANCELLED',
-        'REPUTATION_ALERT',
         'SYSTEM',
       ],
       default: 'SYSTEM',

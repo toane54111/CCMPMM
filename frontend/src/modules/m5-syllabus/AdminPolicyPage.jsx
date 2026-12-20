@@ -113,23 +113,13 @@ export default function AdminPolicyPage() {
           >
             <Row gutter={16}>
               <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số sách tối đa (Sinh viên)" name="maxBorrowBooksStudent" rules={[{ required: true }]}>
+                <Form.Item label="Số sách tối đa (Reader)" name="maxBorrowBooksStudent" rules={[{ required: true }]}>
                   <InputNumber min={1} max={50} className="w-full!" addonAfter="cuốn" />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số sách tối đa (Giảng viên)" name="maxBorrowBooksLecturer" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={100} className="w-full!" addonAfter="cuốn" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số ngày mượn (Sinh viên)" name="loanDurationDaysStudent" rules={[{ required: true }]}>
+                <Form.Item label="Số ngày mượn (Reader)" name="loanDurationDaysStudent" rules={[{ required: true }]}>
                   <InputNumber min={1} max={180} className="w-full!" addonAfter="ngày" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số ngày mượn (Giảng viên)" name="loanDurationDaysLecturer" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={365} className="w-full!" addonAfter="ngày" />
                 </Form.Item>
               </Col>
 
@@ -138,11 +128,7 @@ export default function AdminPolicyPage() {
                   <InputNumber min={0} max={10} className="w-full!" addonAfter="lần" />
                 </Form.Item>
               </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Thời hạn giữ đặt online" name="reservationHoldHours" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={72} className="w-full!" addonAfter="giờ" />
-                </Form.Item>
-              </Col>
+              
               <Col xs={24} sm={12} md={6}>
                 <Form.Item label="Phí phạt trễ hạn / ngày" name="finePerDay" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} className="w-full!" addonAfter="VNĐ" />
@@ -260,71 +246,6 @@ export default function AdminPolicyPage() {
                 </div>
               )}
             </Form.List>
-          </Card>
-
-          <Card
-            className="shadow-sm border-slate-200 rounded-xl"
-            title={
-              <Space>
-                <CompassOutlined className="text-indigo-600" />
-                <span>3. Quy tắc Đặt chỗ Tự học & Điểm Uy tín</span>
-              </Space>
-            }
-          >
-            <Row gutter={16}>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Đặt trước tối đa" name="maxAdvanceBookingDays" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={60} className="w-full!" addonAfter="ngày" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Ghế đơn tối đa / ngày" name="maxSeatBookingsPerDay" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={10} className="w-full!" addonAfter="ca" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Phòng nhóm tối đa / ngày" name="maxGroupBookingsPerDay" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={10} className="w-full!" addonAfter="ca" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Phòng nhóm tối đa / tuần" name="maxGroupBookingsPerWeek" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={30} className="w-full!" addonAfter="ca" />
-                </Form.Item>
-              </Col>
-
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Ân hạn check-in" name="checkinGraceMinutes" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={60} className="w-full!" addonAfter="phút" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Check-in nhóm tối thiểu" name="groupRoomMinCheckinCount" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={10} className="w-full!" addonAfter="người" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Trừ điểm No-Show" name="noShowPenaltyPoints" rules={[{ required: true }]}>
-                  <InputNumber min={0} max={100} className="w-full!" addonAfter="điểm" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Thưởng trả chỗ sớm" name="earlyCheckoutBonusPoints" rules={[{ required: true }]}>
-                  <InputNumber min={0} max={50} className="w-full!" addonAfter="điểm" />
-                </Form.Item>
-              </Col>
-
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Uy tín tối thiểu để đặt chỗ" name="minReputationToBook" rules={[{ required: true }]}>
-                  <InputNumber min={0} max={100} className="w-full!" addonAfter="điểm" />
-                </Form.Item>
-              </Col>
-              <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số ngày khóa đặt chỗ khi tụt uy tín" name="bookingBanDays" rules={[{ required: true }]}>
-                  <InputNumber min={1} max={90} className="w-full!" addonAfter="ngày" />
-                </Form.Item>
-              </Col>
-            </Row>
           </Card>
 
           <div className="flex justify-end">

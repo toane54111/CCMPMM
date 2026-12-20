@@ -5,7 +5,7 @@ const env = require('../../config/env');
 let ioInstance = null;
 
 /**
- * Initialize Socket.IO on the HTTP server and configure rooms for user & space maps.
+ * Initialize Socket.IO on the HTTP server and configure rooms for users & documents.
  */
 function initSocket(httpServer) {
   ioInstance = new Server(httpServer, {
@@ -41,18 +41,6 @@ function initSocket(httpServer) {
       }
     });
 
-    socket.on('join:space_map', ({ date, shiftId } = {}) => {
-      if (date && shiftId) {
-        socket.join(`space_map:${date}:${shiftId}`);
-      }
-    });
-
-    socket.on('leave:space_map', ({ date, shiftId } = {}) => {
-      if (date && shiftId) {
-        socket.leave(`space_map:${date}:${shiftId}`);
-      }
-    });
-
     socket.on('join:doc', (docId) => {
       if (docId) {
         socket.join(`doc:${String(docId)}`);
@@ -65,17 +53,6 @@ function initSocket(httpServer) {
 
 function getIO() {
   return ioInstance;
-}
-
-function emitSpaceStatusChanged(payload = {}) {
-  if (!ioInstance) return;
-  if (payload.bookingDate && payload.shiftId) {
-    ioInstance
-      .to(`space_map:${payload.bookingDate}:${payload.shiftId}`)
-      .emit('space:status_changed', payload);
-  } else {
-    ioInstance.emit('space:status_changed', payload);
-  }
 }
 
 function emitDocIngestionUpdated(payload = {}) {
@@ -91,7 +68,6 @@ function emitNotificationToUser(userId, payload = {}) {
 module.exports = {
   initSocket,
   getIO,
-  emitSpaceStatusChanged,
   emitDocIngestionUpdated,
   emitNotificationToUser,
 };

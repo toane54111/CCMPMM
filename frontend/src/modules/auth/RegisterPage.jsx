@@ -28,7 +28,7 @@ export default function RegisterPage() {
     <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-sky-100 flex items-center justify-center p-4">
       <Card className="w-full max-w-md rounded-2xl shadow-md border-slate-200">
         <Title level={3} className="mb-1!">
-          Đăng ký Tài khoản Sinh viên
+          Đăng ký Tài khoản Reader
         </Title>
         <Text type="secondary" className="block mb-5">
           Tạo tài khoản để mượn sách, đặt phòng tự học và đọc giáo trình số
@@ -37,10 +37,10 @@ export default function RegisterPage() {
         <Form layout="vertical" onFinish={handleSubmit} requiredMark={false}>
           <Form.Item
             name="studentCode"
-            label="Mã số sinh viên"
+            label="Mã Reader"
             rules={[
-              { required: true, message: 'Vui lòng nhập mã sinh viên' },
-              { min: 3, message: 'Mã sinh viên tối thiểu 3 ký tự' },
+              { required: true, message: 'Vui lòng nhập mã người dùng' },
+              { min: 3, message: 'Mã người dùng tối thiểu 3 ký tự' },
             ]}
           >
             <Input
@@ -64,7 +64,7 @@ export default function RegisterPage() {
 
           <Form.Item
             name="email"
-            label="Email sinh viên"
+            label="Email Reader"
             rules={[
               { required: true, message: 'Vui lòng nhập email' },
               { type: 'email', message: 'Email không đúng định dạng' },

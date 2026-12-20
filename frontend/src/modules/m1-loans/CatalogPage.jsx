@@ -452,7 +452,7 @@ export default function CatalogPage() {
                           <Link to={`/books/${book._id}`}>
                             {hasStock ? (
                               <Button type="primary" size="small">
-                                Đặt giữ
+                                Xem chi tiết
                               </Button>
                             ) : (
                               <Button
@@ -463,7 +463,7 @@ export default function CatalogPage() {
                                     : 'border-amber-300! text-amber-800! bg-amber-50! hover:bg-amber-100! font-medium'
                                 }
                               >
-                                Đặt giữ chờ
+                                Xem chi tiết
                               </Button>
                             )}
                           </Link>

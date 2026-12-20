@@ -93,8 +93,7 @@ const LANGUAGE_OPTIONS = [
 ];
 
 const ROLE_OPTIONS = [
-  { value: 'STUDENT', label: 'Sinh viên (STUDENT)' },
-  { value: 'LECTURER', label: 'Giảng viên (LECTURER)' },
+  { value: 'READER', label: 'Reader' },
   { value: 'LIBRARIAN', label: 'Thủ thư (LIBRARIAN)' },
   { value: 'ADMIN', label: 'Quản trị viên (ADMIN)' },
 ];
@@ -143,8 +142,8 @@ export default function DigitalRepoPage() {
 
   const isLoggedIn = Boolean(user && token);
   const isStaff = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
-  const canUpload = ['LIBRARIAN', 'ADMIN', 'LECTURER', 'STUDENT'].includes(user?.role);
-  const isStudentUploader = user?.role === 'STUDENT';
+  const canUpload = ['LIBRARIAN', 'ADMIN', 'READER'].includes(user?.role);
+  const isStudentUploader = user?.role === 'READER';
 
   const [docs, setDocs] = useState([]);
   const [categories, setCategories] = useState([]);

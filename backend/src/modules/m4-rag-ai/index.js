@@ -20,7 +20,7 @@ router.post(
 router.post(
   '/ai-reader/:docId/reindex',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN', 'LECTURER'),
+  authorize('LIBRARIAN', 'ADMIN'),
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.reindexBodySchema, 'body'),
   asyncHandler(controller.reindexDocument)

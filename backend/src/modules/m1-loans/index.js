@@ -84,16 +84,6 @@ router.get(
   controller.lookupCopyByCode
 );
 
-// Reservations
-router.post(
-  '/reservations',
-  authenticate,
-  validate(validator.createReservationSchema),
-  controller.createReservation
-);
-router.get('/reservations/my', authenticate, controller.getMyReservations);
-router.delete('/reservations/:id', authenticate, controller.cancelReservation);
-
 // Loans & POS
 router.post(
   '/loans/preview-student-qr',

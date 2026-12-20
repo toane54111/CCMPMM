@@ -145,7 +145,7 @@ function enforceDocumentAccess(doc, user, { allowStaffBypass = true } = {}) {
   if (
     Array.isArray(doc.allowedDepartments) &&
     doc.allowedDepartments.length > 0 &&
-    user?.role === 'STUDENT'
+    user?.role === 'READER'
   ) {
     const userDept = normalizeText(user.department || '');
     const normalizedAllowed = doc.allowedDepartments
@@ -372,7 +372,7 @@ async function createDigitalDoc({ file, body, user, req = null }) {
       linkedBookTitleId = validated.linkedBookTitleId;
     }
 
-    const isStudentUploader = user?.role === 'STUDENT';
+    const isStudentUploader = user?.role === 'READER';
     const isPrivate =
       isStudentUploader ||
       validated.isPrivate === true ||
@@ -449,14 +449,6 @@ async function updateDigitalDoc(docId, body, user, req = null) {
   const prevDoc = await DigitalDocument.findById(docId).select('-embedding').lean();
   if (!prevDoc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
-  }
-
-  if (user?.role === 'LECTURER' && String(prevDoc.uploadedById) !== String(user._id)) {
-    throw new AppError(
-      'Bạn chỉ có quyền chỉnh sửa tài liệu do chính mình tải lên',
-      403,
-      'FORBIDDEN'
-    );
   }
 
   const parsedResult = updateDocBodySchema.safeParse(body || {});
@@ -568,14 +560,6 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
     const prevDoc = await DigitalDocument.findById(docId).select('-embedding').lean();
     if (!prevDoc) {
       throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
-    }
-
-    if (user?.role === 'LECTURER' && String(prevDoc.uploadedById) !== String(user._id)) {
-      throw new AppError(
-        'Bạn chỉ có quyền tải lên phiên bản mới cho tài liệu do chính mình tải lên',
-        403,
-        'FORBIDDEN'
-      );
     }
 
     const parsedResult = createVersionBodySchema.safeParse(body || {});

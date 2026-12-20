@@ -28,8 +28,8 @@ const userSchema = new mongoose.Schema(
     },
     role: {
       type: String,
-      enum: ['STUDENT', 'LECTURER', 'LIBRARIAN', 'ADMIN'],
-      default: 'STUDENT',
+      enum: ['READER', 'LIBRARIAN', 'ADMIN'],
+      default: 'READER',
       index: true,
     },
     department: {
@@ -47,16 +47,6 @@ const userSchema = new mongoose.Schema(
       default: 'ACTIVE',
       index: true,
     },
-    reputationScore: {
-      type: Number,
-      default: 100,
-      min: 0,
-      max: 100,
-    },
-    bookingBanUntil: {
-      type: Date,
-      default: null,
-    },
     unpaidFineTotal: {
       type: Number,
       default: 0,
@@ -66,14 +56,6 @@ const userSchema = new mongoose.Schema(
       type: String,
       required: true,
     },
-    reputationHistory: [
-      {
-        delta: { type: Number, required: true },
-        reason: { type: String, required: true },
-        createdAt: { type: Date, default: Date.now },
-        actorId: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
-      },
-    ],
   },
   { timestamps: true }
 );

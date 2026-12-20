@@ -206,8 +206,6 @@ export default function AnalyticsDashboardPage() {
 
   const outOfStockDemand = data.syllabusDemandGaps?.outOfStockDemandBooks || [];
   const unmatchedTopics = data.syllabusDemandGaps?.topUnmatchedTopics || [];
-  const byFloor = data.spaceStats?.byFloor || [];
-  const byShift = data.spaceStats?.byShift || [];
   const fineSummary = data.fineSummary || {};
 
   const purchaseRecommendations = data.purchaseRecommendations || [];
@@ -352,22 +350,6 @@ export default function AnalyticsDashboardPage() {
             />
             <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Thành viên: {kpis.activeUsers || 0}/{kpis.totalUsers || 0}
-            </div>
-          </Card>
-        </Col>
-
-        <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card className={cardClass}>
-            <Statistic
-              title="Tỷ lệ bỏ lịch (No-Show)"
-              value={kpis.overallNoShowRate || 0}
-              precision={1}
-              suffix="%"
-              prefix={<CompassOutlined className="text-cyan-600 dark:text-cyan-400" />}
-              valueStyle={{ color: (kpis.overallNoShowRate || 0) > 20 ? '#dc2626' : undefined }}
-            />
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Tổng lượt đặt: {kpis.totalBookings || 0} ({kpis.totalStudySpaces || 0} chỗ)
             </div>
           </Card>
         </Col>
@@ -573,23 +555,15 @@ export default function AnalyticsDashboardPage() {
                   ),
                 },
                 {
-                  title: 'Thiếu / Chờ',
+                  title: 'Thiếu đề cương',
                   width: 130,
                   render: (_, rec) => (
-                    <Space size={4} wrap>
-                      <Tag
-                        color={(rec.demandMissCount || 0) > 0 ? 'volcano' : 'default'}
-                        className="m-0! text-[11px]"
-                      >
-                        Miss: {rec.demandMissCount || 0}
-                      </Tag>
-                      <Tag
-                        color={(rec.activeWaitlistCount || 0) > 0 ? 'purple' : 'default'}
-                        className="m-0! text-[11px]"
-                      >
-                        Chờ: {rec.activeWaitlistCount || 0}
-                      </Tag>
-                    </Space>
+                    <Tag
+                      color={(rec.demandMissCount || 0) > 0 ? 'volcano' : 'default'}
+                      className="m-0! text-[11px]"
+                    >
+                      Miss: {rec.demandMissCount || 0}
+                    </Tag>
                   ),
                 },
                 {
@@ -957,101 +931,10 @@ export default function AnalyticsDashboardPage() {
             />
           </Card>
         </Col>
-      </Row>
+</Row>
 
-      {/* Space Utilization & NO_SHOW + Fine Summary */}
       <Row gutter={[16, 16]}>
-        <Col xs={24} lg={14}>
-          <Card
-            className={cardClass}
-            title="Tỷ lệ Sử dụng Không gian Tự học & NO_SHOW theo Tầng / Ca"
-          >
-            <Row gutter={[16, 16]}>
-              <Col xs={24} md={11}>
-                <Text
-                  strong
-                  className="text-xs uppercase text-slate-500 dark:text-slate-400 block mb-2"
-                >
-                  Theo Tầng
-                </Text>
-                {byFloor.length === 0 ? (
-                  <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Chưa có booking" />
-                ) : (
-                  <div className="space-y-3">
-                    {byFloor.map((f) => (
-                      <div
-                        key={f.floor}
-                        className={`p-2.5 rounded-lg border ${neutralBoxClass}`}
-                      >
-                        <div className="flex items-center justify-between text-xs mb-1">
-                          <Text strong>Tầng {f.floor}</Text>
-                          <Space size={4}>
-                            <Tag color="green">{f.checkedInOrCompleted} check-in</Tag>
-                            <Tag color={f.noShowRate > 20 ? 'red' : 'orange'}>
-                              NO_SHOW {f.noShowRate}%
-                            </Tag>
-                          </Space>
-                        </div>
-                        <Progress
-                          percent={f.utilizationRate}
-                          size="small"
-                          status="active"
-                          format={(p) => `Lấp đầy ${p}%`}
-                        />
-                      </div>
-                    ))}
-                  </div>
-                )}
-              </Col>
-
-              <Col xs={24} md={13}>
-                <Text
-                  strong
-                  className="text-xs uppercase text-slate-500 dark:text-slate-400 block mb-2"
-                >
-                  Theo Ca học
-                </Text>
-                <Table
-                  rowKey="shiftId"
-                  size="small"
-                  pagination={false}
-                  dataSource={byShift}
-                  locale={{ emptyText: 'Chưa có dữ liệu theo ca' }}
-                  columns={[
-                    {
-                      title: 'Ca',
-                      render: (_, r) => (
-                        <div className="text-xs">
-                          <Text strong>{r.name}</Text>
-                          <div className="text-[11px] text-slate-400">
-                            {r.startTime} - {r.endTime}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      title: 'Lượt đặt',
-                      dataIndex: 'totalBookings',
-                      width: 80,
-                    },
-                    {
-                      title: 'NO_SHOW',
-                      dataIndex: 'noShowRate',
-                      width: 95,
-                      render: (v) => (
-                        <Tag color={v > 20 ? 'red' : v > 0 ? 'orange' : 'green'}>
-                          {v}%
-                        </Tag>
-                      ),
-                    },
-                  ]}
-                />
-              </Col>
-            </Row>
-          </Card>
-        </Col>
-
-        <Col xs={24} lg={10}>
+        <Col xs={24}>
           <Card
             className={cardClass}
             title="Tổng hợp Sổ nợ & Doanh thu Phí phạt (FineLedger)"

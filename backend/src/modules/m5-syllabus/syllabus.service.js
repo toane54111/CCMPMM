@@ -494,7 +494,7 @@ function isDigitalDocVisibleToUser(doc, user) {
     if (!allowed.includes(role)) return false;
   }
 
-  if (Array.isArray(doc.allowedDepartments) && doc.allowedDepartments.length > 0 && role === 'STUDENT') {
+  if (Array.isArray(doc.allowedDepartments) && doc.allowedDepartments.length > 0 && role === 'READER') {
     const userDept = normalizeText(user.department || '');
     const allowedDepts = doc.allowedDepartments.map((d) => normalizeText(d)).filter(Boolean);
     if (allowedDepts.length > 0 && (!userDept || !allowedDepts.includes(userDept))) {
@@ -882,7 +882,7 @@ async function getSyllabusById(id, user) {
   }
 
   const ownerId = analysis.userId?._id ? String(analysis.userId._id) : String(analysis.userId);
-  const isStaff = ['ADMIN', 'LIBRARIAN', 'LECTURER'].includes(user.role);
+  const isStaff = ['ADMIN', 'LIBRARIAN'].includes(user.role);
   if (ownerId !== String(user._id) && !isStaff) {
     throw new AppError('Bạn không có quyền xem bản phân tích đề cương này', 403, 'FORBIDDEN');
   }

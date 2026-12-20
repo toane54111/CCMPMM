@@ -67,25 +67,6 @@ const lookupCopyByCode = asyncHandler(async (req, res) => {
   return sendSuccess(res, data, 'Tra cứu bản sao thành công');
 });
 
-const createReservation = asyncHandler(async (req, res) => {
-  const result = await loansService.createReservation(req.user, req.body);
-  const msg =
-    result.reservation.status === 'HOLDING'
-      ? 'Đặt giữ sách thành công'
-      : `Sách tạm hết, bạn đã được xếp hàng chờ ở vị trí #${result.reservation.queuePosition}`;
-  return sendSuccess(res, result, msg, 201);
-});
-
-const getMyReservations = asyncHandler(async (req, res) => {
-  const items = await loansService.getMyReservations(req.user._id);
-  return sendSuccess(res, items, 'Lấy danh sách đặt giữ sách thành công');
-});
-
-const cancelReservation = asyncHandler(async (req, res) => {
-  const result = await loansService.cancelReservation(req.params.id, req.user);
-  return sendSuccess(res, result, 'Hủy đặt giữ sách thành công');
-});
-
 const previewStudentQr = asyncHandler(async (req, res) => {
   const data = await loansService.previewStudentQr(req.body.studentQrToken);
   return sendSuccess(res, data, 'Xác thực thẻ QR sinh viên thành công');
@@ -153,9 +134,6 @@ module.exports = {
   updateBookCopy,
   getBookCopiesQrSheet,
   lookupCopyByCode,
-  createReservation,
-  getMyReservations,
-  cancelReservation,
   previewStudentQr,
   checkoutLoans,
   returnCopy,

@@ -317,27 +317,7 @@ export default function LibrarianPosPage() {
                     ))}
                   </div>
 
-                  {studentPreview.holdingReservations?.length > 0 && (
-                    <Alert
-                      type="success"
-                      showIcon
-                      message="Sinh viên đang có sách đặt giữ Online:"
-                      description={
-                        <Space wrap className="mt-1">
-                          {studentPreview.holdingReservations.map((r) => (
-                            <Button
-                              key={r._id}
-                              size="small"
-                              onClick={() => handleAddCopyToBasket(r.assignedCopyId?.copyCode)}
-                            >
-                              + {r.assignedCopyId?.copyCode} ({r.bookTitleId?.title?.slice(0, 20)})
-                            </Button>
-                          ))}
-                        </Space>
-                      }
-                    />
-                  )}
-                </div>
+                  </div>
               )}
             </Card>
           </div>
@@ -455,7 +435,7 @@ export default function LibrarianPosPage() {
             type="info"
             showIcon
             message="Trả lẻ từng cuốn không cần quét QR sinh viên"
-            description="Quét trực tiếp mã QR gáy sách (copyCode). Hệ thống tự xác định phiếu mượn, tính ngày trễ hạn theo ngày mở cửa, áp dụng trần phạt và đôn người đặt chờ nếu có."
+            description="Quét trực tiếp mã QR gáy sách (copyCode). Hệ thống tự xác định phiếu mượn, tính ngày trễ hạn theo ngày mở cửa và áp dụng trần phạt."
           />
 
           <div className="flex gap-2">
@@ -522,8 +502,8 @@ export default function LibrarianPosPage() {
                         value={returnCondition}
                         onChange={setReturnCondition}
                         options={[
-                          { value: 'GOOD', label: 'Tốt (GOOD) — Trả về kệ / Đôn Waitlist' },
-                          { value: 'NEW', label: 'Mới (NEW) — Trả về kệ / Đôn Waitlist' },
+                          { value: 'GOOD', label: 'Tốt (GOOD) — Trả về kệ' },
+                          { value: 'NEW', label: 'Mới (NEW) — Trả về kệ' },
                           { value: 'WORN', label: 'Cũ nhẹ (WORN) — Trả về kệ' },
                           { value: 'DAMAGED', label: 'Hư hỏng (DAMAGED) — Bảo trì + Phạt 50%' },
                           { value: 'LOST', label: 'Báo mất (LOST) — Đóng bản sao + Phạt 100%' },
@@ -572,12 +552,7 @@ export default function LibrarianPosPage() {
                       Phát sinh phí phạt: {lastReturnResult.totalFineAdded.toLocaleString('vi-VN')}đ
                     </div>
                   )}
-                  {lastReturnResult.promotedReservation && (
-                    <div className="text-emerald-700 font-semibold">
-                      Đã tự động đôn người xếp hàng chờ đầu tiên lên giữ bản sao này!
-                    </div>
-                  )}
-                </div>
+                  </div>
               }
             />
           )}

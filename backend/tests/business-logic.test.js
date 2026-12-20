@@ -18,10 +18,9 @@ const { connectDB, disconnectDB, ensureDefaultPolicy } = require('../src/config/
 const models = require('../src/models');
 const app = require('../src/app');
 const { generateStudentQrToken } = require('../src/shared/utils/qrToken');
-const { computeReservationExpiry, formatLocalDate } = require('../src/shared/utils/datePolicy');
+const { formatLocalDate } = require('../src/shared/utils/datePolicy');
 const { embedText } = require('../src/shared/services/aiProvider.service');
-const { expireOverdueReservations, remindDueSoonLoans } = require('../src/modules/m1-loans/m1.cron');
-const { runNoShowSweep } = require('../src/modules/m2-spaces/m2.service');
+const { remindDueSoonLoans } = require('../src/modules/m1-loans/m1.cron');
 const { triggerDocumentIngestion } = require('../src/modules/m4-rag-ai');
 
 const {
@@ -29,13 +28,9 @@ const {
   SystemPolicy,
   BookTitle,
   BookCopy,
-  BookReservation,
   LoanTicket,
   LoanItem,
   FineLedger,
-  StudySpace,
-  ShiftTemplate,
-  SpaceBooking,
   DigitalDocument,
   ReadingProgress,
   Notification,
@@ -125,8 +120,6 @@ const ctx = {
   users: {},
   books: {},
   copies: {},
-  spaces: {},
-  shifts: {},
   docs: {},
 };
 
@@ -140,14 +133,14 @@ test.before(async () => {
   const userSpecs = [
     { key: 'admin', studentCode: 'ADMIN01', fullName: 'Quản trị Hệ thống', email: 'admin@test.edu', role: 'ADMIN' },
     { key: 'librarian', studentCode: 'LIB01', fullName: 'Thủ thư Kiểm thử', email: 'lib@test.edu', role: 'LIBRARIAN' },
-    { key: 'lecturer', studentCode: 'GV001', fullName: 'Giảng viên Test', email: 'gv@test.edu', role: 'LECTURER' },
-    { key: 'sv1', studentCode: 'SV001', fullName: 'Sinh viên Một', email: 'sv1@test.edu', role: 'STUDENT' },
-    { key: 'sv2', studentCode: 'SV002', fullName: 'Sinh viên Hai', email: 'sv2@test.edu', role: 'STUDENT' },
-    { key: 'sv3', studentCode: 'SV003', fullName: 'Sinh viên Ba', email: 'sv3@test.edu', role: 'STUDENT' },
-    { key: 'sv4', studentCode: 'SV004', fullName: 'Sinh viên Bốn', email: 'sv4@test.edu', role: 'STUDENT' },
-    { key: 'sv5', studentCode: 'SV005', fullName: 'Sinh viên Năm', email: 'sv5@test.edu', role: 'STUDENT' },
-    { key: 'sv6', studentCode: 'SV006', fullName: 'Sinh viên Sáu', email: 'sv6@test.edu', role: 'STUDENT', reputationScore: 75 },
-    { key: 'svSus', studentCode: 'SVSUS', fullName: 'Sinh viên Bị Khóa', email: 'svsus@test.edu', role: 'STUDENT', status: 'SUSPENDED' },
+    { key: 'lecturer', studentCode: 'GV001', fullName: 'Người dùng Test', email: 'gv@test.edu', role: 'READER' },
+    { key: 'sv1', studentCode: 'SV001', fullName: 'Sinh viên Một', email: 'sv1@test.edu', role: 'READER' },
+    { key: 'sv2', studentCode: 'SV002', fullName: 'Sinh viên Hai', email: 'sv2@test.edu', role: 'READER' },
+    { key: 'sv3', studentCode: 'SV003', fullName: 'Sinh viên Ba', email: 'sv3@test.edu', role: 'READER' },
+    { key: 'sv4', studentCode: 'SV004', fullName: 'Sinh viên Bốn', email: 'sv4@test.edu', role: 'READER' },
+    { key: 'sv5', studentCode: 'SV005', fullName: 'Sinh viên Năm', email: 'sv5@test.edu', role: 'READER' },
+    { key: 'sv6', studentCode: 'SV006', fullName: 'Sinh viên Sáu', email: 'sv6@test.edu', role: 'READER' },
+    { key: 'svSus', studentCode: 'SVSUS', fullName: 'Sinh viên Bị Khóa', email: 'svsus@test.edu', role: 'READER', status: 'SUSPENDED' },
   ];
 
   for (const spec of userSpecs) {
@@ -158,7 +151,7 @@ test.before(async () => {
       passwordHash,
       role: spec.role,
       status: spec.status || 'ACTIVE',
-      reputationScore: spec.reputationScore ?? 100,
+      
       qrSecretSeed: crypto.randomBytes(16).toString('hex'),
     });
     ctx.users[spec.key] = u;
@@ -218,7 +211,7 @@ test.before(async () => {
   });
   await BookTitle.findByIdAndUpdate(ctx.books.osOut._id, { totalCopies: 1, availableCopies: 0 });
 
-  // Copies for osSub (available substitute + T1 reservation + T5 waitlist)
+  // Copies for osSub (available substitute)
   ctx.copies.osSub1 = await BookCopy.create({
     bookTitleId: ctx.books.osSub._id,
     copyCode: 'TEST-OSSUB-01',
@@ -287,73 +280,6 @@ test.before(async () => {
   });
   await BookTitle.findByIdAndUpdate(ctx.books.ai._id, { totalCopies: 1, availableCopies: 1 });
 
-  // StudySpaces & Shifts
-  ctx.spaces.seat1 = await StudySpace.create({
-    code: 'T-G01',
-    name: 'Ghế đơn T1-01',
-    type: 'INDIVIDUAL_SEAT',
-    floor: 1,
-    zone: 'Yên tĩnh',
-    minCapacity: 1,
-    maxCapacity: 1,
-  });
-  ctx.spaces.seat2 = await StudySpace.create({
-    code: 'T-G02',
-    name: 'Ghế đơn T1-02',
-    type: 'INDIVIDUAL_SEAT',
-    floor: 1,
-    zone: 'Yên tĩnh',
-    minCapacity: 1,
-    maxCapacity: 1,
-  });
-  ctx.spaces.room1 = await StudySpace.create({
-    code: 'T-R301',
-    name: 'Phòng nhóm R301',
-    type: 'GROUP_ROOM',
-    floor: 3,
-    zone: 'Thảo luận',
-    minCapacity: 3,
-    maxCapacity: 8,
-  });
-  ctx.spaces.room2 = await StudySpace.create({
-    code: 'T-R302',
-    name: 'Phòng nhóm R302',
-    type: 'GROUP_ROOM',
-    floor: 3,
-    zone: 'Thảo luận',
-    minCapacity: 3,
-    maxCapacity: 8,
-  });
-
-  const now = new Date();
-  const activeStart = new Date(now.getTime() - 5 * 60000);
-  const activeEnd = new Date(now.getTime() + 115 * 60000);
-  // Keep activeStart/activeEnd safely on same day if near midnight
-  const activeStartStr = activeStart.getDate() === now.getDate() ? `${pad2(activeStart.getHours())}:${pad2(activeStart.getMinutes())}` : '00:00';
-  const activeEndStr = activeEnd.getDate() === now.getDate() ? `${pad2(activeEnd.getHours())}:${pad2(activeEnd.getMinutes())}` : '23:59';
-
-  ctx.shifts.shift1 = await ShiftTemplate.create({
-    shiftCode: 'SHIFT_1',
-    name: 'Ca 1',
-    startTime: '07:30',
-    endTime: '09:30',
-    order: 1,
-  });
-  ctx.shifts.shift2 = await ShiftTemplate.create({
-    shiftCode: 'SHIFT_2',
-    name: 'Ca 2',
-    startTime: '09:45',
-    endTime: '11:45',
-    order: 2,
-  });
-  ctx.shifts.liveShift = await ShiftTemplate.create({
-    shiftCode: 'SHIFT_LIVE',
-    name: 'Ca Hiện Tại',
-    startTime: activeStartStr,
-    endTime: activeEndStr,
-    order: 3,
-  });
-
   // Seed 12-page Roman-offset OS PDF linked to osOut and ingest via M4
   await fs.promises.mkdir(env.storagePdfsDir, { recursive: true });
   const osPdfName = `test-os-roman-${Date.now()}.pdf`;
@@ -391,58 +317,6 @@ test.after(async () => {
   }
   await mongoose.connection.dropDatabase().catch(() => {});
   await disconnectDB();
-});
-
-test('[T1] Online Reservation outside opening hours calculates next open morning expiry & cron releases expired holds', async () => {
-  const todayStr = formatLocalDate(new Date());
-  const defaultPolicy = await SystemPolicy.findOne({ key: 'DEFAULT_POLICY' }).lean();
-
-  // Pure calculation check at 22:15 on an open weekday (Thu 2026-11-26)
-  const nightHold = computeReservationExpiry(new Date('2026-11-26T22:15:00'), defaultPolicy);
-  assert.equal(formatLocalDate(nightHold), '2026-11-27');
-  assert.equal(nightHold.getHours(), 11);
-  assert.equal(nightHold.getMinutes(), 30);
-
-  // Mark today as a holiday via Admin Policy API so live POST /reservations runs outside open hours
-  const policyRes = await request(app)
-    .put('/api/v1/admin/policies')
-    .set('Authorization', `Bearer ${ctx.tokens.admin}`)
-    .send({ holidays: [{ date: todayStr, name: 'Test Holiday' }] });
-  assert.equal(policyRes.status, 200);
-
-  const resHold = await request(app)
-    .post('/api/v1/reservations')
-    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
-    .send({ bookTitleId: String(ctx.books.osSub._id) });
-
-  assert.equal(resHold.status, 201);
-  assert.equal(resHold.body.data.reservation.status, 'HOLDING');
-  const assignedCopyId = resHold.body.data.reservation.assignedCopyId;
-  const expiresAt = new Date(resHold.body.data.reservation.expiresAt);
-  assert.ok(formatLocalDate(expiresAt) > todayStr, 'Expiry must shift to next open day');
-  assert.equal(expiresAt.getHours(), 11);
-  assert.equal(expiresAt.getMinutes(), 30);
-
-  const lockedCopy = await BookCopy.findById(assignedCopyId).lean();
-  assert.equal(lockedCopy.status, 'RESERVED');
-
-  // Force reservation expired and run M1 expiry cron
-  await BookReservation.findByIdAndUpdate(resHold.body.data.reservation._id, {
-    $set: { expiresAt: new Date(Date.now() - 60000) },
-  });
-  const cronOut = await expireOverdueReservations(new Date());
-  assert.ok(cronOut.expiredCount >= 1);
-
-  const afterRes = await BookReservation.findById(resHold.body.data.reservation._id).lean();
-  const afterCopy = await BookCopy.findById(assignedCopyId).lean();
-  assert.equal(afterRes.status, 'EXPIRED');
-  assert.equal(afterCopy.status, 'AVAILABLE');
-
-  // Restore holidays
-  await request(app)
-    .put('/api/v1/admin/policies')
-    .set('Authorization', `Bearer ${ctx.tokens.admin}`)
-    .send({ holidays: [] });
 });
 
 test('[T2] Pre-Loan Guards block duplicate BookTitle, REFERENCE_ONLY, quota exceeded, overdue borrower, fine exceeded, and suspended user', async () => {
@@ -655,7 +529,7 @@ test('[T4] Partial return without student QR + holiday/Sunday-skipped fine + fin
   );
 });
 
-test('[T5] Loan renewal succeeds normally and is blocked on maxRenewals, overdue, or active WAITLISTED reservation', async () => {
+test('[T5] Loan renewal succeeds normally and is blocked on maxRenewals or overdue', async () => {
   await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxRenewals: 1 } });
 
   const sv3Qr = generateStudentQrToken(ctx.users.sv3);
@@ -680,25 +554,7 @@ test('[T5] Loan renewal succeeds normally and is blocked on maxRenewals, overdue
   assert.equal(renew2.status, 400);
   assert.equal(renew2.body.errorCode, 'MAX_RENEWALS_REACHED');
 
-  // 3) Raise maxRenewals to 3, then have sv4 WAITLIST db -> blocked by WAITLIST_EXISTS_CANNOT_RENEW
-  await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxRenewals: 3 } });
-  const waitRes = await request(app)
-    .post('/api/v1/reservations')
-    .set('Authorization', `Bearer ${ctx.tokens.sv4}`)
-    .send({ bookTitleId: String(ctx.books.db._id) });
-  assert.equal(waitRes.status, 201);
-  assert.equal(waitRes.body.data.reservation.status, 'WAITLISTED');
-
-  const renewBlockedByWaitlist = await request(app)
-    .post(`/api/v1/loans/items/${dbItemId}/renew`)
-    .set('Authorization', `Bearer ${ctx.tokens.sv3}`);
-  assert.equal(renewBlockedByWaitlist.status, 409);
-  assert.equal(renewBlockedByWaitlist.body.errorCode, 'WAITLIST_EXISTS_CANNOT_RENEW');
-
-  // Cancel sv4 waitlist, set dueDate in the past -> blocked by CANNOT_RENEW_OVERDUE
-  await request(app)
-    .delete(`/api/v1/reservations/${waitRes.body.data.reservation._id}`)
-    .set('Authorization', `Bearer ${ctx.tokens.sv4}`);
+  // 3) Set dueDate in the past -> blocked by CANNOT_RENEW_OVERDUE
   await LoanItem.findByIdAndUpdate(dbItemId, { $set: { dueDate: new Date(Date.now() - 86400000) } });
 
   const renewBlockedOverdue = await request(app)
@@ -714,215 +570,6 @@ test('[T5] Loan renewal succeeds normally and is blocked on maxRenewals, overdue
     .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
     .send({ copyCode: 'TEST-DB-01', conditionIn: 'GOOD' });
   await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { $set: { maxRenewals: 2 } });
-});
-
-test('[T6] Race Condition (Promise.all x5) allows exactly 1 winner (201) and 4 conflicts (409) for both SpaceBooking and LoanCheckout', async () => {
-  const tomorrowStr = addDaysYmd(1);
-  const contenders = ['sv1', 'sv2', 'sv3', 'sv4', 'sv5'];
-
-  // Part A: 5 simultaneous requests for the exact same seat + date + shift
-  const bookingResponses = await Promise.all(
-    contenders.map((key) =>
-      request(app)
-        .post('/api/v1/bookings')
-        .set('Authorization', `Bearer ${ctx.tokens[key]}`)
-        .send({
-          spaceId: String(ctx.spaces.seat1._id),
-          bookingDate: tomorrowStr,
-          shiftId: String(ctx.shifts.shift1._id),
-          purpose: 'Race condition seat test',
-        })
-    )
-  );
-  const bookingStatuses = bookingResponses.map((r) => r.status).sort((a, b) => a - b);
-  assert.deepEqual(bookingStatuses, [201, 409, 409, 409, 409]);
-
-  // Clean up the winning booking
-  const winnerBooking = bookingResponses.find((r) => r.status === 201);
-  await SpaceBooking.deleteOne({ _id: winnerBooking.body.data._id });
-
-  // Part B: 5 simultaneous checkouts for the exact same physical copy TEST-AI-01
-  const checkoutResponses = await Promise.all(
-    contenders.map((key) =>
-      request(app)
-        .post('/api/v1/loans/checkout')
-        .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
-        .send({
-          studentQrToken: generateStudentQrToken(ctx.users[key]),
-          copyCodes: ['TEST-AI-01'],
-        })
-    )
-  );
-  const checkoutStatuses = checkoutResponses.map((r) => r.status).sort((a, b) => a - b);
-  assert.deepEqual(checkoutStatuses, [201, 409, 409, 409, 409]);
-
-  const activeAiLoans = await LoanItem.countDocuments({
-    bookCopyId: ctx.copies.ai1._id,
-    status: { $in: ['BORROWED', 'OVERDUE'] },
-  });
-  assert.equal(activeAiLoans, 1);
-
-  // Return TEST-AI-01 cleanly
-  await request(app)
-    .post('/api/v1/loans/return-copy')
-    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
-    .send({ copyCode: 'TEST-AI-01', conditionIn: 'GOOD' });
-});
-
-test('[T7] Cross-Space Participant Overlap (participantIds Multikey Index) blocks invited member booked elsewhere in same shift', async () => {
-  const dayAfterStr = addDaysYmd(2);
-
-  // SV1 books individual seat in shift2
-  const seatBook = await request(app)
-    .post('/api/v1/bookings')
-    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
-    .send({
-      spaceId: String(ctx.spaces.seat1._id),
-      bookingDate: dayAfterStr,
-      shiftId: String(ctx.shifts.shift2._id),
-      purpose: 'Individual seat booking',
-    });
-  assert.equal(seatBook.status, 201);
-
-  // SV2 tries to invite SV1 (plus SV3) to Group Room in the exact same shift2 -> 409 PARTICIPANT_SHIFT_CONFLICT
-  const groupOverlap = await request(app)
-    .post('/api/v1/bookings')
-    .set('Authorization', `Bearer ${ctx.tokens.sv2}`)
-    .send({
-      spaceId: String(ctx.spaces.room1._id),
-      bookingDate: dayAfterStr,
-      shiftId: String(ctx.shifts.shift2._id),
-      memberStudentCodes: ['SV001', 'SV003'],
-      purpose: 'Group overlap test',
-    });
-  assert.equal(groupOverlap.status, 409);
-  assert.equal(groupOverlap.body.errorCode, 'PARTICIPANT_SHIFT_CONFLICT');
-
-  await SpaceBooking.deleteOne({ _id: seatBook.body.data._id });
-});
-
-test('[T8] Group Room requires 2 distinct QR check-ins & real NO_SHOW cron (-15 rep < 70) triggers 7-day booking ban', async () => {
-  const todayStr = formatLocalDate(new Date());
-
-  // 1) Book Group Room on liveShift (now is inside shift window)
-  const groupBook = await request(app)
-    .post('/api/v1/bookings')
-    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
-    .send({
-      spaceId: String(ctx.spaces.room1._id),
-      bookingDate: todayStr,
-      shiftId: String(ctx.shifts.liveShift._id),
-      memberStudentCodes: ['SV002', 'SV003'],
-      purpose: 'Group check-in test',
-    });
-  assert.equal(groupBook.status, 201);
-  const bookingId = groupBook.body.data._id;
-
-  // First member check-in (sv1) -> PARTIAL (still CONFIRMED)
-  const c1 = await request(app)
-    .post(`/api/v1/bookings/${bookingId}/checkin-qr`)
-    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
-    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv1) });
-  assert.equal(c1.status, 200);
-  assert.equal(c1.body.data.checkedInCount, 1);
-  assert.equal(c1.body.data.isFullyCheckedIn, false);
-  assert.equal(c1.body.data.booking.status, 'CONFIRMED');
-
-  // Same user scanning twice is rejected
-  const cDup = await request(app)
-    .post(`/api/v1/bookings/${bookingId}/checkin-qr`)
-    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
-    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv1) });
-  assert.equal(cDup.status, 400);
-  assert.equal(cDup.body.errorCode, 'DUPLICATE_CHECKIN_PARTICIPANT');
-
-  // Second distinct member check-in (sv2) -> CHECKED_IN
-  const c2 = await request(app)
-    .post(`/api/v1/bookings/${bookingId}/checkin-qr`)
-    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
-    .send({ studentQrToken: generateStudentQrToken(ctx.users.sv2) });
-  assert.equal(c2.status, 200);
-  assert.equal(c2.body.data.checkedInCount, 2);
-  assert.equal(c2.body.data.isFullyCheckedIn, true);
-  assert.equal(c2.body.data.booking.status, 'CHECKED_IN');
-
-  // 2) Create an expired CONFIRMED booking for sv6 (reputationScore: 75) on yesterday's shift1 and run real NO_SHOW sweep
-  const yesterdayStr = addDaysYmd(-1);
-  const expiredBooking = await SpaceBooking.create({
-    spaceId: ctx.spaces.seat2._id,
-    bookingDate: yesterdayStr,
-    shiftId: ctx.shifts.shift1._id,
-    hostUserId: ctx.users.sv6._id,
-    memberUserIds: [],
-    purpose: 'No-show test',
-    status: 'CONFIRMED',
-  });
-
-  const sweepRes = await runNoShowSweep();
-  assert.ok(sweepRes.noShowCount >= 1);
-
-  const afterSweepBooking = await SpaceBooking.findById(expiredBooking._id).lean();
-  assert.equal(afterSweepBooking.status, 'NO_SHOW');
-
-  const sv6After = await User.findById(ctx.users.sv6._id).lean();
-  assert.equal(sv6After.reputationScore, 60); // 75 - 15
-  assert.ok(sv6After.bookingBanUntil && new Date(sv6After.bookingBanUntil) > new Date());
-
-  // Attempt new booking while banned -> 403 BOOKING_BANNED
-  const bannedAttempt = await request(app)
-    .post('/api/v1/bookings')
-    .set('Authorization', `Bearer ${ctx.tokens.sv6}`)
-    .send({
-      spaceId: String(ctx.spaces.seat2._id),
-      bookingDate: addDaysYmd(1),
-      shiftId: String(ctx.shifts.shift2._id),
-      purpose: 'Should fail banned',
-    });
-  assert.equal(bannedAttempt.status, 403);
-  assert.equal(bannedAttempt.body.errorCode, 'BOOKING_BANNED');
-
-  await SpaceBooking.deleteOne({ _id: bookingId });
-});
-
-test('[T9] Emergency Maintenance triggers Auto-Relocate to equivalent free space and creates SPACE_RELOCATED notification', async () => {
-  const futureDate = addDaysYmd(3);
-  const bookRes = await request(app)
-    .post('/api/v1/bookings')
-    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
-    .send({
-      spaceId: String(ctx.spaces.room1._id),
-      bookingDate: futureDate,
-      shiftId: String(ctx.shifts.shift1._id),
-      memberStudentCodes: ['SV002', 'SV003'],
-      purpose: 'Auto relocate test',
-    });
-  assert.equal(bookRes.status, 201);
-  const bookingId = bookRes.body.data._id;
-
-  const maintRes = await request(app)
-    .patch(`/api/v1/spaces/${ctx.spaces.room1._id}/maintenance`)
-    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
-    .send({ status: 'MAINTENANCE', maintenanceReason: 'Hỏng điều hòa' });
-  assert.equal(maintRes.status, 200);
-  assert.equal(maintRes.body.data.relocatedCount, 1);
-
-  const relocatedBooking = await SpaceBooking.findById(bookingId).lean();
-  assert.equal(String(relocatedBooking.spaceId), String(ctx.spaces.room2._id));
-  assert.equal(String(relocatedBooking.relocatedFromSpaceId), String(ctx.spaces.room1._id));
-  assert.equal(relocatedBooking.status, 'CONFIRMED');
-
-  const notif = await Notification.findOne({
-    userId: ctx.users.sv1._id,
-    type: 'SPACE_RELOCATED',
-  }).lean();
-  assert.ok(notif, 'Expected SPACE_RELOCATED notification for participant');
-
-  // Restore room1 ACTIVE & clean up booking
-  await request(app)
-    .patch(`/api/v1/spaces/${ctx.spaces.room1._id}/maintenance`)
-    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
-    .send({ status: 'ACTIVE' });
-  await SpaceBooking.deleteOne({ _id: bookingId });
 });
 
 function collectBinaryBody(res, cb) {

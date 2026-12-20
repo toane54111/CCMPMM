@@ -58,7 +58,7 @@ app.get('/api/v1/health', handleHealth);
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/notifications', notificationsRoutes);
 
-const MODULE_DIRS = ['m1-loans', 'm2-spaces', 'm3-digital', 'm4-rag-ai', 'm5-syllabus'];
+const MODULE_DIRS = ['m1-loans', 'm3-digital', 'm4-rag-ai', 'm5-syllabus'];
 const cronRegistrars = [];
 
 for (const dir of MODULE_DIRS) {

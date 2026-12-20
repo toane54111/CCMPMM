@@ -10,7 +10,6 @@ const { validate } = require('../../shared/middlewares/validate.middleware');
 const {
   updatePoliciesSchema,
   updateUserStatusSchema,
-  updateUserReputationSchema,
   naturalQuerySchema,
 } = require('./syllabus.validator');
 const syllabusService = require('./syllabus.service');
@@ -126,17 +125,6 @@ router.patch(
   asyncHandler(async (req, res) => {
     const updated = await adminService.updateAdminUserStatus(req.params.id, req.body, req.user, req);
     return sendSuccess(res, updated, 'Cập nhật trạng thái tài khoản thành công');
-  })
-);
-
-router.patch(
-  '/admin/users/:id/reputation',
-  authenticate,
-  authorize('ADMIN'),
-  validate(updateUserReputationSchema),
-  asyncHandler(async (req, res) => {
-    const updated = await adminService.updateAdminUserReputation(req.params.id, req.body, req.user, req);
-    return sendSuccess(res, updated, 'Điều chỉnh điểm uy tín thành công');
   })
 );
 

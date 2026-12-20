@@ -365,7 +365,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     [selectedSnippet, activePdfPage]
   );
 
-  const canReindex = ['LIBRARIAN', 'ADMIN', 'LECTURER'].includes(user?.role);
+  const canReindex = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
 
   useEffect(() => {
     setSummaryMap({});

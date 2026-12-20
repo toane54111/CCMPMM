@@ -3,7 +3,6 @@ const { withSafeTransaction } = require('../../config/db');
 const {
   BookTitle,
   BookCopy,
-  BookReservation,
   LoanTicket,
   LoanItem,
   FineLedger,
@@ -14,7 +13,6 @@ const { verifyStudentQrToken } = require('../../shared/utils/qrToken');
 const {
   getPolicy,
   adjustDueDateToOpenDay,
-  computeReservationExpiry,
   countOpenOverdueDays,
   calculateOverdueFine,
 } = require('../../shared/utils/datePolicy');
@@ -23,235 +21,10 @@ const { logAudit } = require('../../shared/services/audit.service');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
 const {
   syncBookTitleCounts,
-  renumberWaitlist,
-  releaseOrPromoteCopy,
-  notifyPromotedReservation,
   recalculateUserUnpaidFines,
   generateTicketCode,
   evaluateUserLoanEligibility,
 } = require('./m1.helpers');
-
-/**
- * Create an Online Hold (HOLDING) if a circulating copy is AVAILABLE, otherwise enqueue WAITLISTED.
- */
-async function createReservation(user, { bookTitleId }) {
-  if (!mongoose.Types.ObjectId.isValid(bookTitleId)) {
-    throw new AppError('ID đầu sách không hợp lệ', 400, 'INVALID_BOOK_ID');
-  }
-  if (user.status !== 'ACTIVE') {
-    throw new AppError('Tài khoản đang bị tạm khóa', 403, 'USER_SUSPENDED');
-  }
-
-  const book = await BookTitle.findById(bookTitleId).lean();
-  if (!book) {
-    throw new AppError('Không tìm thấy đầu sách', 404, 'BOOK_NOT_FOUND');
-  }
-
-  const [existingRes, activeLoan] = await Promise.all([
-    BookReservation.findOne({
-      userId: user._id,
-      bookTitleId: book._id,
-      status: { $in: ['HOLDING', 'WAITLISTED'] },
-    }).lean(),
-    LoanItem.findOne({
-      borrowerId: user._id,
-      bookTitleId: book._id,
-      status: { $in: ['BORROWED', 'OVERDUE'] },
-    }).lean(),
-  ]);
-
-  if (existingRes) {
-    throw new AppError(
-      existingRes.status === 'HOLDING'
-        ? 'Bạn đang giữ một bản sao của đầu sách này'
-        : 'Bạn đã nằm trong hàng chờ của đầu sách này',
-      409,
-      'RESERVATION_EXISTS'
-    );
-  }
-  if (activeLoan) {
-    throw new AppError(
-      'Bạn đang mượn một bản sao của đầu sách này, không thể đặt giữ thêm',
-      409,
-      'BOOK_ALREADY_BORROWED'
-    );
-  }
-
-  const policy = await getPolicy();
-  const now = new Date();
-
-  const result = await withSafeTransaction(async (session) => {
-    const reservedCopy = await BookCopy.findOneAndUpdate(
-      {
-        bookTitleId: book._id,
-        borrowType: 'CIRCULATING',
-        status: 'AVAILABLE',
-      },
-      { $set: { status: 'RESERVED' } },
-      { new: true, sort: { createdAt: 1 }, session }
-    );
-
-    if (reservedCopy) {
-      const expiresAt = computeReservationExpiry(now, policy);
-      try {
-        const created = await BookReservation.create(
-          [
-            {
-              userId: user._id,
-              bookTitleId: book._id,
-              assignedCopyId: reservedCopy._id,
-              status: 'HOLDING',
-              queuePosition: null,
-              expiresAt,
-            },
-          ],
-          { session }
-        );
-
-        await syncBookTitleCounts(book._id, session);
-        return {
-          reservation: created[0].toObject(),
-          copy: reservedCopy.toObject(),
-        };
-      } catch (err) {
-        if (!session) {
-          await BookCopy.findByIdAndUpdate(reservedCopy._id, { $set: { status: 'AVAILABLE' } });
-          await syncBookTitleCounts(book._id);
-        }
-        throw err;
-      }
-    }
-
-    const lastInQueue = await BookReservation.findOne({
-      bookTitleId: book._id,
-      status: 'WAITLISTED',
-    })
-      .sort({ queuePosition: -1 })
-      .session(session)
-      .lean();
-
-    const queuePosition = (lastInQueue?.queuePosition || 0) + 1;
-
-    const created = await BookReservation.create(
-      [
-        {
-          userId: user._id,
-          bookTitleId: book._id,
-          assignedCopyId: null,
-          status: 'WAITLISTED',
-          queuePosition,
-          expiresAt: null,
-        },
-      ],
-      { session }
-    );
-
-    await renumberWaitlist(book._id, session);
-    const refreshed = await BookReservation.findById(created[0]._id).session(session).lean();
-
-    return {
-      reservation: refreshed || created[0].toObject(),
-      copy: null,
-    };
-  });
-
-  if (result.reservation.status === 'HOLDING') {
-    await notifyUser(user._id, {
-      type: 'RESERVATION_READY',
-      title: 'Đặt giữ sách thành công',
-      message: `Hệ thống đã giữ bản sao ${result.copy.copyCode} của "${book.title}" cho bạn đến ${new Date(
-        result.reservation.expiresAt
-      ).toLocaleString('vi-VN')}.`,
-      link: '/my-loans',
-    }).catch(() => {});
-  }
-
-  return result;
-}
-
-async function getMyReservations(userId) {
-  const reservations = await BookReservation.find({ userId })
-    .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation availableCopies')
-    .populate('assignedCopyId', 'copyCode condition shelfOverride status')
-    .sort({ createdAt: -1 })
-    .lean();
-
-  return reservations.map((r) => ({
-    ...r,
-    shelfLocationLabel: formatShelfLocation(
-      r.assignedCopyId?.shelfOverride?.zone
-        ? r.assignedCopyId.shelfOverride
-        : r.bookTitleId?.defaultShelfLocation
-    ),
-  }));
-}
-
-async function cancelReservation(reservationId, currentUser) {
-  if (!mongoose.Types.ObjectId.isValid(reservationId)) {
-    throw new AppError('ID đặt giữ không hợp lệ', 400, 'INVALID_RESERVATION_ID');
-  }
-
-  const reservation = await BookReservation.findById(reservationId);
-  if (!reservation) {
-    throw new AppError('Không tìm thấy phiếu đặt giữ sách', 404, 'RESERVATION_NOT_FOUND');
-  }
-
-  const isStaff = ['LIBRARIAN', 'ADMIN'].includes(currentUser.role);
-  if (!isStaff && String(reservation.userId) !== String(currentUser._id)) {
-    throw new AppError('Bạn không có quyền hủy phiếu đặt giữ này', 403, 'FORBIDDEN');
-  }
-
-  if (!['HOLDING', 'WAITLISTED'].includes(reservation.status)) {
-    throw new AppError('Phiếu đặt giữ đã kết thúc, không thể hủy', 400, 'RESERVATION_NOT_ACTIVE');
-  }
-
-  const policy = await getPolicy();
-  const now = new Date();
-  const wasHolding = reservation.status === 'HOLDING';
-  const wasWaitlisted = reservation.status === 'WAITLISTED';
-  const assignedCopyId = reservation.assignedCopyId;
-  const bookTitleId = reservation.bookTitleId;
-
-  const outcome = await withSafeTransaction(async (session) => {
-    const updated = await BookReservation.findOneAndUpdate(
-      { _id: reservation._id, status: { $in: ['HOLDING', 'WAITLISTED'] } },
-      { $set: { status: 'CANCELLED', cancelledAt: now, queuePosition: null } },
-      { new: true, session }
-    );
-
-    if (!updated) {
-      throw new AppError('Phiếu đặt giữ đã được cập nhật trước đó', 409, 'RESERVATION_CONFLICT');
-    }
-
-    let promoted = null;
-    if (wasHolding && assignedCopyId) {
-      const releaseRes = await releaseOrPromoteCopy(assignedCopyId, bookTitleId, policy, {
-        session,
-        now,
-      });
-      promoted = releaseRes;
-    } else if (wasWaitlisted) {
-      await renumberWaitlist(bookTitleId, session);
-    }
-
-    return {
-      reservation: updated.toObject(),
-      promotedReservation: promoted?.promotedReservation || null,
-      releasedCopy: promoted?.updatedCopy || null,
-    };
-  });
-
-  if (outcome.promotedReservation) {
-    const book = await BookTitle.findById(bookTitleId).select('title').lean();
-    await notifyPromotedReservation(
-      outcome.promotedReservation,
-      book,
-      outcome.releasedCopy?.copyCode || ''
-    );
-  }
-
-  return outcome;
-}
 
 /**
  * Preview student dynamic QR token and return borrower profile, loans, fines, and Pre-Loan Guard status.
@@ -269,15 +42,8 @@ async function previewStudentQr(studentQrToken) {
   const policy = await getPolicy();
   const now = new Date();
 
-  const [eligibility, holdingReservations, unpaidFines] = await Promise.all([
+  const [eligibility, unpaidFines] = await Promise.all([
     evaluateUserLoanEligibility(user, policy, now),
-    BookReservation.find({
-      userId: user._id,
-      status: 'HOLDING',
-    })
-      .populate('bookTitleId', 'title isbn defaultShelfLocation')
-      .populate('assignedCopyId', 'copyCode status condition')
-      .lean(),
     FineLedger.find({
       userId: user._id,
       status: 'UNPAID',
@@ -307,7 +73,6 @@ async function previewStudentQr(studentQrToken) {
       maxUnpaidFineAllowed: eligibility.maxUnpaidFineAllowed,
     },
     activeLoans: eligibility.activeLoans,
-    holdingReservations,
     unpaidFines,
   };
 }
@@ -395,8 +160,7 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
     basketTitleIds.add(titleIdStr);
   }
 
-  // Guard 6: Each copy must be CIRCULATING and AVAILABLE or RESERVED by this borrower
-  const copyReservationMap = new Map();
+  // Guard 6: Each copy must be CIRCULATING and AVAILABLE
   for (const copy of orderedCopies) {
     if (copy.borrowType !== 'CIRCULATING') {
       throw new AppError(
@@ -406,39 +170,13 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
       );
     }
 
-    if (copy.status === 'AVAILABLE') {
-      continue;
+    if (copy.status !== 'AVAILABLE') {
+      throw new AppError(
+        `Cuốn ${copy.copyCode} hiện không khả dụng (trạng thái: ${copy.status})`,
+        409,
+        'COPY_NOT_AVAILABLE'
+      );
     }
-
-    if (copy.status === 'RESERVED') {
-      const holding = await BookReservation.findOne({
-        assignedCopyId: copy._id,
-        status: 'HOLDING',
-      }).lean();
-
-      if (!holding || String(holding.userId) !== String(borrower._id)) {
-        throw new AppError(
-          `Cuốn ${copy.copyCode} đang được đặt giữ cho người dùng khác`,
-          409,
-          'COPY_RESERVED_BY_OTHER'
-        );
-      }
-      if (holding.expiresAt && new Date(holding.expiresAt) < now) {
-        throw new AppError(
-          `Phiếu giữ chỗ cho cuốn ${copy.copyCode} đã hết hạn`,
-          400,
-          'RESERVATION_EXPIRED'
-        );
-      }
-      copyReservationMap.set(String(copy._id), holding);
-      continue;
-    }
-
-    throw new AppError(
-      `Cuốn ${copy.copyCode} hiện không khả dụng (trạng thái: ${copy.status})`,
-      409,
-      'COPY_NOT_AVAILABLE'
-    );
   }
 
   const rawDueDate = new Date(now);
@@ -448,7 +186,6 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
 
   const checkoutResult = await withSafeTransaction(async (session) => {
     const mutatedCopies = [];
-    const fulfilledReservations = [];
     const createdItemIds = [];
     let createdTicketId = null;
 
@@ -490,16 +227,6 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
         }
         mutatedCopies.push({ copyId: copy._id, previousStatus: expectedStatus });
 
-        const holding = copyReservationMap.get(String(copy._id));
-        if (holding) {
-          await BookReservation.findOneAndUpdate(
-            { _id: holding._id, status: 'HOLDING' },
-            { $set: { status: 'FULFILLED', fulfilledAt: now } },
-            { session }
-          );
-          fulfilledReservations.push(holding._id);
-        }
-
         const [loanItem] = await LoanItem.create(
           [
             {
@@ -536,11 +263,6 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
         }
         if (createdTicketId) {
           await LoanTicket.deleteOne({ _id: createdTicketId }).catch(() => {});
-        }
-        for (const resId of fulfilledReservations) {
-          await BookReservation.findByIdAndUpdate(resId, {
-            $set: { status: 'HOLDING', fulfilledAt: null },
-          }).catch(() => {});
         }
         for (const entry of mutatedCopies) {
           await BookCopy.findByIdAndUpdate(entry.copyId, {
@@ -640,7 +362,6 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
     }
 
     let updatedCopy;
-    let promotedReservation = null;
 
     if (isLost) {
       updatedCopy = await BookCopy.findByIdAndUpdate(
@@ -657,14 +378,12 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
       );
       await syncBookTitleCounts(copy.bookTitleId._id || copy.bookTitleId, session);
     } else {
-      const releaseRes = await releaseOrPromoteCopy(
+      updatedCopy = await BookCopy.findByIdAndUpdate(
         copy._id,
-        copy.bookTitleId._id || copy.bookTitleId,
-        policy,
-        { session, now, condition: nextCondition }
+        { $set: { status: 'AVAILABLE', condition: nextCondition } },
+        { new: true, session }
       );
-      updatedCopy = releaseRes.updatedCopy;
-      promotedReservation = releaseRes.promotedReservation;
+      await syncBookTitleCounts(copy.bookTitleId._id || copy.bookTitleId, session);
     }
 
     const finesCreated = [];
@@ -715,7 +434,6 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
     return {
       loanItem: updatedItem.toObject(),
       copy: updatedCopy.toObject(),
-      promotedReservation,
       finesCreated,
       overdueDays,
       overdueFine,
@@ -724,10 +442,6 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
       borrowerUnpaidFineTotal: updatedUnpaidTotal,
     };
   });
-
-  if (result.promotedReservation) {
-    await notifyPromotedReservation(result.promotedReservation, copy.bookTitleId, copy.copyCode);
-  }
 
   if (result.totalFineAdded > 0) {
     await notifyUser(loanItem.borrowerId, {
@@ -746,7 +460,7 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
 }
 
 /**
- * Renew an active LoanItem if not overdue, below maxRenewals, fines OK, and NO waitlist exists.
+ * Renew an active LoanItem if not overdue, below maxRenewals, and fines are within policy.
  */
 async function renewLoanItem(itemId, currentUser) {
   if (!mongoose.Types.ObjectId.isValid(itemId)) {
@@ -799,22 +513,7 @@ async function renewLoanItem(itemId, currentUser) {
     );
   }
 
-  const waitlistCount = await BookReservation.countDocuments({
-    bookTitleId: loanItem.bookTitleId._id || loanItem.bookTitleId,
-    status: 'WAITLISTED',
-  });
-  if (waitlistCount > 0) {
-    throw new AppError(
-      `Đầu sách "${loanItem.bookTitleId?.title || ''}" đang có ${waitlistCount} người xếp hàng chờ, không thể gia hạn`,
-      409,
-      'WAITLIST_EXISTS_CANNOT_RENEW'
-    );
-  }
-
-  const durationDays =
-    borrower.role === 'LECTURER'
-      ? Number(policy?.loanDurationDaysLecturer) || 30
-      : Number(policy?.loanDurationDaysStudent) || 14;
+  const durationDays = Number(policy?.loanDurationDaysStudent) || 14;
 
   const baseDate = new Date(Math.max(now.getTime(), new Date(loanItem.dueDate).getTime()));
   baseDate.setDate(baseDate.getDate() + durationDays);
@@ -854,36 +553,15 @@ async function getMyLoans(userId, query = {}) {
     new Set(items.map((i) => String(i.bookTitleId?._id || i.bookTitleId)).filter(Boolean))
   );
 
-  const waitlistAgg =
-    titleIds.length > 0
-      ? await BookReservation.aggregate([
-          {
-            $match: {
-              bookTitleId: { $in: titleIds.map((id) => new mongoose.Types.ObjectId(id)) },
-              status: 'WAITLISTED',
-            },
-          },
-          { $group: { _id: '$bookTitleId', count: { $sum: 1 } } },
-        ])
-      : [];
-
-  const waitlistMap = new Map(waitlistAgg.map((w) => [String(w._id), w.count]));
   const now = new Date();
   const maxRenewals = policy?.maxRenewals !== undefined ? Number(policy.maxRenewals) : 2;
 
   const enriched = items.map((item) => {
-    const titleId = String(item.bookTitleId?._id || item.bookTitleId);
-    const waitlistCount = waitlistMap.get(titleId) || 0;
     const isPastDue = item.status === 'OVERDUE' || (item.status === 'BORROWED' && new Date(item.dueDate) < now);
-    const canRenew =
-      item.status === 'BORROWED' &&
-      !isPastDue &&
-      item.renewalCount < maxRenewals &&
-      waitlistCount === 0;
+    const canRenew = item.status === 'BORROWED' && !isPastDue && item.renewalCount < maxRenewals;
 
     return {
       ...item,
-      waitlistCount,
       canRenew,
       maxRenewals,
       shelfLocationLabel: formatShelfLocation(item.bookTitleId?.defaultShelfLocation),
@@ -1087,9 +765,6 @@ async function settleFine(fineId, currentUser, method, notes = '') {
 }
 
 module.exports = {
-  createReservation,
-  getMyReservations,
-  cancelReservation,
   previewStudentQr,
   checkoutLoans,
   returnCopy,

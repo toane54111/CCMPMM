@@ -14,8 +14,8 @@ const { Text } = Typography;
 const ROLE_COLORS = {
   ADMIN: 'purple',
   LIBRARIAN: 'cyan',
-  LECTURER: 'blue',
-  STUDENT: 'green',
+
+  READER: 'green',
 };
 
 export default function QrScannerModal({
@@ -265,8 +265,7 @@ export default function QrScannerModal({
                   }
                   description={
                     <Text type="secondary" className="text-xs">
-                      Uy tín: {item.reputationScore ?? 100}/100 • Nợ phạt:{' '}
-                      {(item.unpaidFineTotal || 0).toLocaleString('vi-VN')}đ
+                      Nợ phạt: {(item.unpaidFineTotal || 0).toLocaleString('vi-VN')}đ
                     </Text>
                   }
                 />

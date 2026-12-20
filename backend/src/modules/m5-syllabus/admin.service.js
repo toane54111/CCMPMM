@@ -3,13 +3,9 @@ const {
   SystemPolicy,
   BookTitle,
   BookCopy,
-  BookReservation,
   LoanTicket,
   LoanItem,
   FineLedger,
-  StudySpace,
-  ShiftTemplate,
-  SpaceBooking,
   DigitalDocument,
   AiReadingSession,
   SyllabusAnalysis,
@@ -26,7 +22,6 @@ const ALLOWED_NL_INTENTS = [
   'TOP_BORROWED_BOOKS',
   'RESTOCK_RECOMMENDATIONS',
   'OVERDUE_AND_FINES',
-  'SPACE_UTILIZATION',
   'DIGITAL_AND_AI_QUALITY',
   'MISSING_METADATA_BOOKS',
 ];
@@ -133,12 +128,6 @@ function classifyQueryDeterministically(rawQuery = '') {
   }
 
   if (
-    /\b(phong|ghe|cho ngoi|no show|khong gian|dat cho|dat phong|su dung phong|study space)\b/.test(norm)
-  ) {
-    return { intent: 'SPACE_UTILIZATION', topicKeyword: '' };
-  }
-
-  if (
     /\b(qua han|phat|tien phat|cong no|con no|no phi|no phat|tien no|chua thu|overdue|fine)\b/.test(norm) ||
     /\bnợ\b/i.test(raw)
   ) {
@@ -146,7 +135,7 @@ function classifyQueryDeterministically(rawQuery = '') {
   }
 
   if (
-    /\b(mua|bo sung|thieu ban|het sach|het ban|du bao|du toan|waitlist|hang cho|nhap them|can mua|de xuat mua|restock)\b/.test(
+    /\b(mua|bo sung|thieu ban|het sach|het ban|du bao|du toan|nhap them|can mua|de xuat mua|restock)\b/.test(
       norm
     )
   ) {
@@ -177,50 +166,26 @@ function matchesTopicKeyword(haystackText = '', topicKeyword = '') {
 }
 
 async function computePurchaseRecommendations({ limit = 12, includeMeta = false } = {}) {
-  const waitlistAgg = await BookReservation.aggregate([
-    { $match: { status: 'WAITLISTED' } },
-    {
-      $group: {
-        _id: '$bookTitleId',
-        activeWaitlistCount: { $sum: 1 },
-      },
-    },
-  ]);
-
-  const waitlistMap = new Map();
-  const waitlistedBookIds = [];
-  for (const row of waitlistAgg) {
-    if (row._id) {
-      waitlistMap.set(String(row._id), Number(row.activeWaitlistCount) || 0);
-      waitlistedBookIds.push(row._id);
-    }
-  }
-
   const candidates = await BookTitle.find({
-    $or: [
-      { demandMissCount: { $gt: 0 } },
-      { availableCopies: 0 },
-      { _id: { $in: waitlistedBookIds } },
-    ],
+    $or: [{ demandMissCount: { $gt: 0 } }, { availableCopies: 0 }],
   })
     .select('title isbn category authors keywords totalCopies availableCopies borrowCount demandMissCount')
     .lean();
 
   const computed = candidates.map((b) => {
     const miss = Number(b.demandMissCount || 0);
-    const wait = Number(waitlistMap.get(String(b._id)) || 0);
     const totalCopies = Number(b.totalCopies || 0);
     const availableCopies = Number(b.availableCopies || 0);
     const borrowCount = Number(b.borrowCount || 0);
     const usageGap = Math.max(0, Math.ceil(borrowCount / 15) - totalCopies);
-    const recommendedExtraCopies = Math.max(1, Math.ceil(0.5 * miss + wait + usageGap));
+    const recommendedExtraCopies = Math.max(1, Math.ceil(0.5 * miss + usageGap));
     const priority =
-      availableCopies === 0 && (miss >= 2 || wait >= 1)
+      availableCopies === 0 && miss >= 2
         ? 'CRITICAL'
-        : miss >= 1 || wait >= 1
+        : miss >= 1
           ? 'HIGH'
           : 'NORMAL';
-    const formulaBreakdown = `0.5×Miss(${miss}) + Waitlist(${wait}) + Cao tải(${usageGap})`;
+    const formulaBreakdown = `0.5×Miss(${miss}) + Cao tải(${usageGap})`;
 
     const item = {
       _id: b._id,
@@ -231,7 +196,6 @@ async function computePurchaseRecommendations({ limit = 12, includeMeta = false 
       availableCopies,
       borrowCount,
       demandMissCount: miss,
-      activeWaitlistCount: wait,
       recommendedExtraCopies,
       priority,
       formulaBreakdown,
@@ -332,7 +296,7 @@ async function updateAdminPolicies(payload, actor = null, req = null) {
 
 async function listAdminUsers({ search = '', role = '', status = '', page = 1, limit = 20 } = {}) {
   const filter = {};
-  if (role && ['STUDENT', 'LECTURER', 'LIBRARIAN', 'ADMIN'].includes(role)) {
+  if (role && ['READER', 'LIBRARIAN', 'ADMIN'].includes(role)) {
     filter.role = role;
   }
   if (status && ['ACTIVE', 'SUSPENDED'].includes(status)) {
@@ -401,68 +365,6 @@ async function updateAdminUserStatus(userId, { status, reason = '' }, actor, req
   return user.toObject();
 }
 
-async function updateAdminUserReputation(
-  userId,
-  { delta, reputationScore, reason, clearBan },
-  actor,
-  req = null
-) {
-  const user = await User.findById(userId).select('-passwordHash -qrSecretSeed');
-  if (!user) {
-    throw new AppError('Không tìm thấy người dùng', 404, 'USER_NOT_FOUND');
-  }
-
-  const prevScore = Number(user.reputationScore ?? 100);
-  let nextScore;
-  let actualDelta;
-
-  if (delta !== undefined) {
-    nextScore = Math.max(0, Math.min(100, prevScore + Number(delta)));
-    actualDelta = nextScore - prevScore;
-  } else {
-    nextScore = Math.max(0, Math.min(100, Number(reputationScore)));
-    actualDelta = nextScore - prevScore;
-  }
-
-  const policy = await getPolicy();
-  const minRep = Number(policy?.minReputationToBook ?? 70);
-  const banDays = Number(policy?.bookingBanDays ?? 7);
-
-  user.reputationScore = nextScore;
-  user.reputationHistory.push({
-    delta: actualDelta,
-    reason,
-    createdAt: new Date(),
-    actorId: actor._id,
-  });
-
-  if (clearBan || nextScore >= minRep) {
-    user.bookingBanUntil = null;
-  } else if (nextScore < minRep) {
-    user.bookingBanUntil = new Date(Date.now() + banDays * 24 * 60 * 60 * 1000);
-  }
-
-  await user.save();
-
-  await notifyUser(user._id, {
-    type: 'REPUTATION_ALERT',
-    title: `Điều chỉnh điểm uy tín (${actualDelta >= 0 ? `+${actualDelta}` : actualDelta})`,
-    message: `${reason}. Điểm hiện tại: ${nextScore}/100.`,
-    link: '/profile',
-  });
-
-  await logAudit({
-    actorId: actor?._id || req?.user?._id || null,
-    action: 'USER_REPUTATION_ADJUST',
-    targetType: 'User',
-    targetId: user._id,
-    metadata: { prevScore, nextScore, actualDelta, reason },
-    req,
-  });
-
-  return user.toObject();
-}
-
 async function getAnalyticsDashboard({ days = 14 } = {}) {
   const safeDays = Math.min(Math.max(Number(days) || 14, 7), 60);
   const now = new Date();
@@ -482,15 +384,12 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     overdueLoans,
     totalDigitalDocs,
     readyDigitalDocs,
-    totalStudySpaces,
     totalSyllabusAnalyses,
     loanTicketsInRange,
     returnedItemsInRange,
     topBorrowedBooks,
     outOfStockDemandBooks,
     unmatchedTopicsAgg,
-    spaceFloorAgg,
-    spaceShiftAgg,
     fineStatusAgg,
     fineReasonAgg,
     purchaseRecommendations,
@@ -507,7 +406,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     LoanItem.countDocuments({ status: 'OVERDUE' }),
     DigitalDocument.countDocuments({}),
     DigitalDocument.countDocuments({ ingestionStatus: 'READY' }),
-    StudySpace.countDocuments({}),
     SyllabusAnalysis.countDocuments({}),
     LoanTicket.find({ borrowedAt: { $gte: rangeStart } }).select('borrowedAt totalItems').lean(),
     LoanItem.find({ returnedAt: { $gte: rangeStart }, status: 'RETURNED' }).select('returnedAt').lean(),
@@ -544,68 +442,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
           lastRequestedAt: 1,
         },
       },
-    ]),
-    SpaceBooking.aggregate([
-      {
-        $lookup: {
-          from: 'studyspaces',
-          localField: 'spaceId',
-          foreignField: '_id',
-          as: 'space',
-        },
-      },
-      { $unwind: { path: '$space', preserveNullAndEmptyArrays: true } },
-      {
-        $group: {
-          _id: '$space.floor',
-          totalBookings: { $sum: 1 },
-          activeOrCompleted: {
-            $sum: {
-              $cond: [{ $in: ['$status', ['CONFIRMED', 'CHECKED_IN', 'COMPLETED']] }, 1, 0],
-            },
-          },
-          checkedInOrCompleted: {
-            $sum: {
-              $cond: [{ $in: ['$status', ['CHECKED_IN', 'COMPLETED']] }, 1, 0],
-            },
-          },
-          noShowCount: {
-            $sum: { $cond: [{ $eq: ['$status', 'NO_SHOW'] }, 1, 0] },
-          },
-        },
-      },
-      { $sort: { _id: 1 } },
-    ]),
-    SpaceBooking.aggregate([
-      {
-        $lookup: {
-          from: 'shifttemplates',
-          localField: 'shiftId',
-          foreignField: '_id',
-          as: 'shift',
-        },
-      },
-      { $unwind: { path: '$shift', preserveNullAndEmptyArrays: true } },
-      {
-        $group: {
-          _id: '$shiftId',
-          shiftCode: { $first: '$shift.shiftCode' },
-          name: { $first: '$shift.name' },
-          startTime: { $first: '$shift.startTime' },
-          endTime: { $first: '$shift.endTime' },
-          order: { $first: '$shift.order' },
-          totalBookings: { $sum: 1 },
-          checkedInOrCompleted: {
-            $sum: {
-              $cond: [{ $in: ['$status', ['CHECKED_IN', 'COMPLETED']] }, 1, 0],
-            },
-          },
-          noShowCount: {
-            $sum: { $cond: [{ $eq: ['$status', 'NO_SHOW'] }, 1, 0] },
-          },
-        },
-      },
-      { $sort: { order: 1 } },
     ]),
     FineLedger.aggregate([
       {
@@ -678,40 +514,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     }
   }
 
-  // Space breakdown
-  let totalBookings = 0;
-  let totalNoShows = 0;
-  const byFloor = spaceFloorAgg
-    .filter((f) => f._id !== null && f._id !== undefined)
-    .map((f) => {
-      totalBookings += f.totalBookings;
-      totalNoShows += f.noShowCount;
-      return {
-        floor: f._id,
-        totalBookings: f.totalBookings,
-        checkedInOrCompleted: f.checkedInOrCompleted,
-        noShowCount: f.noShowCount,
-        utilizationRate: f.totalBookings > 0 ? Number(((f.checkedInOrCompleted / f.totalBookings) * 100).toFixed(1)) : 0,
-        noShowRate: f.totalBookings > 0 ? Number(((f.noShowCount / f.totalBookings) * 100).toFixed(1)) : 0,
-      };
-    });
-
-  const byShift = spaceShiftAgg
-    .filter((s) => s._id)
-    .map((s) => ({
-      shiftId: s._id,
-      shiftCode: s.shiftCode || 'SHIFT',
-      name: s.name || 'Ca học',
-      startTime: s.startTime || '',
-      endTime: s.endTime || '',
-      totalBookings: s.totalBookings,
-      checkedInOrCompleted: s.checkedInOrCompleted,
-      noShowCount: s.noShowCount,
-      utilizationRate: s.totalBookings > 0 ? Number(((s.checkedInOrCompleted / s.totalBookings) * 100).toFixed(1)) : 0,
-      noShowRate: s.totalBookings > 0 ? Number(((s.noShowCount / s.totalBookings) * 100).toFixed(1)) : 0,
-    }));
-
-  const overallNoShowRate = totalBookings > 0 ? Number(((totalNoShows / totalBookings) * 100).toFixed(1)) : 0;
   const totalDemandMisses = outOfStockDemandBooks.reduce((acc, b) => acc + (b.demandMissCount || 0), 0);
 
   return {
@@ -727,9 +529,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
       overdueLoans,
       totalDigitalDocs,
       readyDigitalDocs,
-      totalStudySpaces,
-      totalBookings,
-      overallNoShowRate,
       unpaidFineTotal: fineSummary.unpaidAmount,
       collectedFineTotal: fineSummary.collectedAmount,
       totalSyllabusAnalyses,
@@ -740,13 +539,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     syllabusDemandGaps: {
       outOfStockDemandBooks,
       topUnmatchedTopics: unmatchedTopicsAgg,
-    },
-    spaceStats: {
-      totalBookings,
-      totalNoShows,
-      overallNoShowRate,
-      byFloor,
-      byShift,
     },
     fineSummary,
     purchaseRecommendations,
@@ -769,9 +561,8 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
         `Danh sách intent cho phép: ${ALLOWED_NL_INTENTS.join(', ')}`,
         'Quy ước:',
         '- TOP_BORROWED_BOOKS: sách được mượn nhiều, xu hướng mượn theo chủ đề/môn học.',
-        '- RESTOCK_RECOMMENDATIONS: dự báo mua bổ sung sách, sách hết bản, thiếu đề cương, hàng chờ waitlist.',
+        '- RESTOCK_RECOMMENDATIONS: dự báo mua bổ sung sách, sách hết bản, thiếu đề cương.',
         '- OVERDUE_AND_FINES: sách quá hạn, tiền phạt, công nợ chưa thu.',
-        '- SPACE_UTILIZATION: hiệu suất sử dụng phòng học, ghế ngồi, tỷ lệ no-show.',
         '- DIGITAL_AND_AI_QUALITY: tài liệu số PDF, chất lượng và phản hồi trợ lý AI (M4).',
         '- MISSING_METADATA_BOOKS: đầu sách thiếu metadata (ISBN, nhà xuất bản, năm xuất bản, mô tả, từ khóa).',
         'Trả về JSON: { "intent": "...", "topicKeyword": "..." }',
@@ -879,7 +670,6 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
       { key: 'category', label: 'Danh mục' },
       { key: 'availableCopies', label: 'Còn lại' },
       { key: 'demandMissCount', label: 'Thiếu đề cương' },
-      { key: 'activeWaitlistCount', label: 'Đang chờ' },
       { key: 'recommendedExtraCopies', label: 'Đề xuất mua thêm' },
       { key: 'priority', label: 'Mức ưu tiên' },
       { key: 'formulaBreakdown', label: 'Công thức dự toán' },
@@ -890,7 +680,6 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
       category: item.category || '-',
       availableCopies: item.availableCopies,
       demandMissCount: item.demandMissCount,
-      activeWaitlistCount: item.activeWaitlistCount,
       recommendedExtraCopies: item.recommendedExtraCopies,
       priority: item.priority,
       formulaBreakdown: item.formulaBreakdown,
@@ -1012,79 +801,6 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
       `- **Phí phạt chưa thu (UNPAID)**: **${unpaidAmount.toLocaleString('vi-VN')} VNĐ** (${unpaidCount} khoản).`,
       `- **Phí phạt đã thu (PAID)**: **${paidAmount.toLocaleString('vi-VN')} VNĐ** (${paidCount} khoản).`,
     ].join('\n');
-  } else if (resolvedIntent === 'SPACE_UTILIZATION') {
-    interpretedQuery = 'Thống kê hiệu suất sử dụng không gian học tập và tỷ lệ No-Show';
-
-    const floorAgg = await SpaceBooking.aggregate([
-      {
-        $lookup: {
-          from: 'studyspaces',
-          localField: 'spaceId',
-          foreignField: '_id',
-          as: 'space',
-        },
-      },
-      { $unwind: { path: '$space', preserveNullAndEmptyArrays: true } },
-      {
-        $group: {
-          _id: '$space.floor',
-          totalBookings: { $sum: 1 },
-          checkedInOrCompleted: {
-            $sum: {
-              $cond: [{ $in: ['$status', ['CHECKED_IN', 'COMPLETED']] }, 1, 0],
-            },
-          },
-          noShowCount: {
-            $sum: { $cond: [{ $eq: ['$status', 'NO_SHOW'] }, 1, 0] },
-          },
-        },
-      },
-      { $sort: { _id: 1 } },
-    ]);
-
-    const validFloors = floorAgg.filter((f) => f._id !== null && f._id !== undefined);
-    let totalBookings = 0;
-    let totalCheckedIn = 0;
-    let totalNoShows = 0;
-
-    columns = [
-      { key: 'floor', label: 'Khu vực / Tầng' },
-      { key: 'totalBookings', label: 'Tổng lượt đặt' },
-      { key: 'checkedInOrCompleted', label: 'Đã check-in' },
-      { key: 'noShowCount', label: 'No-Show' },
-      { key: 'utilizationRate', label: 'Tỷ lệ sử dụng (%)' },
-      { key: 'noShowRate', label: 'Tỷ lệ No-Show (%)' },
-    ];
-
-    rows = validFloors.map((f) => {
-      totalBookings += f.totalBookings;
-      totalCheckedIn += f.checkedInOrCompleted;
-      totalNoShows += f.noShowCount;
-      return {
-        _id: `floor-${f._id}`,
-        floor: `Tầng ${f._id}`,
-        totalBookings: f.totalBookings,
-        checkedInOrCompleted: f.checkedInOrCompleted,
-        noShowCount: f.noShowCount,
-        utilizationRate:
-          f.totalBookings > 0 ? Number(((f.checkedInOrCompleted / f.totalBookings) * 100).toFixed(1)) : 0,
-        noShowRate:
-          f.totalBookings > 0 ? Number(((f.noShowCount / f.totalBookings) * 100).toFixed(1)) : 0,
-      };
-    });
-
-    totalMatched = rows.length;
-    const overallUtil = totalBookings > 0 ? Number(((totalCheckedIn / totalBookings) * 100).toFixed(1)) : 0;
-    const overallNoShow = totalBookings > 0 ? Number(((totalNoShows / totalBookings) * 100).toFixed(1)) : 0;
-
-    answerMarkdown =
-      totalBookings === 0
-        ? 'Hiện chưa có lượt đặt chỗ không gian học tập nào trong hệ thống.'
-        : [
-            `Hệ thống ghi nhận **${totalBookings} lượt đặt chỗ** trên **${rows.length} tầng**:`,
-            `- Tỷ lệ check-in / hoàn thành thực tế: **${overallUtil}%** (${totalCheckedIn} lượt).`,
-            `- Tỷ lệ vắng mặt (No-Show): **${overallNoShow}%** (${totalNoShows} lượt).`,
-          ].join('\n');
   } else if (resolvedIntent === 'DIGITAL_AND_AI_QUALITY') {
     interpretedQuery = resolvedTopic
       ? `Thống kê tài liệu số về "${resolvedTopic}" & Chất lượng Trợ lý AI (M4)`
@@ -1247,7 +963,6 @@ async function exportAnalyticsCsv({ type = 'restock' } = {}) {
       'Còn lại',
       'Lượt mượn',
       'Thiếu đề cương',
-      'Đang chờ',
       'Đề xuất mua thêm',
       'Mức ưu tiên',
       'Công thức',
@@ -1260,7 +975,6 @@ async function exportAnalyticsCsv({ type = 'restock' } = {}) {
       item.availableCopies,
       item.borrowCount,
       item.demandMissCount,
-      item.activeWaitlistCount,
       item.recommendedExtraCopies,
       item.priority,
       item.formulaBreakdown,
@@ -1340,7 +1054,6 @@ module.exports = {
   updateAdminPolicies,
   listAdminUsers,
   updateAdminUserStatus,
-  updateAdminUserReputation,
   getAnalyticsDashboard,
   runNaturalLanguageAnalyticsQuery,
   exportAnalyticsCsv,

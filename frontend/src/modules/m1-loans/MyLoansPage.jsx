@@ -39,36 +39,16 @@ const LOAN_STATUS_META = {
   LOST: { label: 'Báo mất', color: 'volcano' },
 };
 
-const RES_STATUS_META = {
-  HOLDING: { label: 'Đang giữ trên kệ', color: 'success' },
-  WAITLISTED: { label: 'Đang xếp hàng chờ', color: 'warning' },
-  FULFILLED: { label: 'Đã nhận sách', color: 'default' },
-  EXPIRED: { label: 'Hết hạn giữ', color: 'default' },
-  CANCELLED: { label: 'Đã hủy', color: 'default' },
-};
-
 const FINE_REASON_LABEL = {
   OVERDUE: 'Trả sách trễ hạn',
   DAMAGED: 'Làm hư hỏng sách',
   LOST: 'Làm mất sách',
 };
 
-function formatCountdown(expiresAt, nowMs) {
-  if (!expiresAt) return '—';
-  const diff = new Date(expiresAt).getTime() - nowMs;
-  if (diff <= 0) return 'Đã hết hạn';
-  const totalSec = Math.floor(diff / 1000);
-  const hours = Math.floor(totalSec / 3600);
-  const mins = Math.floor((totalSec % 3600) / 60);
-  const secs = totalSec % 60;
-  return `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
-}
-
 export default function MyLoansPage() {
   const { refreshUser } = useAuth();
 
   const [loans, setLoans] = useState([]);
-  const [reservations, setReservations] = useState([]);
   const [finesData, setFinesData] = useState({ items: [], unpaidFineTotal: 0 });
   const [loading, setLoading] = useState(false);
   const [activeTab, setActiveTab] = useState('active');
@@ -80,28 +60,23 @@ export default function MyLoansPage() {
   const loadAll = useCallback(async () => {
     setLoading(true);
     try {
-      const [loansRes, resRes, finesRes] = await Promise.all([
+      const [loansRes, finesRes] = await Promise.all([
         axiosClient.get('/loans/my'),
-        axiosClient.get('/reservations/my'),
         axiosClient.get('/fines/my'),
       ]);
       const nextLoans = Array.isArray(loansRes?.data) ? loansRes.data : [];
-      const nextRes = Array.isArray(resRes?.data) ? resRes.data : [];
       const nextFines = finesRes?.data || { items: [], unpaidFineTotal: 0 };
 
       setLoans(nextLoans);
-      setReservations(nextRes);
       setFinesData(nextFines);
 
       if (!didAutoPickTab.current) {
         didAutoPickTab.current = true;
         const activeL = nextLoans.filter((l) => ['BORROWED', 'OVERDUE'].includes(l.status));
-        const activeR = nextRes.filter((r) => ['HOLDING', 'WAITLISTED'].includes(r.status));
         const unpaidF = (nextFines.items || []).filter((f) => f.status === 'UNPAID');
         const returnedL = nextLoans.filter((l) => !['BORROWED', 'OVERDUE'].includes(l.status));
 
         if (activeL.length > 0) setActiveTab('active');
-        else if (activeR.length > 0) setActiveTab('reservations');
         else if (unpaidF.length > 0) setActiveTab('fines');
         else if (returnedL.length > 0) setActiveTab('returned');
       }
@@ -129,19 +104,6 @@ export default function MyLoansPage() {
       await loadAll();
     } catch (err) {
       message.error(err.message || 'Không thể gia hạn');
-    } finally {
-      setActionId('');
-    }
-  };
-
-  const handleCancelReservation = async (resId) => {
-    setActionId(resId);
-    try {
-      await axiosClient.delete(`/reservations/${resId}`);
-      message.success('Đã hủy phiếu đặt giữ');
-      await loadAll();
-    } catch (err) {
-      message.error(err.message || 'Không thể hủy đặt giữ');
     } finally {
       setActionId('');
     }
@@ -175,7 +137,6 @@ export default function MyLoansPage() {
     (l) => l.status === 'OVERDUE' || new Date(l.dueDate).getTime() < nowMs
   ).length;
   const unpaidCount = (finesData.items || []).filter((f) => f.status === 'UNPAID').length;
-  const activeResCount = reservations.filter((r) => ['HOLDING', 'WAITLISTED'].includes(r.status)).length;
   const unpaidTotal = finesData.unpaidFineTotal || 0;
 
   const renderLoanCard = (item) => {
@@ -189,8 +150,7 @@ export default function MyLoansPage() {
     if (isPastDue) renewDisabledReason = 'Sách đã quá hạn không thể gia hạn';
     else if (item.renewalCount >= (item.maxRenewals ?? 2))
       renewDisabledReason = 'Đã đạt số lần gia hạn tối đa';
-    else if (item.waitlistCount > 0)
-      renewDisabledReason = `Đang có ${item.waitlistCount} người xếp hàng chờ đầu sách này`;
+    
 
     return (
       <Card
@@ -280,7 +240,7 @@ export default function MyLoansPage() {
                     Hiện tại bạn không có cuốn sách nào đang mượn
                   </div>
                   <div className="text-xs text-slate-500">
-                    Tra cứu kho sách để đặt giữ trước hoặc mang Thẻ QR 60s tới quầy Thủ thư
+                    Tra cứu kho sách hoặc mang Thẻ QR 60s tới quầy Thủ thư để mượn sách
                   </div>
                 </div>
               }
@@ -298,88 +258,6 @@ export default function MyLoansPage() {
             </Empty>
           ) : (
             activeLoans.map(renderLoanCard)
-          )}
-        </div>
-      ),
-    },
-    {
-      key: 'reservations',
-      label: (
-        <Space size={6}>
-          <ClockCircleOutlined />
-          <span>Đặt giữ ({activeResCount})</span>
-        </Space>
-      ),
-      children: (
-        <div className="space-y-3">
-          {reservations.length === 0 ? (
-            <Empty
-              className="py-8"
-              description="Bạn chưa có phiếu đặt giữ hay đăng ký hàng chờ nào"
-            >
-              <Link to="/catalog">
-                <Button type="primary">Tìm sách để đặt giữ</Button>
-              </Link>
-            </Empty>
-          ) : (
-            reservations.map((res) => {
-              const meta = RES_STATUS_META[res.status] || { label: res.status, color: 'default' };
-              const isActive = ['HOLDING', 'WAITLISTED'].includes(res.status);
-              return (
-                <Card key={res._id} size="small" className="border-slate-200 rounded-xl">
-                  <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
-                    <div className="space-y-1.5">
-                      <Space wrap size={6}>
-                        <Tag color={meta.color} className="m-0!">
-                          {meta.label}
-                        </Tag>
-                        {res.assignedCopyId?.copyCode && (
-                          <span className="sl-category-pill font-mono">
-                            {res.assignedCopyId.copyCode}
-                          </span>
-                        )}
-                        {res.status === 'WAITLISTED' && (
-                          <Tag color="warning" className="m-0!">
-                            Vị trí chờ #{res.queuePosition}
-                          </Tag>
-                        )}
-                      </Space>
-                      <div>
-                        <Link
-                          to={`/books/${res.bookTitleId?._id || res.bookTitleId}`}
-                          className="font-semibold text-[15px] text-slate-900 hover:text-indigo-600"
-                        >
-                          {res.bookTitleId?.title || 'Đầu sách'}
-                        </Link>
-                      </div>
-                      <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
-                        {res.shelfLocationLabel && <span>Vị trí kệ: {res.shelfLocationLabel}</span>}
-                        {res.status === 'HOLDING' && res.expiresAt && (
-                          <span className="text-emerald-700 font-semibold">
-                            Thời gian giữ còn: {formatCountdown(res.expiresAt, nowMs)} (đến{' '}
-                            {dayjs(res.expiresAt).format('DD/MM HH:mm')})
-                          </span>
-                        )}
-                        <span>Tạo lúc: {dayjs(res.createdAt).format('DD/MM/YYYY HH:mm')}</span>
-                      </div>
-                    </div>
-
-                    {isActive && (
-                      <Popconfirm
-                        title="Xác nhận hủy phiếu đặt giữ sách này?"
-                        onConfirm={() => handleCancelReservation(res._id)}
-                        okText="Hủy phiếu"
-                        cancelText="Đóng"
-                      >
-                        <Button danger size="small" loading={actionId === res._id}>
-                          Hủy đặt giữ
-                        </Button>
-                      </Popconfirm>
-                    )}
-                  </div>
-                </Card>
-              );
-            })
           )}
         </div>
       ),
@@ -481,7 +359,7 @@ export default function MyLoansPage() {
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <Title level={3} className="m-0!">
-          Mượn sách & Đặt giữ
+          Mượn sách
         </Title>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={loadAll}>
           Làm mới
@@ -489,7 +367,7 @@ export default function MyLoansPage() {
       </div>
 
       {/* 4 Overview Summary Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <button
           type="button"
           onClick={() => setActiveTab('active')}
@@ -548,27 +426,6 @@ export default function MyLoansPage() {
             {overdueLoansCount > 0
               ? `${overdueLoansCount} cuốn đã quá hạn trả`
               : 'Không có sách nào bị trễ hạn'}
-          </div>
-        </button>
-
-        <button
-          type="button"
-          onClick={() => setActiveTab('reservations')}
-          className={`text-left p-4 rounded-xl bg-white border transition cursor-pointer shadow-2xs ${
-            activeTab === 'reservations'
-              ? 'border-indigo-400 ring-2 ring-indigo-500/10'
-              : 'border-slate-200 hover:border-slate-300'
-          }`}
-        >
-          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-            <span>ĐẶT GIỮ & HÀNG CHỜ</span>
-            <ClockCircleOutlined className="text-indigo-600 text-base" />
-          </div>
-          <div className="mt-2 text-2xl font-bold text-slate-900">
-            {activeResCount} <span className="text-sm font-normal text-slate-500">phiếu</span>
-          </div>
-          <div className="mt-1 text-xs text-slate-500">
-            {activeResCount > 0 ? 'Sẵn sàng nhận tại quầy POS' : 'Chưa có sách đang giữ chỗ'}
           </div>
         </button>
 

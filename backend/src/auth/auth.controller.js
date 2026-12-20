@@ -17,12 +17,12 @@ const loginSchema = z
     password: z.string().min(1, 'Vui lòng nhập mật khẩu'),
   })
   .refine((data) => Boolean(data.emailOrCode || data.email || data.studentCode), {
-    message: 'Vui lòng nhập email hoặc mã sinh viên',
+    message: 'Vui lòng nhập email hoặc mã người dùng',
     path: ['emailOrCode'],
   });
 
 const registerSchema = z.object({
-  studentCode: z.string().trim().min(3, 'Mã sinh viên phải có ít nhất 3 ký tự').max(30),
+  studentCode: z.string().trim().min(3, 'Mã người dùng phải có ít nhất 3 ký tự').max(30),
   fullName: z.string().trim().min(2, 'Họ tên phải có ít nhất 2 ký tự').max(100),
   email: z.string().trim().email('Email không đúng định dạng'),
   password: z.string().min(6, 'Mật khẩu phải có ít nhất 6 ký tự').max(100),
@@ -115,7 +115,7 @@ const register = asyncHandler(async (req, res) => {
     if (existing.email === normalizedEmail) {
       throw new AppError('Email đã được đăng ký', 409, 'EMAIL_EXISTS');
     }
-    throw new AppError('Mã sinh viên đã tồn tại', 409, 'STUDENT_CODE_EXISTS');
+    throw new AppError('Mã người dùng đã tồn tại', 409, 'STUDENT_CODE_EXISTS');
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
@@ -126,7 +126,7 @@ const register = asyncHandler(async (req, res) => {
     fullName,
     email: normalizedEmail,
     passwordHash,
-    role: 'STUDENT',
+    role: 'READER',
     department: department || 'Khoa Công nghệ Thông tin',
     qrSecretSeed,
   });
@@ -227,7 +227,7 @@ const getDemoPicker = asyncHandler(async (req, res) => {
   }
 
   const users = await User.find(filter)
-    .select('_id studentCode fullName email role department reputationScore unpaidFineTotal')
+    .select('_id studentCode fullName email role department unpaidFineTotal')
     .sort({ role: 1, studentCode: 1 })
     .limit(20)
     .lean();

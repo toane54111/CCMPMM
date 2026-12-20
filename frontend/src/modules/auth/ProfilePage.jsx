@@ -32,8 +32,8 @@ const { Title, Text } = Typography;
 const ROLE_LABELS = {
   ADMIN: 'Quản trị viên',
   LIBRARIAN: 'Thủ thư',
-  LECTURER: 'Giảng viên',
-  STUDENT: 'Sinh viên',
+
+  READER: 'Reader',
 };
 
 const STATUS_LABELS = {
@@ -53,10 +53,6 @@ export default function ProfilePage() {
   const [pwdForm] = Form.useForm();
 
   if (!user) return null;
-
-  const reputationHistory = Array.isArray(user.reputationHistory)
-    ? [...user.reputationHistory].reverse()
-    : [];
 
   const initials = (user.fullName || 'U').trim().split(/\s+/).slice(-1)[0]?.[0]?.toUpperCase();
 
@@ -191,19 +187,6 @@ export default function ProfilePage() {
                   {STATUS_LABELS[user.status] || user.status}
                 </Tag>
               </Descriptions.Item>
-              <Descriptions.Item label="Điểm uy tín">
-                <Space>
-                  <SafetyCertificateOutlined className="text-indigo-600" />
-                  <Tag color={(user.reputationScore ?? 100) >= 70 ? 'blue' : 'red'} className="m-0!">
-                    {user.reputationScore ?? 100} / 100
-                  </Tag>
-                  {user.bookingBanUntil && new Date(user.bookingBanUntil) > new Date() && (
-                    <Tag color="red" className="m-0!">
-                      Khóa đặt chỗ đến {dayjs(user.bookingBanUntil).format('DD/MM/YYYY HH:mm')}
-                    </Tag>
-                  )}
-                </Space>
-              </Descriptions.Item>
               <Descriptions.Item label="Tổng nợ phạt chưa thanh toán">
                 <Space>
                   <WalletOutlined className="text-amber-600" />
@@ -215,31 +198,6 @@ export default function ProfilePage() {
             </Descriptions>
           </Card>
 
-          <Card
-            className="shadow-sm border-slate-200 rounded-xl"
-            title="Lịch sử Biến động Điểm uy tín"
-          >
-            <List
-              size="small"
-              dataSource={reputationHistory.slice(0, 10)}
-              locale={{ emptyText: 'Chưa có biến động điểm uy tín nào' }}
-              renderItem={(entry) => (
-                <List.Item>
-                  <div className="flex items-center justify-between w-full gap-2">
-                    <div>
-                      <Text className="text-sm block">{entry.reason}</Text>
-                      <Text type="secondary" className="text-xs">
-                        {entry.createdAt ? dayjs(entry.createdAt).format('DD/MM/YYYY HH:mm') : ''}
-                      </Text>
-                    </div>
-                    <Tag color={entry.delta >= 0 ? 'green' : 'red'}>
-                      {entry.delta >= 0 ? `+${entry.delta}` : entry.delta}
-                    </Tag>
-                  </div>
-                </List.Item>
-              )}
-            />
-          </Card>
         </div>
       </div>
 

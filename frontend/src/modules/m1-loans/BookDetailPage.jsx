@@ -67,32 +67,6 @@ export default function BookDetailPage() {
     loadDetail();
   }, [loadDetail]);
 
-  const handleReserve = async () => {
-    setSubmitting(true);
-    try {
-      const res = await axiosClient.post('/reservations', { bookTitleId: id });
-      message.success(res?.message || 'Đặt giữ sách thành công');
-      await loadDetail();
-    } catch (err) {
-      message.error(err.message || 'Không thể đặt giữ sách');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
-  const handleCancelReservation = async (resId) => {
-    setSubmitting(true);
-    try {
-      await axiosClient.delete(`/reservations/${resId}`);
-      message.success('Đã hủy phiếu đặt giữ sách');
-      await loadDetail();
-    } catch (err) {
-      message.error(err.message || 'Không thể hủy đặt giữ');
-    } finally {
-      setSubmitting(false);
-    }
-  };
-
   if (loading) {
     return (
       <div className="py-20 flex justify-center">
@@ -116,9 +90,7 @@ export default function BookDetailPage() {
     book,
     copies = [],
     linkedDigitalDocument,
-    waitlistCount = 0,
     earliestReturnDate,
-    myReservation,
     myActiveLoan,
   } = detail;
 
@@ -326,9 +298,6 @@ export default function BookDetailPage() {
               <Descriptions.Item label="Vị trí đầy đủ">
                 <Text strong>{book.shelfLocationLabel}</Text>
               </Descriptions.Item>
-              <Descriptions.Item label="Hàng chờ hiện tại">
-                <Tag color={waitlistCount > 0 ? 'orange' : 'default'}>{waitlistCount} người</Tag>
-              </Descriptions.Item>
               {earliestReturnDate && available === 0 && (
                 <Descriptions.Item label="Dự kiến có sách lại">
                   <Text type="warning">{dayjs(earliestReturnDate).format('DD/MM/YYYY')}</Text>
@@ -341,62 +310,19 @@ export default function BookDetailPage() {
             className="shadow-sm border-slate-200 rounded-xl"
             title={
               <Space>
-                <ClockCircleOutlined className="text-indigo-600" />
-                <span>Đặt giữ sách & Tài liệu số</span>
+                <FilePdfOutlined className="text-indigo-600" />
+                <span>Tài liệu số & trạng thái mượn</span>
               </Space>
             }
           >
             <div className="space-y-3">
-              {myActiveLoan ? (
+              {myActiveLoan && (
                 <Alert
                   type="info"
                   showIcon
                   message={`Bạn đang mượn bản sao ${myActiveLoan.bookCopyId?.copyCode || ''}`}
                   description={`Hạn trả: ${dayjs(myActiveLoan.dueDate).format('DD/MM/YYYY')}`}
                 />
-              ) : myReservation ? (
-                <div className="space-y-2.5">
-                  <Alert
-                    type={myReservation.status === 'HOLDING' ? 'success' : 'warning'}
-                    showIcon
-                    message={
-                      myReservation.status === 'HOLDING'
-                        ? `Đang giữ bản sao ${myReservation.assignedCopyId?.copyCode || ''}`
-                        : `Đang xếp hàng chờ ở vị trí #${myReservation.queuePosition}`
-                    }
-                    description={
-                      myReservation.status === 'HOLDING' && myReservation.expiresAt
-                        ? `Hết hạn giữ lúc: ${dayjs(myReservation.expiresAt).format('DD/MM/YYYY HH:mm')}. Hãy mang thẻ QR 60s tới quầy POS để nhận sách.`
-                        : 'Hệ thống sẽ gửi thông báo ngay khi có người trả bản sao sạch.'
-                    }
-                  />
-                  <Button
-                    danger
-                    block
-                    loading={submitting}
-                    onClick={() => handleCancelReservation(myReservation._id)}
-                  >
-                    Hủy đặt giữ
-                  </Button>
-                </div>
-              ) : (
-                <>
-                  <Button
-                    type="primary"
-                    size="large"
-                    block
-                    loading={submitting}
-                    icon={<SafetyCertificateOutlined />}
-                    onClick={handleReserve}
-                  >
-                    {available > 0 ? 'Đặt giữ sách Online (4h)' : 'Đăng ký Hàng chờ (Waitlist)'}
-                  </Button>
-                  <Text type="secondary" className="text-xs block">
-                    {available > 0
-                      ? 'Nếu đặt ngoài giờ mở cửa (07:30–20:30), thời gian giữ 4h sẽ tính từ giờ mở cửa hợp lệ kế tiếp.'
-                      : 'Sách tạm hết bản cho mượn. Khi có bản sao được trả, bạn sẽ được tự động đôn lên giữ chỗ.'}
-                  </Text>
-                </>
               )}
 
               {linkedDigitalDocument && (

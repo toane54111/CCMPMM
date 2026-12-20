@@ -32,8 +32,7 @@ const { Title, Text } = Typography;
 const ROLE_META = {
   ADMIN: { label: 'Quản trị viên' },
   LIBRARIAN: { label: 'Thủ thư' },
-  LECTURER: { label: 'Giảng viên' },
-  STUDENT: { label: 'Sinh viên' },
+  READER: { label: 'Reader' },
 };
 
 export default function AdminUsersPage() {
@@ -145,26 +144,6 @@ export default function AdminUsersPage() {
       ),
     },
     {
-      title: 'Điểm uy tín',
-      key: 'reputation',
-      width: 190,
-      render: (_, record) => {
-        const score = record.reputationScore ?? 100;
-        const isBanned =
-          record.bookingBanUntil && new Date(record.bookingBanUntil) > new Date();
-        return (
-          <div className="space-y-1">
-            <Tag color={score >= 70 ? 'blue' : 'red'}>{score} / 100 điểm</Tag>
-            {isBanned && (
-              <div className="text-[11px] text-red-600">
-                Khóa đặt chỗ đến {dayjs(record.bookingBanUntil).format('DD/MM/YYYY')}
-              </div>
-            )}
-          </div>
-        );
-      },
-    },
-    {
       title: 'Dư nợ phạt',
       dataIndex: 'unpaidFineTotal',
       key: 'unpaidFineTotal',
@@ -183,13 +162,6 @@ export default function AdminUsersPage() {
         const isSuspended = record.status === 'SUSPENDED';
         return (
           <Space size="small">
-            <Button
-              size="small"
-              icon={<SafetyCertificateOutlined />}
-              onClick={() => openReputationModal(record)}
-            >
-              Uy tín
-            </Button>
             <Popconfirm
               title={
                 isSuspended
@@ -226,10 +198,10 @@ export default function AdminUsersPage() {
       <div>
         <Title level={3} className="m-0!">
           <TeamOutlined className="mr-2 text-indigo-600" />
-          Quản lý Người dùng & Điểm Uy tín
+          Quản lý Người dùng
         </Title>
         <Text type="secondary">
-          Tra cứu tài khoản sinh viên/giảng viên, mở khóa tài khoản, điều chỉnh điểm uy tín và xem công nợ phạt
+          Tra cứu tài khoản người dùng, mở khóa tài khoản và xem công nợ phạt
         </Text>
       </div>
 
@@ -256,8 +228,7 @@ export default function AdminUsersPage() {
               setPage(1);
             }}
             options={[
-              { label: 'Sinh viên (STUDENT)', value: 'STUDENT' },
-              { label: 'Giảng viên (LECTURER)', value: 'LECTURER' },
+              { label: 'Reader', value: 'READER' },
               { label: 'Thủ thư (LIBRARIAN)', value: 'LIBRARIAN' },
               { label: 'Quản trị (ADMIN)', value: 'ADMIN' },
             ]}
