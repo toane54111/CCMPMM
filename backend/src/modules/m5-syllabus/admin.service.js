@@ -333,8 +333,8 @@ async function listAdminUsers({ search = '', role = '', status = '', page = 1, l
   };
 }
 
-async function updateAdminUserStatus(userId, { status, reason = '' }, actor, req = null) {
-  if (String(userId) === String(actor._id) && status === 'SUSPENDED') {
+async function updateAdminUserStatus(userId, { status, reason = '', cardExpiryDate }, actor, req = null) {
+  if (status === 'SUSPENDED' && String(userId) === String(actor._id)) {
     throw new AppError('Không thể tự tạm khóa chính tài khoản quản trị đang đăng nhập', 400, 'CANNOT_SUSPEND_SELF');
   }
 
@@ -343,13 +343,21 @@ async function updateAdminUserStatus(userId, { status, reason = '' }, actor, req
     throw new AppError('Không tìm thấy người dùng', 404, 'USER_NOT_FOUND');
   }
 
-  user.status = status;
+  if (status) user.status = status;
+  if (cardExpiryDate !== undefined) {
+    user.cardExpiryDate = cardExpiryDate ? new Date(cardExpiryDate) : null;
+  }
   await user.save();
 
   await notifyUser(user._id, {
     type: 'SYSTEM',
-    title: status === 'ACTIVE' ? 'Tài khoản đã được mở khóa' : 'Tài khoản bị tạm khóa',
-    message: reason || `Trạng thái tài khoản của bạn đã chuyển sang ${status}.`,
+    title:
+      cardExpiryDate !== undefined
+        ? 'Thẻ bạn đọc đã được cập nhật'
+        : status === 'ACTIVE'
+          ? 'Tài khoản đã được mở khóa'
+          : 'Tài khoản bị tạm khóa',
+    message: reason || `Thông tin tài khoản/thẻ bạn đọc của bạn đã được cập nhật.`,
     link: '/profile',
   });
 
@@ -358,7 +366,7 @@ async function updateAdminUserStatus(userId, { status, reason = '' }, actor, req
     action: 'USER_STATUS_CHANGE',
     targetType: 'User',
     targetId: user._id,
-    metadata: { status, reason },
+    metadata: { status: status || user.status, reason, cardExpiryDate: user.cardExpiryDate || null },
     req,
   });
 

@@ -67,6 +67,19 @@ const lookupCopyByCode = asyncHandler(async (req, res) => {
   return sendSuccess(res, data, 'Tra cứu bản sao thành công');
 });
 
+const importBooksCsv = asyncHandler(async (req, res) => {
+  if (!req.file || !req.file.buffer) {
+    throw new AppError('Vui lòng chọn tệp CSV', 400, 'CSV_REQUIRED');
+  }
+  const result = await booksService.importBooksFromCsv(req.file.buffer);
+  return sendSuccess(res, result, `Đã nhập ${result.created}/${result.total} đầu sách từ CSV`, 201);
+});
+
+const stocktakeInventory = asyncHandler(async (req, res) => {
+  const result = await booksService.stocktakeInventory(req.body || {});
+  return sendSuccess(res, result, 'Hoàn tất kiểm kê kho');
+});
+
 const previewStudentQr = asyncHandler(async (req, res) => {
   const data = await loansService.previewStudentQr(req.body.studentQrToken);
   return sendSuccess(res, data, 'Xác thực thẻ QR sinh viên thành công');
@@ -134,6 +147,8 @@ module.exports = {
   updateBookCopy,
   getBookCopiesQrSheet,
   lookupCopyByCode,
+  importBooksCsv,
+  stocktakeInventory,
   previewStudentQr,
   checkoutLoans,
   returnCopy,

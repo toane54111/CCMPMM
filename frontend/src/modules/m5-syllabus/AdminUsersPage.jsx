@@ -103,6 +103,22 @@ export default function AdminUsersPage() {
     });
   };
 
+  const handleRenewCard = async (record) => {
+    const nextYear = new Date();
+    nextYear.setFullYear(nextYear.getFullYear() + 1);
+    try {
+      await axiosClient.patch(`/admin/users/${record._id}/status`, {
+        status: record.status,
+        cardExpiryDate: nextYear.toISOString(),
+        reason: 'Gia hạn thẻ bạn đọc thêm 1 năm',
+      });
+      message.success(`Đã gia hạn thẻ bạn đọc cho ${record.fullName}`);
+      queryClient.invalidateQueries({ queryKey: ['admin-users'] });
+    } catch (err) {
+      message.error(err.message || 'Không thể gia hạn thẻ bạn đọc');
+    }
+  };
+
   const columns = [
     {
       title: 'Thành viên',
@@ -130,6 +146,21 @@ export default function AdminUsersPage() {
       render: (val) => {
         const meta = ROLE_META[val] || { label: val };
         return <span className="sl-category-pill">{meta.label}</span>;
+      },
+    },
+    {
+      title: 'Hạn thẻ bạn đọc',
+      key: 'cardExpiryDate',
+      width: 160,
+      render: (_, record) => {
+        if (!record.cardExpiryDate) return <Tag>Không giới hạn</Tag>;
+        const expired = new Date(record.cardExpiryDate) < new Date();
+        return (
+          <Tag color={expired ? 'red' : 'green'}>
+            {dayjs(record.cardExpiryDate).format('DD/MM/YYYY')}
+            {expired ? ' (Hết hạn)' : ''}
+          </Tag>
+        );
       },
     },
     {
@@ -185,6 +216,9 @@ export default function AdminUsersPage() {
                 {isSuspended ? 'Mở khóa' : 'Khóa'}
               </Button>
             </Popconfirm>
+            <Button size="small" onClick={() => handleRenewCard(record)}>
+              Gia hạn thẻ
+            </Button>
           </Space>
         );
       },

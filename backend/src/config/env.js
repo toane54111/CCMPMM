@@ -24,6 +24,8 @@ const env = {
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   geminiChatModel: process.env.GEMINI_CHAT_MODEL || 'gemini-2.5-flash',
   geminiEmbedModel: process.env.GEMINI_EMBED_MODEL || 'gemini-embedding-001',
+  resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
+  emailFrom: (process.env.EMAIL_FROM || 'SmartLib AI <onboarding@resend.dev>').trim(),
   aiFallbackMode: (process.env.AI_FALLBACK_MODE || 'auto').trim().toLowerCase(),
   aiEmbedMode: (process.env.AI_EMBED_MODE || 'local').trim().toLowerCase(),
   aiTimeoutMs: Number(process.env.AI_TIMEOUT_MS) || 8000,

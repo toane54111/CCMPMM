@@ -698,7 +698,7 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
         reasonTag = 'Khớp đề cương bạn đã phân tích';
       } else if (historyCategories.has(book.category)) {
         boost += 0.25;
-        reasonTag = `Cùng chủ đề "${book.category}" bạn quan tâm`;
+        reasonTag = `Cùng chủ đề "${book.category}"`;
       } else if (
         user.department &&
         normalizeText(user.department).includes(normalizeText(book.category || '').split(' ')[0] || '___')
@@ -706,7 +706,7 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
         boost += 0.15;
         reasonTag = `Phù hợp ${user.department}`;
       } else if ((entry.score || 0) > 0.02 && profileQuery) {
-        reasonTag = 'Liên quan tới lịch sử học tập';
+        reasonTag = 'Phù hợp với bạn';
       }
       if ((book.availableCopies || 0) > 0) boost += 0.1;
       return {
@@ -732,10 +732,6 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
   }));
 
   const signals = [];
-  if (mySyllabi.length > 0) signals.push(`${mySyllabi.length} đề cương đã phân tích`);
-  if (myLoans.length > 0) signals.push(`${myLoans.length} lượt mượn sách`);
-  if (myProgress.length > 0) signals.push(`${myProgress.length} tài liệu số đã đọc`);
-  if (user.department) signals.push(user.department);
 
   return {
     items,
@@ -746,10 +742,186 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
   };
 }
 
+function parseCsvLine(line) {
+  const values = [];
+  let current = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        current += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      values.push(current.trim());
+      current = '';
+    } else {
+      current += ch;
+    }
+  }
+  values.push(current.trim());
+  return values;
+}
+
+function parseBooksCsv(buffer) {
+  const text = Buffer.isBuffer(buffer) ? buffer.toString('utf8') : String(buffer || '');
+  const lines = text
+    .replace(/^\uFEFF/, '')
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter(Boolean);
+  if (lines.length < 2) return [];
+  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+  const rows = [];
+  for (let i = 1; i < lines.length; i += 1) {
+    const cols = parseCsvLine(lines[i]);
+    const row = {};
+    headers.forEach((h, idx) => {
+      row[h] = cols[idx] !== undefined ? cols[idx] : '';
+    });
+    rows.push(row);
+  }
+  return rows;
+}
+
+async function importBooksFromCsv(buffer) {
+  const rows = parseBooksCsv(buffer);
+  if (rows.length === 0) {
+    throw new AppError('File CSV rỗng hoặc thiếu dòng tiêu đề', 400, 'INVALID_CSV');
+  }
+  if (rows.length > 500) {
+    throw new AppError('Mỗi lần chỉ nhập tối đa 500 đầu sách', 400, 'CSV_TOO_LARGE');
+  }
+
+  const result = { total: rows.length, created: 0, skipped: 0, errors: [] };
+
+  for (let idx = 0; idx < rows.length; idx += 1) {
+    const row = rows[idx];
+    const rowNo = idx + 2;
+    const title = String(row.title || row['tên sách'] || row['ten sach'] || '').trim();
+    if (!title) {
+      result.skipped += 1;
+      result.errors.push({ row: rowNo, message: 'Thiếu tên sách (title)' });
+      continue;
+    }
+    const isbn = String(row.isbn || '').trim();
+    if (isbn) {
+      const dup = await BookTitle.findOne({ isbn }).select('_id').lean();
+      if (dup) {
+        result.skipped += 1;
+        result.errors.push({ row: rowNo, message: `ISBN ${isbn} đã tồn tại` });
+        continue;
+      }
+    }
+    try {
+      const authors = String(row.authors || row.author || '')
+        .split(/[;|]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const keywords = String(row.keywords || '')
+        .split(/[;|]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const payload = {
+        title,
+        isbn,
+        authors,
+        category: String(row.category || 'Chưa phân loại').trim() || 'Chưa phân loại',
+        publisher: String(row.publisher || '').trim(),
+        publishYear: Number(row.publishyear || row['publish_year'] || row.year) || undefined,
+        language: String(row.language || 'vi').trim() || 'vi',
+        keywords,
+        description: String(row.description || '').trim(),
+        defaultShelfLocation: {
+          floor: Number(row.floor) || 1,
+          zone: String(row.zone || 'Khu chung').trim() || 'Khu chung',
+          rack: String(row.rack || 'Kệ 01').trim() || 'Kệ 01',
+          shelf: String(row.shelf || 'Ngăn 1').trim() || 'Ngăn 1',
+        },
+      };
+      const created = await createBook(payload);
+      result.created += 1;
+      const copiesCount = Number(row.copies || row['số bản'] || row['so ban']) || 0;
+      if (copiesCount > 0) {
+        const count = Math.min(50, Math.max(1, Math.floor(copiesCount)));
+        const condition = String(row.condition || 'NEW').trim().toUpperCase() || 'NEW';
+        const borrowType = String(row.borrowType || 'CIRCULATING').trim().toUpperCase() || 'CIRCULATING';
+        const price = Math.max(1000, Number(row.price) || 0);
+        await createBookCopies(created._id, { count, condition, borrowType, price });
+      }
+    } catch (err) {
+      result.skipped += 1;
+      result.errors.push({ row: rowNo, message: err.message || 'Dữ liệu không hợp lệ' });
+    }
+  }
+
+  return result;
+}
+
+async function stocktakeInventory({ scannedCodes = [], note = '' } = {}) {
+  const copies = await BookCopy.find({})
+    .populate('bookTitleId', 'title isbn')
+    .lean();
+  const allCodes = new Set(copies.map((c) => String(c.copyCode || '').toUpperCase()));
+  const scannedSet = new Set();
+  const duplicateCodes = new Set();
+  const unknownCodes = [];
+
+  for (const raw of scannedCodes) {
+    const code = String(raw || '').trim().toUpperCase();
+    if (!code) continue;
+    if (scannedSet.has(code)) {
+      duplicateCodes.add(code);
+      continue;
+    }
+    scannedSet.add(code);
+    if (!allCodes.has(code)) unknownCodes.push(code);
+  }
+
+  const found = [];
+  const missingOnShelf = [];
+  const checkedOut = [];
+  for (const copy of copies) {
+    const code = String(copy.copyCode || '').toUpperCase();
+    const snapshot = {
+      copyCode: copy.copyCode,
+      title: copy.bookTitleId?.title || '',
+      status: copy.status,
+      condition: copy.condition,
+    };
+    if (scannedSet.has(code)) {
+      found.push(snapshot);
+    } else if (copy.status === 'BORROWED' || copy.status === 'RESERVED') {
+      checkedOut.push(snapshot);
+    } else {
+      missingOnShelf.push(snapshot);
+    }
+  }
+
+  return {
+    note,
+    scannedCount: scannedSet.size,
+    totalCopies: copies.length,
+    foundCount: found.length,
+    missingCount: missingOnShelf.length,
+    checkedOutCount: checkedOut.length,
+    unknownCodes,
+    duplicateCodes: Array.from(duplicateCodes),
+    found,
+    missingOnShelf,
+    checkedOut,
+  };
+}
+
 module.exports = {
   listBooks,
   getBookDetail,
   createBook,
+  importBooksFromCsv,
+  stocktakeInventory,
   updateBook,
   createBookCopies,
   updateBookCopy,

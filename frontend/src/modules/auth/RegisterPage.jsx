@@ -37,10 +37,10 @@ export default function RegisterPage() {
         <Form layout="vertical" onFinish={handleSubmit} requiredMark={false}>
           <Form.Item
             name="studentCode"
-            label="Mã Reader"
+            label="Mã thư viện"
             rules={[
-              { required: true, message: 'Vui lòng nhập mã người dùng' },
-              { min: 3, message: 'Mã người dùng tối thiểu 3 ký tự' },
+              { required: true, message: 'Vui lòng nhập mã thư viện' },
+              { min: 3, message: 'Mã thư viện tối thiểu 3 ký tự' },
             ]}
           >
             <Input
@@ -64,7 +64,7 @@ export default function RegisterPage() {
 
           <Form.Item
             name="email"
-            label="Email Reader"
+            label="Email"
             rules={[
               { required: true, message: 'Vui lòng nhập email' },
               { type: 'email', message: 'Email không đúng định dạng' },

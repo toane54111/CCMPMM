@@ -8,6 +8,13 @@ const { Title, Text, Paragraph } = Typography;
 
 const DEMO_ACCOUNTS = [
   {
+    label: 'Admin',
+    code: 'ADM001',
+    email: 'admin@smartlib.edu.vn',
+    password: 'Admin@123',
+    color: 'red',
+  },
+  {
     label: 'Thủ thư',
     code: 'LIB01',
     email: 'librarian@smartlib.edu.vn',
@@ -15,23 +22,9 @@ const DEMO_ACCOUNTS = [
     color: 'cyan',
   },
   {
-    label: 'Reader 1',
+    label: 'Reader',
     code: '23110001',
     email: 'sv1@smartlib.edu.vn',
-    password: 'User@123',
-    color: 'green',
-  },
-  {
-    label: 'Reader 2',
-    code: '23110002',
-    email: 'sv2@smartlib.edu.vn',
-    password: 'User@123',
-    color: 'green',
-  },
-  {
-    label: 'Reader 3',
-    code: '23110003',
-    email: 'sv3@smartlib.edu.vn',
     password: 'User@123',
     color: 'green',
   },
@@ -98,25 +91,13 @@ export default function LoginPage() {
             <Title level={2} className="text-slate-900! m-0!">
               SmartLib AI
             </Title>
-            <div className="flex flex-wrap gap-2 pt-1">
-              <span className="px-2.5 py-1 rounded-md bg-white border border-indigo-100 text-slate-700 text-xs font-medium">
-                Thẻ QR 60s
-              </span>
-              <span className="px-2.5 py-1 rounded-md bg-white border border-indigo-100 text-slate-700 text-xs font-medium">
-                Đặt chỗ Realtime
-              </span>
-              <span className="px-2.5 py-1 rounded-md bg-white border border-indigo-100 text-slate-700 text-xs font-medium">
-                PDF & AI RAG
-              </span>
-            </div>
-
             <Divider className="border-indigo-200/70!" />
 
             <div>
               <Space className="mb-2">
                 <ThunderboltOutlined className="text-amber-500" />
                 <Text strong className="text-slate-800! text-sm">
-                  Tài khoản Demo (1 Click)
+                  Tài khoản Demo
                 </Text>
               </Space>
               <div className="grid grid-cols-2 gap-2">
@@ -155,13 +136,13 @@ export default function LoginPage() {
               Đăng nhập
             </Title>
             <Text type="secondary" className="block mb-6">
-              Sử dụng Email trường hoặc Mã Reader
+              Sử dụng Email trường hoặc Mã thư viện
             </Text>
 
             <Form layout="vertical" onFinish={handleSubmit} requiredMark={false}>
               <Form.Item
                 name="emailOrCode"
-                label="Email hoặc Mã số"
+                label="Email hoặc Mã thư viện"
                 rules={[{ required: true, message: 'Vui lòng nhập email hoặc mã số' }]}
               >
                 <Input
@@ -191,7 +172,7 @@ export default function LoginPage() {
                 loading={submitting}
                 icon={<LoginOutlined />}
               >
-                Đăng nhập hệ thống
+                Đăng nhập
               </Button>
             </Form>
 

@@ -90,6 +90,11 @@ const updateCopySchema = z.object({
   notes: z.string().trim().max(500).optional(),
 });
 
+const stocktakeSchema = z.object({
+  scannedCodes: z.array(z.string().trim().min(1)).max(5000).default([]),
+  note: z.string().trim().max(500).optional().default(''),
+});
+
 const previewStudentQrSchema = z.object({
   studentQrToken: z.string().trim().min(1, 'Vui lòng cung cấp mã QR sinh viên'),
 });
@@ -129,6 +134,7 @@ module.exports = {
   updateBookSchema,
   createCopiesSchema,
   updateCopySchema,
+  stocktakeSchema,
   previewStudentQrSchema,
   checkoutSchema,
   returnCopySchema,

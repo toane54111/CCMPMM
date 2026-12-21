@@ -47,6 +47,10 @@ const userSchema = new mongoose.Schema(
       default: 'ACTIVE',
       index: true,
     },
+    cardExpiryDate: {
+      type: Date,
+      default: null,
+    },
     unpaidFineTotal: {
       type: Number,
       default: 0,

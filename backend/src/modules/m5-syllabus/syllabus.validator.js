@@ -32,8 +32,9 @@ const updatePoliciesSchema = z.object({
 });
 
 const updateUserStatusSchema = z.object({
-  status: z.enum(['ACTIVE', 'SUSPENDED']),
+  status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
   reason: z.string().trim().max(300).optional(),
+  cardExpiryDate: z.string().datetime().nullable().optional(),
 });
 
 const naturalQuerySchema = z.object({

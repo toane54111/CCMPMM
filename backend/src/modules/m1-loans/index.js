@@ -25,8 +25,34 @@ const uploadCover = multer({
   },
 });
 
+const uploadCsv = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (ext !== '.csv') {
+      return cb(new AppError('Chỉ chấp nhận tệp định dạng .csv', 400, 'INVALID_CSV_TYPE'));
+    }
+    return cb(null, true);
+  },
+});
+
 // Catalog & Inventory
 router.get('/books', optionalAuthenticate, controller.listBooks);
+router.post(
+  '/books/import-csv',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  uploadCsv.single('file'),
+  controller.importBooksCsv
+);
+router.post(
+  '/inventory/stocktake',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(validator.stocktakeSchema),
+  controller.stocktakeInventory
+);
 router.get('/books/recommendations', authenticate, controller.getBookRecommendations);
 router.post(
   '/books/ai-autofill',

@@ -118,3 +118,32 @@ Gồm **hai nhóm độc lập**, cần bỏ cả hai:
 3. **P1 — Cập nhật PPTX + README/docs** để demo không bị lệch.
 4. **P1 — Hoàn thiện "Tài liệu của tôi" + gợi ý sách cho nội dung bất kỳ (R6)**.
 5. **P2 — Tối ưu quiz/flashcard, cache, lưu tiến độ học tập**.
+
+## 4. Quyết định chốt & trạng thái mới nhất (2026-12-21)
+
+### 4.1. Quyết định loại bỏ khỏi phạm vi
+- **Không làm kho luận văn/đồ án lưu chiểu**: thư viện không có dữ liệu luận văn; bản chất chỉ là tài liệu số kèm metadata riêng, không tạo thêm nghiệp vụ mới.
+- **Không làm quy trình đề xuất mua sách**: đã cân nhắc nhưng quyết định bỏ để tránh CRUD dư thừa; vẫn giữ bảng **Dự báo mua bổ sung** trong Thống kê điều hành (`0.5×Miss + Cao tải`).
+- **Không dùng AI để gợi ý/điền form đề xuất mua sách**: không cần training; nếu sau này làm chỉ cần RAG trên catalog + prompt trích xuất + Reader xác nhận.
+
+### 4.2. Trạng thái Quiz & Gợi ý sách
+- **Quiz**: ổn ở mức demo/bảo vệ.
+  - Có sinh câu hỏi theo chương/toàn sách, ẩn đáp án đúng trước khi nộp, chấm điểm, trả đáp án đúng + giải thích + số trang PDF đối chiếu.
+  - Đã có test `[T14]` kiểm tra sinh quiz, ẩn `correctOptionIndex`, nộp bài, kết quả và `sourcePdfPage`.
+  - Hạn chế còn lại: số câu có thể ít hơn yêu cầu nếu AI trả về thiếu; `quoteSnippet` của AI chưa được đối chiếu chuỗi gốc trong chunk (chỉ kiểm tra khoảng trang); không lưu lịch sử làm quiz dạng bảng riêng (chỉ lưu trong session AI); fallback local tạo phương án nhiễu còn đơn giản.
+- **Gợi ý sách cá nhân hóa (Kho sách)**:
+  - Hoạt động với người dùng đã đăng nhập; tiêu đề đã đổi thành **“Gợi ý”**.
+  - Đã bỏ tag lịch sử học tập/khoa và các tag thống kê lịch sử khỏi UI; backend vẫn dùng tín hiệu nội bộ để xếp hạng nhưng không hiển thị.
+- **Gợi ý sách từ đề cương**:
+  - Ổn, có test `[T12]`; đối chiếu 3 tầng (còn kệ / bản PDF / sách thay thế), đã lọc tài liệu bị thu hồi/private/không đúng quyền, đã bỏ nút đặt giữ.
+  - Hạn chế: chất lượng phụ thuộc metadata sách và nội dung đề cương; PDF scan không OCR sẽ không bóc tách được.
+
+### 4.3. Các thay đổi UI/nghiệp vụ đã làm sau commit `c32448a` (chưa commit/push)
+- Trang đăng nhập: bỏ 3 nhãn “Thẻ QR 60s / Đặt chỗ Realtime / PDF & AI RAG”; đổi nút “Đăng nhập hệ thống” → “Đăng nhập”; đổi nhãn “Mã Reader” → **“Mã thư viện”**; khu vực demo chỉ còn **mỗi role 1 tài khoản** (Admin, Thủ thư, Reader) và bỏ “(1 Click)”.
+- Kho sách: tiêu đề “Gợi ý Học liệu Dành riêng cho Bạn” → **“Gợi ý”**; bỏ tag “Trung tâm Thư viện số” và các tag lịch sử học tập.
+- Các phần đã hoàn thành trước đó: bỏ tải PDF (chỉ ảnh trang + watermark + text layer), bỏ đặt chỗ/đặt giữ, gộp role `READER`, cập nhật PPTX/README/docs, 11/11 test pass, frontend build pass.
+
+### 4.4. Việc còn lại (tùy chọn, không bắt buộc)
+- Kiểm kê kho, thẻ bạn đọc có ngày hết hạn, nhắc hạn qua email, nhập danh mục sách từ Excel/CSV.
+- Bổ sung test cho quiz nhiều trường hợp biên, lưu lịch sử quiz/flashcard, xác thực `quoteSnippet` thuộc chunk nguồn.
+- Commit + push các thay đổi UI sau `c32448a` lên nhánh `tan`.

@@ -159,7 +159,7 @@ export default function CatalogPage() {
           title={
             <div className="flex flex-wrap items-center gap-2">
               <RobotOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
-              <span>Gợi ý Học liệu Dành riêng cho Bạn</span>
+              <span>Gợi ý</span>
               {recSignals.slice(0, 2).map((sig) => (
                 <Tag key={sig} color="geekblue" className="m-0! text-[11px]">
                   {sig}

@@ -1,6 +1,7 @@
 const cron = require('node-cron');
-const { LoanItem } = require('../../models');
+const { LoanItem, User } = require('../../models');
 const { notifyUser } = require('../../shared/services/notification.service');
+const { sendEmail } = require('../../shared/services/email.service');
 
 let cronRegistered = false;
 
@@ -75,14 +76,23 @@ async function remindDueSoonLoans(now = new Date()) {
       );
       if (updated) {
         remindedCount += 1;
+        const reminderMessage = `Cuốn "${item.bookTitleId?.title || ''}" (${
+          item.bookCopyId?.copyCode || ''
+        }) sẽ đến hạn trả vào ${new Date(item.dueDate).toLocaleString('vi-VN')}. Bạn có thể gia hạn trực tuyến nếu cần.`;
         await notifyUser(item.borrowerId, {
           type: 'LOAN_DUE_SOON',
           title: 'Nhắc hạn trả sách (còn dưới 24 giờ)',
-          message: `Cuốn "${item.bookTitleId?.title || ''}" (${
-            item.bookCopyId?.copyCode || ''
-          }) sẽ đến hạn trả vào ${new Date(item.dueDate).toLocaleString('vi-VN')}. Bạn có thể gia hạn trực tuyến nếu cần.`,
+          message: reminderMessage,
           link: '/my-loans',
         }).catch(() => {});
+        const borrower = await User.findById(item.borrowerId).select('email fullName').lean();
+        if (borrower?.email) {
+          await sendEmail({
+            to: borrower.email,
+            subject: '[SmartLib AI] Nhắc hạn trả sách còn dưới 24 giờ',
+            text: `Xin chào ${borrower.fullName || 'bạn'},\n\n${reminderMessage}\n\nTrân trọng,\nSmartLib AI`,
+          }).catch(() => {});
+        }
       }
     } catch (err) {
       console.error(`[m1-cron] Failed due-soon reminder for ${item._id}:`, err.message);

@@ -61,6 +61,52 @@ export default function InventoryManagePage() {
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrSheetData, setQrSheetData] = useState(null);
 
+  const [importingCsv, setImportingCsv] = useState(false);
+  const [stocktakeOpen, setStocktakeOpen] = useState(false);
+  const [stocktakeInput, setStocktakeInput] = useState('');
+  const [stocktakeLoading, setStocktakeLoading] = useState(false);
+  const [stocktakeResult, setStocktakeResult] = useState(null);
+
+  const handleImportCsv = async ({ file, onSuccess, onError }) => {
+    setImportingCsv(true);
+    try {
+      const formData = new FormData();
+      formData.append('file', file);
+      const res = await axiosClient.post('/books/import-csv', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      const data = res?.data || {};
+      message.success(`Đã nhập ${data.created || 0}/${data.total || 0} đầu sách từ CSV`);
+      if (data.skipped > 0) {
+        message.warning(`${data.skipped} dòng bị bỏ qua (trùng hoặc thiếu dữ liệu)`);
+      }
+      await loadBooks();
+      onSuccess?.(res);
+    } catch (err) {
+      message.error(err.message || 'Không thể nhập CSV');
+      onError?.(err);
+    } finally {
+      setImportingCsv(false);
+    }
+  };
+
+  const handleStocktake = async () => {
+    const scannedCodes = stocktakeInput
+      .split(/[\s,;]+/)
+      .map((s) => s.trim().toUpperCase())
+      .filter(Boolean);
+    setStocktakeLoading(true);
+    try {
+      const res = await axiosClient.post('/inventory/stocktake', { scannedCodes });
+      setStocktakeResult(res?.data || null);
+      message.success('Đã hoàn tất kiểm kê kho');
+    } catch (err) {
+      message.error(err.message || 'Không thể kiểm kê kho');
+    } finally {
+      setStocktakeLoading(false);
+    }
+  };
+
   const loadBooks = useCallback(async () => {
     setLoading(true);
     try {
@@ -275,9 +321,29 @@ export default function InventoryManagePage() {
         <Title level={3} className="m-0!">
           Quản lý Đầu sách & Tem QR
         </Title>
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => openBookModal(null)}>
-          Thêm đầu sách
-        </Button>
+        <Space wrap>
+          <Upload
+            accept=".csv"
+            showUploadList={false}
+            customRequest={handleImportCsv}
+          >
+            <Button icon={<CloudUploadOutlined />} loading={importingCsv}>
+              Nhập CSV
+            </Button>
+          </Upload>
+          <Button
+            onClick={() => {
+              setStocktakeResult(null);
+              setStocktakeInput('');
+              setStocktakeOpen(true);
+            }}
+          >
+            Kiểm kê kho
+          </Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => openBookModal(null)}>
+            Thêm đầu sách
+          </Button>
+        </Space>
       </div>
 
       <Card className="shadow-sm border-slate-200 rounded-xl">
@@ -628,6 +694,59 @@ export default function InventoryManagePage() {
               </Text>
             </div>
           ))}
+        </div>
+      </Modal>
+
+      <Modal
+        open={stocktakeOpen}
+        onCancel={() => setStocktakeOpen(false)}
+        onOk={handleStocktake}
+        confirmLoading={stocktakeLoading}
+        okText="Thực hiện kiểm kê"
+        cancelText="Đóng"
+        title="Kiểm kê kho sách"
+        width={760}
+      >
+        <div className="space-y-3">
+          <Text type="secondary" className="text-xs">
+            Nhập hoặc quét các mã bản sao (copyCode) đang có trên kệ, cách nhau bởi dấu phẩy, khoảng trắng hoặc xuống dòng.
+          </Text>
+          <Input.TextArea
+            rows={4}
+            value={stocktakeInput}
+            onChange={(e) => setStocktakeInput(e.target.value)}
+            placeholder="VD: BC-2026-0001, BC-2026-0002, ..."
+          />
+          {stocktakeResult && (
+            <div className="space-y-3">
+              <Space wrap>
+                <Tag color="blue">Đã quét: {stocktakeResult.scannedCount}</Tag>
+                <Tag color="green">Khớp: {stocktakeResult.foundCount}</Tag>
+                <Tag color="red">Thiếu trên kệ: {stocktakeResult.missingCount}</Tag>
+                <Tag color="orange">Đang mượn/giữ: {stocktakeResult.checkedOutCount}</Tag>
+                <Tag color="purple">Mã lạ: {stocktakeResult.unknownCodes?.length || 0}</Tag>
+                <Tag>Tổng bản sao: {stocktakeResult.totalCopies}</Tag>
+              </Space>
+              {stocktakeResult.unknownCodes?.length > 0 && (
+                <Text type="danger" className="text-xs block">
+                  Mã không tồn tại trong kho: {stocktakeResult.unknownCodes.join(', ')}
+                </Text>
+              )}
+              <Table
+                size="small"
+                rowKey="copyCode"
+                pagination={{ pageSize: 5 }}
+                dataSource={stocktakeResult.missingOnShelf || []}
+                locale={{ emptyText: 'Không có bản sao nào bị thiếu trên kệ' }}
+                columns={[
+                  { title: 'Mã bản sao', dataIndex: 'copyCode' },
+                  { title: 'Tên sách', dataIndex: 'title' },
+                  { title: 'Trạng thái', dataIndex: 'status' },
+                  { title: 'Tình trạng', dataIndex: 'condition' },
+                ]}
+              />
+            </div>
+          )}
         </div>
       </Modal>
     </div>

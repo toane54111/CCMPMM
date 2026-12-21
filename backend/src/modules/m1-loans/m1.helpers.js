@@ -84,6 +84,13 @@ async function evaluateUserLoanEligibility(user, policy, now = new Date()) {
     });
   }
 
+  if (user.cardExpiryDate && new Date(user.cardExpiryDate) < now) {
+    reasons.push({
+      code: 'CARD_EXPIRED',
+      message: `Thẻ bạn đọc đã hết hạn từ ${formatLocalDate(new Date(user.cardExpiryDate))}. Vui lòng gia hạn thẻ tại thư viện.`,
+    });
+  }
+
   if (overdueItems.length > 0) {
     reasons.push({
       code: 'HAS_OVERDUE_LOANS',
