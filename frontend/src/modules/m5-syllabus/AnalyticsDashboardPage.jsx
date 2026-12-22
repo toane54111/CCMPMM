@@ -117,6 +117,7 @@ export default function AnalyticsDashboardPage() {
   const [days, setDays] = useState(14);
   const [exportingCsv, setExportingCsv] = useState(false);
 
+  const [showNl, setShowNl] = useState(false);
   const [nlInput, setNlInput] = useState('');
   const [nlLoading, setNlLoading] = useState(false);
   const [nlResult, setNlResult] = useState(null);
@@ -248,7 +249,7 @@ export default function AnalyticsDashboardPage() {
     },
   ];
 
-  const cardClass = 'shadow-sm border-slate-200 dark:border-slate-700 rounded-xl h-full';
+  const cardClass = 'shadow-none border-slate-200 dark:border-slate-700 rounded-lg h-full';
   const neutralBoxClass = isDark
     ? 'bg-slate-800/70 border-slate-700 dark:bg-slate-800/70 dark:border-slate-700'
     : 'bg-slate-50 border-slate-200 dark:bg-slate-800/70 dark:border-slate-700';
@@ -289,6 +290,13 @@ export default function AnalyticsDashboardPage() {
             ]}
           />
 
+          <Button
+            icon={<SearchOutlined />}
+            onClick={() => setShowNl((prev) => !prev)}
+          >
+            Tra cứu số liệu
+          </Button>
+
           <Dropdown
             menu={{
               items: csvMenuItems,
@@ -312,7 +320,7 @@ export default function AnalyticsDashboardPage() {
             <Statistic
               title="Kho Đầu sách / Bản sao"
               value={kpis.totalBookTitles || 0}
-              prefix={<BookOutlined className="text-indigo-600 dark:text-indigo-400" />}
+              prefix={<BookOutlined className="text-slate-500 dark:text-slate-400" />}
               suffix={<span className="text-xs text-slate-400">/ {kpis.totalBookCopies || 0}</span>}
             />
             <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">
@@ -326,7 +334,7 @@ export default function AnalyticsDashboardPage() {
             <Statistic
               title="Sách Đang mượn"
               value={kpis.activeLoans || 0}
-              prefix={<ReadOutlined className="text-blue-600 dark:text-blue-400" />}
+              prefix={<ReadOutlined className="text-slate-500 dark:text-slate-400" />}
             />
             <div
               className={`text-xs mt-1 ${
@@ -345,7 +353,7 @@ export default function AnalyticsDashboardPage() {
             <Statistic
               title="Tài liệu số sẵn sàng"
               value={kpis.readyDigitalDocs || 0}
-              prefix={<FilePdfOutlined className="text-indigo-600 dark:text-indigo-400" />}
+              prefix={<FilePdfOutlined className="text-slate-500 dark:text-slate-400" />}
               suffix={<span className="text-xs text-slate-400">/ {kpis.totalDigitalDocs || 0}</span>}
             />
             <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
@@ -359,7 +367,7 @@ export default function AnalyticsDashboardPage() {
             <Statistic
               title="Phạt Đã thu (VNĐ)"
               value={kpis.collectedFineTotal || 0}
-              prefix={<WalletOutlined className="text-emerald-600 dark:text-emerald-400" />}
+              prefix={<WalletOutlined className="text-slate-500 dark:text-slate-400" />}
             />
             <div className="text-xs text-red-600 dark:text-red-400 mt-1">
               Chưa thu: {(kpis.unpaidFineTotal || 0).toLocaleString('vi-VN')} đ
@@ -372,7 +380,7 @@ export default function AnalyticsDashboardPage() {
             <Statistic
               title="Lượt Thiếu Đề cương"
               value={kpis.totalDemandMisses || 0}
-              prefix={<FileSearchOutlined className="text-amber-600 dark:text-amber-400" />}
+              prefix={<FileSearchOutlined className="text-slate-500 dark:text-slate-400" />}
             />
             <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
               Từ {kpis.totalSyllabusAnalyses || 0} lần phân tích
@@ -381,13 +389,14 @@ export default function AnalyticsDashboardPage() {
         </Col>
       </Row>
 
-      {/* Natural-Language Librarian Query Card */}
+      {/* Natural-Language Librarian Query Card (collapsed by default) */}
+      {showNl && (
       <Card
-        className="shadow-sm border-slate-200 dark:border-slate-700 rounded-xl"
+        className={cardClass}
         title={
           <Space>
-            <RobotOutlined className="text-indigo-600 dark:text-indigo-400" />
-            <span>Trợ lý Tra cứu Số liệu bằng Ngôn ngữ Tự nhiên (AI)</span>
+            <SearchOutlined className="text-slate-500" />
+            <span>Tra cứu số liệu nâng cao</span>
           </Space>
         }
         extra={
@@ -485,6 +494,7 @@ export default function AnalyticsDashboardPage() {
           )}
         </div>
       </Card>
+      )}
 
       {/* Quantitative Restock Forecast & M4 AI Quality Stats */}
       <Row gutter={[16, 16]}>
@@ -493,7 +503,7 @@ export default function AnalyticsDashboardPage() {
             className={cardClass}
             title={
               <Space>
-                <ShoppingCartOutlined className="text-indigo-600 dark:text-indigo-400" />
+                <ShoppingCartOutlined className="text-slate-500 dark:text-slate-400" />
                 <span>Dự báo & Đề xuất Số lượng Bản sao Cần Mua Bổ sung</span>
               </Space>
             }
@@ -617,7 +627,7 @@ export default function AnalyticsDashboardPage() {
             className={cardClass}
             title={
               <Space>
-                <RobotOutlined className="text-emerald-600 dark:text-emerald-400" />
+                <RobotOutlined className="text-slate-500 dark:text-slate-400" />
                 <span>Chất lượng Trợ lý AI (M4 Feedback)</span>
               </Space>
             }
@@ -842,7 +852,7 @@ export default function AnalyticsDashboardPage() {
             className={cardClass}
             title={
               <Space>
-                <WarningOutlined className="text-amber-600 dark:text-amber-400" />
+                <WarningOutlined className="text-slate-500 dark:text-slate-400" />
                 <span>Sách Đề cương Thiếu bản in (Out-of-Stock Gap)</span>
               </Space>
             }
