@@ -706,7 +706,13 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
         boost += 0.15;
         reasonTag = `Phù hợp ${user.department}`;
       } else if ((entry.score || 0) > 0.02 && profileQuery) {
-        reasonTag = 'Phù hợp với bạn';
+        reasonTag = book.category ? `Cùng chuyên ngành ${book.category}` : '';
+      }
+      if (!reasonTag && (book.borrowCount || 0) > 0) {
+        reasonTag = 'Được mượn nhiều tại thư viện';
+      }
+      if (!reasonTag && book.category) {
+        reasonTag = `Chuyên ngành ${book.category}`;
       }
       if ((book.availableCopies || 0) > 0) boost += 0.1;
       return {

@@ -152,19 +152,13 @@ export default function CatalogPage() {
       {/* Personalized AI Recommendations Strip */}
       {isAuthenticated && recommendations.length > 0 && !hasActiveFilter && (
         <Card
-          className={`shadow-xs rounded-xl ${
-            isDark ? 'border-indigo-800/60' : 'border-indigo-200/70'
+          className={`shadow-none border-0 rounded-lg ${
+            isDark ? 'bg-slate-800/50' : 'bg-slate-50/70'
           }`}
           size="small"
           title={
             <div className="flex flex-wrap items-center gap-2">
-              <RobotOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
-              <span>Gợi ý</span>
-              {recSignals.slice(0, 2).map((sig) => (
-                <Tag key={sig} color="geekblue" className="m-0! text-[11px]">
-                  {sig}
-                </Tag>
-              ))}
+              <span className="text-sm font-semibold text-slate-800 dark:text-slate-100">Gợi ý</span>
             </div>
           }
           extra={
@@ -174,16 +168,14 @@ export default function CatalogPage() {
           }
         >
           {showRecs && (
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-              {recommendations.map((rec) => (
+            <div className="flex gap-3 overflow-x-auto pb-1">
+              {recommendations.slice(0, 3).map((rec) => (
                 <Link
                   key={rec._id}
                   to={`/books/${rec._id}`}
-                  className={`flex items-center gap-3 p-2.5 rounded-lg border overflow-hidden hover:border-indigo-400 transition-colors ${
-                    isDark
-                      ? 'bg-slate-800/60 border-slate-700'
-                      : 'border-slate-200'
-                  } dark:border-slate-700`}
+                  className={`flex items-center gap-3 p-2.5 rounded-lg border overflow-hidden hover:border-indigo-400 transition-colors min-w-[280px] flex-1 bg-white dark:bg-slate-800/70 ${
+                    isDark ? 'border-slate-700' : 'border-slate-200'
+                  }`}
                 >
                   <div className="shrink-0">
                     <BookCoverArt
@@ -206,15 +198,15 @@ export default function CatalogPage() {
                       {(rec.authors || []).join(', ') || rec.category}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5 mt-1.5 max-w-full">
-                      <Tooltip title={rec.reasonTag}>
+                      {rec.reasonTag && (
                         <Tag
-                          color="purple"
+                          color="default"
                           className="m-0! text-[10px] max-w-full truncate"
                           style={{ maxWidth: '100%' }}
                         >
                           {rec.reasonTag}
                         </Tag>
-                      </Tooltip>
+                      )}
                       <Tag
                         color={rec.availableCopies > 0 ? 'green' : 'orange'}
                         className="m-0! text-[10px] shrink-0"
@@ -222,6 +214,9 @@ export default function CatalogPage() {
                         {rec.availableCopies > 0 ? `Còn ${rec.availableCopies}/${rec.totalCopies}` : 'Tạm hết'}
                       </Tag>
                     </div>
+                    <span className="text-[11px] font-medium text-indigo-600 dark:text-indigo-300 mt-1.5 inline-block">
+                      Xem chi tiết →
+                    </span>
                   </div>
                 </Link>
               ))}
@@ -231,7 +226,7 @@ export default function CatalogPage() {
       )}
 
       {/* 2-row responsive search, filter & sort bar */}
-      <Card className="shadow-xs border-slate-200 rounded-xl" styles={{ body: { padding: '16px' } }}>
+      <Card className="shadow-none border-0 rounded-lg bg-slate-50/70 dark:bg-slate-800/50" styles={{ body: { padding: '16px' } }}>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           <div className="md:col-span-6">
             <Input

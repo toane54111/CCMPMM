@@ -86,7 +86,7 @@ export default function MainLayout({ children }) {
       {
         key: '/syllabus',
         icon: <FileSearchOutlined />,
-        label: <Link to="/syllabus">AI Đề cương</Link>,
+        label: <Link to="/syllabus">Gợi ý theo Đề cương</Link>,
       },
     ];
 
@@ -246,7 +246,7 @@ export default function MainLayout({ children }) {
           {
             key: 'quick-qr',
             icon: <QrcodeOutlined />,
-            label: 'Mở Thẻ QR động (60s)',
+            label: 'Mở Thẻ QR',
             onClick: () => setQrModalOpen(true),
           },
         ]
@@ -334,7 +334,7 @@ export default function MainLayout({ children }) {
                   connected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
                 }`}
               />
-              <span>{connected ? 'Trực tuyến' : 'Đang kết nối...'}</span>
+              <span>{connected ? 'Kết nối trực tuyến' : 'Đang kết nối...'}</span>
             </span>
           </div>
 
@@ -359,7 +359,7 @@ export default function MainLayout({ children }) {
                 }
                 onClick={() => setQrModalOpen(true)}
               >
-                <span className="hidden md:inline">Thẻ QR 60s</span>
+                <span className="hidden md:inline" title="Mã QR tự làm mới mỗi 60 giây">Thẻ QR</span>
               </Button>
             )}
 

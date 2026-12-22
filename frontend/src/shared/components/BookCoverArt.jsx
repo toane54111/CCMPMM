@@ -223,10 +223,10 @@ export default function BookCoverArt({
   // Default: "studio" card header
   return (
     <div
-      className={`relative h-40 w-full px-3.5 py-3 flex items-center justify-center overflow-hidden border-b ${
-        isDark ? 'border-slate-700/80' : 'border-slate-100'
+      className={`relative h-36 w-full px-3.5 py-3 flex items-center justify-center overflow-hidden border-b ${
+        isDark ? 'border-slate-700/80 bg-slate-800' : 'border-slate-100 bg-slate-100'
       } ${className}`}
-      style={{ background: isDark ? palette.darkStudioBg : palette.studioBg }}
+      style={{ background: isDark ? '#1e293b' : '#f1f5f9' }}
     >
       {/* Top inside badges — max 2, cleanly bounded inside the card */}
       {(topLeftBadge || topRightBadge) && (
@@ -243,7 +243,7 @@ export default function BookCoverArt({
         }`}
       />
 
-      {renderBookObject('w-24 h-32 mt-2')}
+      {renderBookObject('w-20 h-28 mt-2')}
     </div>
   );
 }

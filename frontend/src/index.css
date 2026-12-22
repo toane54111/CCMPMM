@@ -141,3 +141,48 @@ html.dark .smartlib-pdf-page {
   border-radius: 3px;
   padding: 0 2px;
 }
+
+/* Dark mode contrast hardening */
+html.dark .text-indigo-600,
+html.dark .text-indigo-500,
+html.dark .text-indigo-400 {
+  color: #a5b4fc !important;
+}
+html.dark .text-emerald-600,
+html.dark .text-emerald-700 {
+  color: #6ee7b7 !important;
+}
+html.dark .text-amber-600,
+html.dark .text-amber-700 {
+  color: #fcd34d !important;
+}
+html.dark .text-rose-600,
+html.dark .text-rose-700 {
+  color: #fda4af !important;
+}
+html.dark .text-purple-600,
+html.dark .text-purple-700 {
+  color: #d8b4fe !important;
+}
+html.dark .ant-menu-item-selected,
+html.dark .ant-menu-item-selected .ant-menu-title-content,
+html.dark .ant-menu-item-selected .anticon {
+  color: #c7d2fe !important;
+}
+html.dark .ant-menu-item-selected {
+  background-color: rgba(99, 102, 241, 0.18) !important;
+}
+html.dark .ant-input::placeholder,
+html.dark .ant-input-affix-wrapper input::placeholder,
+html.dark .ant-select-selection-placeholder,
+html.dark textarea::placeholder {
+  color: #94a3b8 !important;
+}
+html.dark .ant-layout-sider,
+html.dark .ant-layout-sider-trigger {
+  background: #0f172a !important;
+}
+html.dark .ant-layout-sider-trigger {
+  color: #e2e8f0 !important;
+  border-top: 1px solid #1e293b;
+}

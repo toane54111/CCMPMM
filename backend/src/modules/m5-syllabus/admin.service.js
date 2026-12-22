@@ -251,7 +251,7 @@ async function computeAiQualityStats() {
   }
 
   const satisfactionRate =
-    totalRated > 0 ? Number(((upCount / totalRated) * 100).toFixed(1)) : 100;
+    totalRated > 0 ? Number(((upCount / totalRated) * 100).toFixed(1)) : 0;
   const issueBreakdown = Object.entries(issueCountMap)
     .map(([issueType, count]) => ({ issueType, count }))
     .sort((a, b) => b.count - a.count);

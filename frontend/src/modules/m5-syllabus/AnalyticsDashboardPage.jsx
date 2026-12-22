@@ -305,8 +305,8 @@ export default function AnalyticsDashboardPage() {
             placement="bottomRight"
             disabled={exportingCsv}
           >
-            <Button type="primary" icon={<DownloadOutlined />} loading={exportingCsv}>
-              Xuất Báo cáo (.CSV)
+            <Button icon={<DownloadOutlined />} loading={exportingCsv}>
+              Xuất báo cáo (.CSV)
               <DownOutlined className="text-[11px] ml-1" />
             </Button>
           </Dropdown>
@@ -330,6 +330,19 @@ export default function AnalyticsDashboardPage() {
             </div>
             <div className="mt-2 text-xs text-slate-500">
               Còn trên kệ: <span className="font-medium text-slate-700 dark:text-slate-200">{(kpis.availableCopies || 0).toLocaleString('vi-VN')}</span> bản
+              {(kpis.totalBookCopies || 0) - (kpis.availableCopies || 0) - (kpis.borrowedCopies || 0) > 0 && (
+                <>
+                  {' · '}Không sẵn sàng:{' '}
+                  <span className="font-medium text-amber-700 dark:text-amber-300">
+                    {(
+                      (kpis.totalBookCopies || 0) -
+                      (kpis.availableCopies || 0) -
+                      (kpis.borrowedCopies || 0)
+                    ).toLocaleString('vi-VN')}
+                  </span>{' '}
+                  bản
+                </>
+              )}
             </div>
           </Card>
         </Col>
@@ -587,17 +600,16 @@ export default function AnalyticsDashboardPage() {
                       color={(rec.demandMissCount || 0) > 0 ? 'volcano' : 'default'}
                       className="m-0! text-[11px]"
                     >
-                      Miss: {rec.demandMissCount || 0}
+                      Thiếu: {rec.demandMissCount || 0}
                     </Tag>
                   ),
                 },
                 {
-                  title: 'Công thức dự toán',
-                  dataIndex: 'formulaBreakdown',
-                  render: (val) => (
-                    <Tooltip title={val || ''}>
-                      <span className="text-xs text-slate-600 dark:text-slate-300 font-mono">
-                        {val || '—'}
+                  title: 'Căn cứ đề xuất',
+                  render: (_, rec) => (
+                    <Tooltip title={rec.formulaBreakdown || ''}>
+                      <span className="text-xs text-slate-600 dark:text-slate-300">
+                        Thiếu ĐC {rec.demandMissCount || 0} · {rec.borrowCount || 0} lượt mượn
                       </span>
                     </Tooltip>
                   ),
@@ -643,37 +655,44 @@ export default function AnalyticsDashboardPage() {
             title={
               <Space>
                 <RobotOutlined className="text-slate-500 dark:text-slate-400" />
-                <span>Chất lượng Trợ lý AI (M4 Feedback)</span>
+                <span>Chất lượng hỗ trợ AI</span>
               </Space>
             }
           >
             <div className="flex flex-col items-center justify-center py-1">
-              <Progress
-                type="dashboard"
-                size={136}
-                percent={Math.round(aiSatisfactionRate)}
-                strokeColor={
-                  aiTotalRated === 0
-                    ? '#6366f1'
-                    : aiSatisfactionRate >= 80
-                    ? '#10b981'
-                    : aiSatisfactionRate >= 50
-                    ? '#f59e0b'
-                    : '#ef4444'
-                }
-                format={() => (
-                  <div className="flex flex-col items-center">
-                    <span className="text-xl font-bold">
-                      {Number.isInteger(aiSatisfactionRate)
-                        ? `${aiSatisfactionRate}%`
-                        : `${aiSatisfactionRate.toFixed(1)}%`}
-                    </span>
-                    <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                      Hài lòng
-                    </span>
-                  </div>
-                )}
-              />
+              {aiTotalRated === 0 ? (
+                <div className="h-32 flex items-center justify-center">
+                  <Empty
+                    image={Empty.PRESENTED_IMAGE_SIMPLE}
+                    description={<span className="text-xs">Chưa có lượt đánh giá</span>}
+                  />
+                </div>
+              ) : (
+                <Progress
+                  type="dashboard"
+                  size={136}
+                  percent={Math.round(aiSatisfactionRate)}
+                  strokeColor={
+                    aiSatisfactionRate >= 80
+                      ? '#10b981'
+                      : aiSatisfactionRate >= 50
+                        ? '#f59e0b'
+                        : '#ef4444'
+                  }
+                  format={() => (
+                    <div className="flex flex-col items-center">
+                      <span className="text-xl font-bold">
+                        {Number.isInteger(aiSatisfactionRate)
+                          ? `${aiSatisfactionRate}%`
+                          : `${aiSatisfactionRate.toFixed(1)}%`}
+                      </span>
+                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
+                        Hài lòng
+                      </span>
+                    </div>
+                  )}
+                />
+              )}
               <Text type="secondary" className="text-xs -mt-1">
                 {aiTotalRated > 0
                   ? `Dựa trên ${aiTotalRated} lượt đánh giá phản hồi`
@@ -903,7 +922,7 @@ export default function AnalyticsDashboardPage() {
                   ),
                 },
                 {
-                  title: 'Lượt thiếu (Miss)',
+                  title: 'Thiếu đề cương',
                   dataIndex: 'demandMissCount',
                   width: 120,
                   render: (val) => (

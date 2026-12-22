@@ -1232,7 +1232,7 @@ async function seedBooksAndCirculation(userMap) {
         copySeq += 1;
 
         const isRefOnly = Boolean(spec.hasReferenceOnly && i === targetCopies - 1);
-        const status = spec.forceZeroAvailable ? 'BORROWED' : 'AVAILABLE';
+        const status = spec.forceZeroAvailable ? 'MAINTENANCE' : 'AVAILABLE';
 
         await BookCopy.create({
           bookTitleId: book._id,
