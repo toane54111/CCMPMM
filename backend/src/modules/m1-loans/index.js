@@ -42,14 +42,14 @@ router.get('/books', optionalAuthenticate, controller.listBooks);
 router.post(
   '/books/import-csv',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   uploadCsv.single('file'),
   controller.importBooksCsv
 );
 router.post(
   '/inventory/stocktake',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.stocktakeSchema),
   controller.stocktakeInventory
 );
@@ -57,7 +57,7 @@ router.get('/books/recommendations', authenticate, authorize('READER'), controll
 router.post(
   '/books/ai-autofill',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.aiAutofillBookSchema),
   controller.aiAutofillBookMetadata
 );
@@ -65,48 +65,48 @@ router.get('/books/:id', optionalAuthenticate, controller.getBookDetail);
 router.post(
   '/books/upload-cover',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   uploadCover.single('cover'),
   controller.uploadBookCover
 );
 router.post(
   '/books',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.createBookSchema),
   controller.createBook
 );
 router.put(
   '/books/:id',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.updateBookSchema),
   controller.updateBook
 );
 router.post(
   '/books/:id/copies',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.createCopiesSchema),
   controller.createBookCopies
 );
 router.get(
   '/books/:id/copies/qr-sheet',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   controller.getBookCopiesQrSheet
 );
 router.patch(
   '/copies/:copyId',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.updateCopySchema),
   controller.updateBookCopy
 );
 router.get(
   '/copies/by-code/:code',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   controller.lookupCopyByCode
 );
 
@@ -114,31 +114,31 @@ router.get(
 router.post(
   '/loans/preview-student-qr',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.previewStudentQrSchema),
   controller.previewStudentQr
 );
 router.post(
   '/loans/checkout',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.checkoutSchema),
   controller.checkoutLoans
 );
 router.post(
   '/loans/return-copy',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.returnCopySchema),
   controller.returnCopy
 );
 router.post('/loans/items/:itemId/renew', authenticate, authorize('READER'), controller.renewLoanItem);
 router.get('/loans/my', authenticate, authorize('READER'), controller.getMyLoans);
-router.get('/loans/all', authenticate, authorize('LIBRARIAN', 'ADMIN'), controller.getAllLoans);
+router.get('/loans/all', authenticate, authorize('LIBRARIAN'), controller.getAllLoans);
 
 // Fines
 router.get('/fines/my', authenticate, authorize('READER'), controller.getMyFines);
-router.get('/fines/all', authenticate, authorize('LIBRARIAN', 'ADMIN'), controller.getAllFines);
+router.get('/fines/all', authenticate, authorize('LIBRARIAN'), controller.getAllFines);
 router.post(
   '/fines/:id/pay-vietqr-mock',
   authenticate,
@@ -149,7 +149,7 @@ router.post(
 router.post(
   '/fines/:id/pay-cash',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(validator.finePaymentSchema),
   controller.payFineCash
 );

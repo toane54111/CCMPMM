@@ -100,14 +100,14 @@ router.get(
 router.get(
   '/digital-docs/book-options',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   controller.getBookOptions
 );
 
 router.post(
   '/digital-docs',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN', 'READER'),
+  authorize('LIBRARIAN', 'READER'),
   uploadPdf.single('file'),
   controller.uploadDoc
 );
@@ -122,7 +122,7 @@ router.get(
 router.patch(
   '/digital-docs/:id',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(docIdParamSchema, 'params'),
   controller.updateDoc
 );
@@ -137,7 +137,7 @@ router.get(
 router.post(
   '/digital-docs/:id/versions',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(docIdParamSchema, 'params'),
   uploadPdf.single('file'),
   controller.uploadDocVersion
@@ -146,7 +146,7 @@ router.post(
 router.get(
   '/digital-docs/:id/access-logs',
   authenticate,
-  authorize('LIBRARIAN', 'ADMIN'),
+  authorize('LIBRARIAN'),
   validate(docIdParamSchema, 'params'),
   controller.getDocAccessLogs
 );

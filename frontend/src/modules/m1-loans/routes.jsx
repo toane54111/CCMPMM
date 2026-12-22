@@ -26,12 +26,12 @@ export const routes = [
   {
     path: '/librarian/pos',
     element: <LibrarianPosPage />,
-    roles: ['LIBRARIAN', 'ADMIN'],
+    roles: ['LIBRARIAN'],
   },
   {
     path: '/librarian/inventory',
     element: <InventoryManagePage />,
-    roles: ['LIBRARIAN', 'ADMIN'],
+    roles: ['LIBRARIAN'],
   },
 ];
 

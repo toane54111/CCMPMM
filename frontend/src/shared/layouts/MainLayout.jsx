@@ -124,21 +124,29 @@ export default function MainLayout({ children }) {
       });
     }
 
-    const items = isStaff
+    const items = isAdmin
       ? [
-          {
-            type: 'group',
-            label: collapsed ? null : 'Nghiệp vụ Thư viện',
-            children: libraryOpsItems,
-          },
-          { type: 'divider' },
           {
             type: 'group',
             label: collapsed ? null : 'Quản trị Hệ thống',
             children: systemAdminItems,
           },
         ]
-      : [...readerItems];
+      : isStaff
+        ? [
+            {
+              type: 'group',
+              label: collapsed ? null : 'Nghiệp vụ Thư viện',
+              children: libraryOpsItems,
+            },
+            { type: 'divider' },
+            {
+              type: 'group',
+              label: collapsed ? null : 'Quản trị Hệ thống',
+              children: systemAdminItems,
+            },
+          ]
+        : [...readerItems];
 
     items.push(
       { type: 'divider' },
