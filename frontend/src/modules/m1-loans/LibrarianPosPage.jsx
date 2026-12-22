@@ -28,6 +28,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import BookInlineTitle from '../../shared/components/BookInlineTitle';
 import QrScannerModal from '../../shared/components/QrScannerModal';
 
 const { Title, Text } = Typography;
@@ -372,7 +373,12 @@ export default function LibrarianPosPage() {
                             <Tag color="geekblue" className="font-mono">
                               {copy.copyCode}
                             </Tag>
-                            <Text strong>{copy.bookTitleId?.title}</Text>
+                            <BookInlineTitle
+                              title={copy.bookTitleId?.title}
+                              authors={copy.bookTitleId?.authors}
+                              category={copy.bookTitleId?.category}
+                              coverUrl={copy.bookTitleId?.coverUrl}
+                            />
                           </Space>
                         }
                         description={
@@ -464,7 +470,12 @@ export default function LibrarianPosPage() {
             <Card size="small" className="border-slate-200 rounded-xl">
               <Descriptions bordered size="small" column={2} className="mb-4">
                 <Descriptions.Item label="Đầu sách" span={2}>
-                  <Text strong>{returnPreview.copy?.bookTitleId?.title}</Text>
+                  <BookInlineTitle
+                    title={returnPreview.copy?.bookTitleId?.title}
+                    authors={returnPreview.copy?.bookTitleId?.authors}
+                    category={returnPreview.copy?.bookTitleId?.category}
+                    coverUrl={returnPreview.copy?.bookTitleId?.coverUrl}
+                  />
                 </Descriptions.Item>
                 <Descriptions.Item label="Mã bản sao">
                   <Tag color="geekblue" className="font-mono">{returnPreview.copy?.copyCode}</Tag>
@@ -594,10 +605,15 @@ export default function LibrarianPosPage() {
                   title: 'Sách / Mã bản sao',
                   key: 'book',
                   render: (_, r) => (
-                    <span>
-                      {r.loanItemId?.bookTitleId?.title}{' '}
-                      <Tag className="font-mono">{r.loanItemId?.bookCopyId?.copyCode}</Tag>
-                    </span>
+                    <div className="flex items-center gap-2 min-w-[200px]">
+                      <BookInlineTitle
+                        title={r.loanItemId?.bookTitleId?.title}
+                        authors={r.loanItemId?.bookTitleId?.authors}
+                        category={r.loanItemId?.bookTitleId?.category}
+                        coverUrl={r.loanItemId?.bookTitleId?.coverUrl}
+                      />
+                      <Tag className="font-mono shrink-0">{r.loanItemId?.bookCopyId?.copyCode}</Tag>
+                    </div>
                   ),
                 },
                 {

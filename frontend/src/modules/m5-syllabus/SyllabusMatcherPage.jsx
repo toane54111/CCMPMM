@@ -36,6 +36,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import BookCoverArt from '../../shared/components/BookCoverArt';
 
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
@@ -589,6 +590,11 @@ export default function SyllabusMatcherPage() {
                                     isInStock ? 'green' : isOutOfStock ? 'orange' : 'blue'
                                   }
                                 />
+                                <BookCoverArt
+                                  variant="mini"
+                                  title={rec.matchedTitle}
+                                  category={rec.matchedCategory}
+                                />
                                 <Text strong className="text-base text-slate-900">
                                   {rec.matchedTitle}
                                 </Text>
@@ -693,7 +699,8 @@ export default function SyllabusMatcherPage() {
                                       key={sub.bookTitleId}
                                       className="p-2.5 rounded-lg bg-white border border-emerald-200 flex items-center justify-between gap-2"
                                     >
-                                      <div className="min-w-0">
+                                      <div className="min-w-0 flex items-center gap-2">
+                                        <BookCoverArt variant="mini" title={sub.title} />
                                         <div
                                           className="text-xs font-semibold text-slate-800 truncate cursor-pointer hover:text-indigo-600"
                                           onClick={() => navigate(`/books/${sub.bookTitleId}`)}
@@ -709,12 +716,9 @@ export default function SyllabusMatcherPage() {
                                         size="small"
                                         type="primary"
                                         ghost
-                                        loading={reservingBookId === String(sub.bookTitleId)}
-                                        onClick={() =>
-                                          handleReserveBook(sub.bookTitleId, sub.title)
-                                        }
+                                        onClick={() => navigate(`/books/${sub.bookTitleId}`)}
                                       >
-                                        Đặt giữ
+                                        Xem sách
                                       </Button>
                                     </div>
                                   ))}

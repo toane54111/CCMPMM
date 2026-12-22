@@ -28,6 +28,7 @@ import {
 import { QRCodeCanvas } from 'qrcode.react';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import BookInlineTitle from '../../shared/components/BookInlineTitle';
 import { useAuth } from '../../shared/context/AuthContext';
 
 const { Title, Text } = Typography;
@@ -175,12 +176,18 @@ export default function MyLoansPage() {
                 </span>
               )}
             </Space>
-            <div>
+            <div className="flex items-center gap-2">
+              <BookInlineTitle
+                title={item.bookTitleId?.title || 'Đầu sách'}
+                authors={item.bookTitleId?.authors}
+                category={item.bookTitleId?.category}
+                coverUrl={item.bookTitleId?.coverUrl}
+              />
               <Link
                 to={`/books/${item.bookTitleId?._id || item.bookTitleId}`}
-                className="font-semibold text-[15px] text-slate-900 hover:text-indigo-600"
+                className="text-xs text-indigo-600 hover:underline shrink-0"
               >
-                {item.bookTitleId?.title || 'Đầu sách'}
+                Xem sách
               </Link>
             </div>
             <div className="text-xs text-slate-600 flex flex-wrap gap-x-4 gap-y-1">
@@ -322,9 +329,14 @@ export default function MyLoansPage() {
                           </span>
                         )}
                       </Space>
-                      <div className="font-semibold text-slate-900">
-                        {fine.loanItemId?.bookTitleId?.title || 'Khoản phạt thư viện'} —{' '}
-                        <span className="text-rose-600">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <BookInlineTitle
+                          title={fine.loanItemId?.bookTitleId?.title || 'Khoản phạt thư viện'}
+                          authors={fine.loanItemId?.bookTitleId?.authors}
+                          category={fine.loanItemId?.bookTitleId?.category}
+                          coverUrl={fine.loanItemId?.bookTitleId?.coverUrl}
+                        />
+                        <span className="font-semibold text-rose-600">
                           {(fine.amount || 0).toLocaleString('vi-VN')}đ
                         </span>
                       </div>

@@ -41,6 +41,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import BookCoverArt from '../../shared/components/BookCoverArt';
 import { useThemeMode } from '../../shared/context/ThemeContext';
 
 const { Title, Text } = Typography;
@@ -558,9 +559,12 @@ export default function AnalyticsDashboardPage() {
                   dataIndex: 'title',
                   render: (val, rec) => (
                     <div className="min-w-[180px]">
-                      <Text strong className="text-xs block">
-                        {val}
-                      </Text>
+                      <div className="flex items-center gap-2 mb-1">
+                        <BookCoverArt variant="mini" title={val} category={rec.category} />
+                        <Text strong className="text-xs block">
+                          {val}
+                        </Text>
+                      </div>
                       <Text type="secondary" className="text-[11px]">
                         {[rec.category, rec.isbn ? `ISBN: ${rec.isbn}` : null]
                           .filter(Boolean)
@@ -853,9 +857,12 @@ export default function AnalyticsDashboardPage() {
                 topBorrowed.map((b, idx) => (
                   <div key={b._id} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
-                      <Text strong className="truncate flex-1">
-                        {idx + 1}. {b.title}
-                      </Text>
+                      <div className="flex items-center gap-2 min-w-0 flex-1">
+                        <BookCoverArt variant="mini" title={b.title} category={b.category} />
+                        <Text strong className="truncate">
+                          {idx + 1}. {b.title}
+                        </Text>
+                      </div>
                       <Space size={4} className="shrink-0">
                         <Tag color="blue" className="m-0!">
                           {b.borrowCount} lượt
@@ -903,9 +910,12 @@ export default function AnalyticsDashboardPage() {
                   dataIndex: 'title',
                   render: (val, rec) => (
                     <div>
-                      <Text strong className="text-xs block">
-                        {val}
-                      </Text>
+                      <div className="flex items-center gap-2 mb-1">
+                        <BookCoverArt variant="mini" title={val} category={rec.category} />
+                        <Text strong className="text-xs block">
+                          {val}
+                        </Text>
+                      </div>
                       <Text type="secondary" className="text-[11px]">
                         {rec.category}
                       </Text>

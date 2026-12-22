@@ -208,6 +208,22 @@ export default function BookCoverArt({
     </div>
   );
 
+  if (variant === 'mini') {
+    return (
+      <div className={`group shrink-0 ${className}`}>
+        <div
+          className="relative w-8 h-11 rounded-r-md rounded-l-[2px] overflow-hidden shadow-sm border border-black/10 flex items-center justify-center"
+          style={{ background: palette.coverBg }}
+        >
+          <div className="absolute inset-y-0 left-0 w-1 bg-white/25 pointer-events-none" />
+          <span className="text-[7px] font-bold text-white/90 tracking-wider">
+            {badgeCode}
+          </span>
+        </div>
+      </div>
+    );
+  }
+
   if (variant === 'thumbnail') {
     return <div className={`group ${className}`}>{renderBookObject('w-20 h-28')}</div>;
   }

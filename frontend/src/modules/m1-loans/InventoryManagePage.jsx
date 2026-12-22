@@ -383,18 +383,13 @@ export default function InventoryManagePage() {
               key: 'title',
               render: (_, r) => (
                 <div className="flex items-center gap-3">
-                  <div className="w-10 h-14 rounded overflow-hidden shrink-0 border border-slate-200 bg-slate-100 flex items-center justify-center">
-                    {r.coverUrl ? (
-                      <img
-                        src={r.coverUrl}
-                        alt={r.title}
-                        className="w-full h-full object-cover"
-                        loading="lazy"
-                      />
-                    ) : (
-                      <span className="text-[10px] font-bold text-slate-400">PDF</span>
-                    )}
-                  </div>
+                  <BookCoverArt
+                    variant="mini"
+                    title={r.title}
+                    authors={r.authors}
+                    category={r.category}
+                    coverUrl={r.coverUrl}
+                  />
                   <div className="min-w-0">
                     <Text strong className="block truncate max-w-[320px]" title={r.title}>
                       {r.title}
