@@ -1371,6 +1371,297 @@ async function seedBooksAndCirculation(userMap) {
   return bookByIsbn;
 }
 
+async function seedRichCirculationData(userMap, bookByIsbn) {
+  const existingDemo = await LoanTicket.countDocuments({ ticketCode: /^LT-DEMO-/ });
+  if (existingDemo > 0) {
+    console.log('[Seed] Rich circulation demo data already exists, skipping');
+    return;
+  }
+  const librarian = userMap.get('librarian@smartlib.edu.vn');
+  const borrowerEmails = [
+    'sv1@smartlib.edu.vn',
+    'sv2@smartlib.edu.vn',
+    'sv3@smartlib.edu.vn',
+    'user4@smartlib.edu.vn',
+  ];
+  const borrowers = borrowerEmails.map((email) => userMap.get(email)).filter(Boolean);
+  if (!librarian || borrowers.length === 0) return;
+
+  const allCopies = await BookCopy.find({ borrowType: 'CIRCULATING' }).lean();
+  const copiesByBook = new Map();
+  for (const copy of allCopies) {
+    const key = String(copy.bookTitleId);
+    if (!copiesByBook.has(key)) copiesByBook.set(key, []);
+    copiesByBook.get(key).push(copy);
+  }
+  const bookIds = Array.from(copiesByBook.keys());
+  if (bookIds.length === 0) return;
+
+  let rngState = 20261222;
+  const rnd = () => {
+    rngState = (rngState * 1664525 + 1013904223) >>> 0;
+    return rngState / 4294967296;
+  };
+  const pick = (arr) => arr[Math.floor(rnd() * arr.length)];
+  const now = new Date();
+  const DAY = 86400000;
+  const borrowInc = new Map();
+  let ticketSeq = 0;
+  let createdTickets = 0;
+  let createdItems = 0;
+  let createdFines = 0;
+
+  // 60 historical returned tickets spread over the last 28 days (some overdue -> fines)
+  for (let i = 0; i < 60; i += 1) {
+    const borrower = pick(borrowers);
+    const borrowedDaysAgo = 4 + Math.floor(rnd() * 25);
+    const durationDays = 3 + Math.floor(rnd() * 14);
+    const returnedDaysAgo = Math.max(0, borrowedDaysAgo - durationDays);
+    const borrowedAt = new Date(now.getTime() - borrowedDaysAgo * DAY - Math.floor(rnd() * 6) * 3600000);
+    const dueDate = new Date(borrowedAt.getTime() + 14 * DAY);
+    const returnedAt = new Date(now.getTime() - returnedDaysAgo * DAY - Math.floor(rnd() * 6) * 3600000);
+    if (returnedAt < borrowedAt) returnedAt.setTime(borrowedAt.getTime() + 2 * DAY);
+    const overdueDays = Math.max(0, Math.floor((returnedAt.getTime() - dueDate.getTime()) / DAY));
+
+    const itemCount = rnd() < 0.3 ? 2 : 1;
+    const chosenItems = [];
+    const usedCopies = new Set();
+    const usedBooks = new Set();
+    for (let k = 0; k < itemCount; k += 1) {
+      let attempts = 0;
+      while (attempts < 8) {
+        attempts += 1;
+        const bookId = pick(bookIds);
+        if (usedBooks.has(bookId)) continue;
+        const copy = pick(copiesByBook.get(bookId) || []);
+        if (!copy || usedCopies.has(String(copy._id))) continue;
+        usedBooks.add(bookId);
+        usedCopies.add(String(copy._id));
+        chosenItems.push({ copy, bookId });
+        break;
+      }
+    }
+    if (chosenItems.length === 0) continue;
+
+    ticketSeq += 1;
+    const ticketCode = `LT-DEMO-H${String(ticketSeq).padStart(3, '0')}`;
+    const ticket = await LoanTicket.create({
+      ticketCode,
+      borrowerId: borrower._id,
+      issuedByLibrarianId: librarian._id,
+      borrowedAt,
+      totalItems: chosenItems.length,
+      notes: 'Dữ liệu mẫu lịch sử mượn/trả',
+    });
+    createdTickets += 1;
+
+    for (const { copy, bookId } of chosenItems) {
+      const item = await LoanItem.create({
+        ticketId: ticket._id,
+        borrowerId: borrower._id,
+        bookTitleId: copy.bookTitleId,
+        bookCopyId: copy._id,
+        borrowedAt,
+        dueDate,
+        returnedAt,
+        returnedByLibrarianId: librarian._id,
+        renewalCount: rnd() < 0.2 ? 1 : 0,
+        status: 'RETURNED',
+        conditionOut: 'GOOD',
+        conditionIn: 'GOOD',
+      });
+      createdItems += 1;
+      borrowInc.set(bookId, (borrowInc.get(bookId) || 0) + 1);
+
+      if (overdueDays > 0 && rnd() < 0.55) {
+        const days = Math.min(overdueDays, 10);
+        const amount = days * 5000;
+        const isPaid = rnd() < 0.72;
+        await FineLedger.create({
+          userId: borrower._id,
+          loanItemId: item._id,
+          reason: 'OVERDUE',
+          overdueDays: days,
+          amount,
+          status: isPaid ? 'PAID' : 'UNPAID',
+          paymentMethod: isPaid ? (rnd() < 0.7 ? 'VIETQR_MOCK' : 'CASH') : null,
+          paidAt: isPaid ? returnedAt : null,
+          processedById: isPaid ? librarian._id : null,
+          notes: 'Dữ liệu mẫu phí trễ hạn',
+        });
+        createdFines += 1;
+      }
+    }
+  }
+
+  // 9 active loans (mix BORROWED / OVERDUE) on unique available copies
+  const usedActiveCopies = new Set();
+  const activeCandidates = [];
+  for (const bookId of bookIds) {
+    for (const copy of copiesByBook.get(bookId) || []) {
+      if (copy.status === 'AVAILABLE') activeCandidates.push(copy);
+    }
+  }
+  // Fisher-Yates with deterministic RNG
+  for (let i = activeCandidates.length - 1; i > 0; i -= 1) {
+    const j = Math.floor(rnd() * (i + 1));
+    [activeCandidates[i], activeCandidates[j]] = [activeCandidates[j], activeCandidates[i]];
+  }
+
+  let activeCreated = 0;
+  for (let i = 0; i < activeCandidates.length && activeCreated < 9; i += 1) {
+    const copy = activeCandidates[i];
+    if (usedActiveCopies.has(String(copy._id))) continue;
+    usedActiveCopies.add(String(copy._id));
+    const borrower = borrowers[i % borrowers.length];
+    const isOverdue = i < 3;
+    const borrowedDaysAgo = isOverdue ? 17 + i * 2 : 2 + i * 2;
+    const borrowedAt = new Date(now.getTime() - borrowedDaysAgo * DAY);
+    const dueDate = new Date(borrowedAt.getTime() + 14 * DAY);
+    ticketSeq += 1;
+    const ticket = await LoanTicket.create({
+      ticketCode: `LT-DEMO-A${String(activeCreated + 1).padStart(3, '0')}`,
+      borrowerId: borrower._id,
+      issuedByLibrarianId: librarian._id,
+      borrowedAt,
+      totalItems: 1,
+      notes: isOverdue ? 'Dữ liệu mẫu phiếu quá hạn' : 'Dữ liệu mẫu phiếu đang mượn',
+    });
+    await LoanItem.create({
+      ticketId: ticket._id,
+      borrowerId: borrower._id,
+      bookTitleId: copy.bookTitleId,
+      bookCopyId: copy._id,
+      borrowedAt,
+      dueDate,
+      status: dueDate < now ? 'OVERDUE' : 'BORROWED',
+      conditionOut: 'GOOD',
+      renewalCount: 0,
+    });
+    await BookCopy.updateOne({ _id: copy._id }, { $set: { status: 'BORROWED' } });
+    borrowInc.set(String(copy.bookTitleId), (borrowInc.get(String(copy.bookTitleId)) || 0) + 1);
+    activeCreated += 1;
+    createdTickets += 1;
+    createdItems += 1;
+  }
+
+  // Recompute copy counts + borrow counts for touched titles
+  for (const bookId of borrowInc.keys()) {
+    const copies = await BookCopy.find({ bookTitleId: bookId }).lean();
+    const availableCopies = copies.filter(
+      (c) => c.status === 'AVAILABLE' && c.borrowType === 'CIRCULATING'
+    ).length;
+    await BookTitle.updateOne(
+      { _id: bookId },
+      {
+        $set: { totalCopies: copies.length, availableCopies },
+        $inc: { borrowCount: borrowInc.get(bookId) || 0 },
+      }
+    );
+  }
+
+  // Recalculate user unpaid fine totals
+  const unpaidAgg = await FineLedger.aggregate([
+    { $match: { status: 'UNPAID' } },
+    { $group: { _id: '$userId', total: { $sum: '$amount' } } },
+  ]);
+  const unpaidMap = new Map(unpaidAgg.map((row) => [String(row._id), row.total]));
+  const allUsers = await User.find({}).select('_id').lean();
+  for (const u of allUsers) {
+    await User.updateOne(
+      { _id: u._id },
+      { $set: { unpaidFineTotal: unpaidMap.get(String(u._id)) || 0 } }
+    );
+  }
+
+  console.log(
+    `[Seed] Seeded rich circulation: ${createdTickets} tickets, ${createdItems} items (${activeCreated} active), ${createdFines} fines`
+  );
+}
+
+async function seedExtraOverdueFines(userMap, bookByIsbn) {
+  const marker = 'Dữ liệu mẫu phí trễ hạn bổ sung';
+  const existing = await FineLedger.countDocuments({ notes: marker });
+  if (existing > 0) return;
+
+  const librarian = userMap.get('librarian@smartlib.edu.vn');
+  const borrowers = [
+    'sv1@smartlib.edu.vn',
+    'sv2@smartlib.edu.vn',
+    'sv3@smartlib.edu.vn',
+    'user4@smartlib.edu.vn',
+  ]
+    .map((email) => userMap.get(email))
+    .filter(Boolean);
+  if (!librarian || borrowers.length === 0) return;
+
+  const copies = await BookCopy.find({ borrowType: 'CIRCULATING' }).limit(200).lean();
+  if (copies.length === 0) return;
+  const now = new Date();
+  const DAY = 86400000;
+  let created = 0;
+
+  for (let i = 0; i < 10; i += 1) {
+    const copy = copies[(i * 13) % copies.length];
+    const borrower = borrowers[i % borrowers.length];
+    const overdueDays = 2 + (i % 6);
+    const borrowedDaysAgo = 20 + overdueDays + (i % 5);
+    const borrowedAt = new Date(now.getTime() - borrowedDaysAgo * DAY);
+    const dueDate = new Date(borrowedAt.getTime() + 14 * DAY);
+    const returnedAt = new Date(dueDate.getTime() + overdueDays * DAY);
+    const ticket = await LoanTicket.create({
+      ticketCode: `LT-DEMO-F${String(i + 1).padStart(2, '0')}`,
+      borrowerId: borrower._id,
+      issuedByLibrarianId: librarian._id,
+      borrowedAt,
+      totalItems: 1,
+      notes: 'Dữ liệu mẫu quá hạn có phát sinh phí',
+    });
+    const item = await LoanItem.create({
+      ticketId: ticket._id,
+      borrowerId: borrower._id,
+      bookTitleId: copy.bookTitleId,
+      bookCopyId: copy._id,
+      borrowedAt,
+      dueDate,
+      returnedAt,
+      returnedByLibrarianId: librarian._id,
+      status: 'RETURNED',
+      conditionOut: 'GOOD',
+      conditionIn: 'GOOD',
+    });
+    const isPaid = i % 3 !== 0;
+    const amount = overdueDays * 5000;
+    await FineLedger.create({
+      userId: borrower._id,
+      loanItemId: item._id,
+      reason: 'OVERDUE',
+      overdueDays,
+      amount,
+      status: isPaid ? 'PAID' : 'UNPAID',
+      paymentMethod: isPaid ? (i % 2 === 0 ? 'VIETQR_MOCK' : 'CASH') : null,
+      paidAt: isPaid ? returnedAt : null,
+      processedById: isPaid ? librarian._id : null,
+      notes: marker,
+    });
+    created += 1;
+  }
+
+  const unpaidAgg = await FineLedger.aggregate([
+    { $match: { status: 'UNPAID' } },
+    { $group: { _id: '$userId', total: { $sum: '$amount' } } },
+  ]);
+  const unpaidMap = new Map(unpaidAgg.map((row) => [String(row._id), row.total]));
+  const allUsers = await User.find({}).select('_id').lean();
+  for (const u of allUsers) {
+    await User.updateOne(
+      { _id: u._id },
+      { $set: { unpaidFineTotal: unpaidMap.get(String(u._id)) || 0 } }
+    );
+  }
+  console.log(`[Seed] Seeded ${created} extra overdue fine records`);
+}
+
 async function seedDigitalDocuments(userMap, bookByIsbn) {
   await fs.promises.mkdir(env.storagePdfsDir, { recursive: true });
   const uploader = userMap.get('librarian@smartlib.edu.vn') || userMap.get('admin@smartlib.edu.vn');
@@ -1543,6 +1834,9 @@ async function runSeed() {
 
   const bookByIsbn = await seedBooksAndCirculation(userMap);
   console.log(`[Seed] Seeded ${bookByIsbn.size} BookTitles & physical copies`);
+
+  await seedRichCirculationData(userMap, bookByIsbn);
+  await seedExtraOverdueFines(userMap, bookByIsbn);
 
 
   await seedDigitalDocuments(userMap, bookByIsbn);
