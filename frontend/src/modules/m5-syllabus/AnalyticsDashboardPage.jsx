@@ -313,77 +313,87 @@ export default function AnalyticsDashboardPage() {
         </Space>
       </div>
 
-      {/* KPI Row */}
+      {/* Summary metrics */}
       <Row gutter={[16, 16]}>
-        <Col xs={24} sm={12} lg={8} xl={4}>
+        <Col xs={24} sm={12} xl={6}>
           <Card className={cardClass}>
-            <Statistic
-              title="Kho Đầu sách / Bản sao"
-              value={kpis.totalBookTitles || 0}
-              prefix={<BookOutlined className="text-slate-500 dark:text-slate-400" />}
-              suffix={<span className="text-xs text-slate-400">/ {kpis.totalBookCopies || 0}</span>}
-            />
-            <div className="text-xs text-emerald-600 dark:text-emerald-400 mt-1">
-              Còn trên kệ: {kpis.availableCopies || 0} bản
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Kho sách
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1.5">
+              <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                {(kpis.totalBookTitles || 0).toLocaleString('vi-VN')}
+              </span>
+              <span className="text-xs text-slate-500">
+                đầu sách · {(kpis.totalBookCopies || 0).toLocaleString('vi-VN')} bản
+              </span>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              Còn trên kệ: <span className="font-medium text-slate-700 dark:text-slate-200">{(kpis.availableCopies || 0).toLocaleString('vi-VN')}</span> bản
             </div>
           </Card>
         </Col>
 
-        <Col xs={24} sm={12} lg={8} xl={4}>
+        <Col xs={24} sm={12} xl={6}>
           <Card className={cardClass}>
-            <Statistic
-              title="Sách Đang mượn"
-              value={kpis.activeLoans || 0}
-              prefix={<ReadOutlined className="text-slate-500 dark:text-slate-400" />}
-            />
-            <div
-              className={`text-xs mt-1 ${
-                (kpis.overdueLoans || 0) > 0
-                  ? 'text-red-600 dark:text-red-400 font-semibold'
-                  : 'text-slate-500 dark:text-slate-400'
-              }`}
-            >
-              Quá hạn: {kpis.overdueLoans || 0} cuốn
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Mượn / trả
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1.5">
+              <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                {(kpis.activeLoans || 0).toLocaleString('vi-VN')}
+              </span>
+              <span className="text-xs text-slate-500">đang mượn</span>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              Quá hạn:{' '}
+              <span className={(kpis.overdueLoans || 0) > 0 ? 'font-medium text-red-600 dark:text-red-400' : 'font-medium text-slate-700 dark:text-slate-200'}>
+                {(kpis.overdueLoans || 0).toLocaleString('vi-VN')}
+              </span>{' '}
+              cuốn
             </div>
           </Card>
         </Col>
 
-        <Col xs={24} sm={12} lg={8} xl={4}>
+        <Col xs={24} sm={12} xl={6}>
           <Card className={cardClass}>
-            <Statistic
-              title="Tài liệu số sẵn sàng"
-              value={kpis.readyDigitalDocs || 0}
-              prefix={<FilePdfOutlined className="text-slate-500 dark:text-slate-400" />}
-              suffix={<span className="text-xs text-slate-400">/ {kpis.totalDigitalDocs || 0}</span>}
-            />
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Thành viên: {kpis.activeUsers || 0}/{kpis.totalUsers || 0}
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Tài liệu số
+            </div>
+            <div className="mt-1.5 flex items-baseline gap-1.5">
+              <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                {(kpis.readyDigitalDocs || 0).toLocaleString('vi-VN')}
+              </span>
+              <span className="text-xs text-slate-500">
+                sẵn sàng / {(kpis.totalDigitalDocs || 0).toLocaleString('vi-VN')}
+              </span>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              Thành viên hoạt động:{' '}
+              <span className="font-medium text-slate-700 dark:text-slate-200">
+                {(kpis.activeUsers || 0).toLocaleString('vi-VN')}
+              </span>{' '}
+              / {(kpis.totalUsers || 0).toLocaleString('vi-VN')}
             </div>
           </Card>
         </Col>
 
-        <Col xs={24} sm={12} lg={8} xl={4}>
+        <Col xs={24} sm={12} xl={6}>
           <Card className={cardClass}>
-            <Statistic
-              title="Phạt Đã thu (VNĐ)"
-              value={kpis.collectedFineTotal || 0}
-              prefix={<WalletOutlined className="text-slate-500 dark:text-slate-400" />}
-            />
-            <div className="text-xs text-red-600 dark:text-red-400 mt-1">
-              Chưa thu: {(kpis.unpaidFineTotal || 0).toLocaleString('vi-VN')} đ
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              Phạt & công nợ
             </div>
-          </Card>
-        </Col>
-
-        <Col xs={24} sm={12} lg={8} xl={4}>
-          <Card className={cardClass}>
-            <Statistic
-              title="Lượt Thiếu Đề cương"
-              value={kpis.totalDemandMisses || 0}
-              prefix={<FileSearchOutlined className="text-slate-500 dark:text-slate-400" />}
-            />
-            <div className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              Từ {kpis.totalSyllabusAnalyses || 0} lần phân tích
+            <div className="mt-1.5 flex items-baseline gap-1.5">
+              <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
+                {(kpis.collectedFineTotal || 0).toLocaleString('vi-VN')}
+              </span>
+              <span className="text-xs text-slate-500">đ đã thu</span>
+            </div>
+            <div className="mt-2 text-xs text-slate-500">
+              Chưa thu:{' '}
+              <span className={(kpis.unpaidFineTotal || 0) > 0 ? 'font-medium text-red-600 dark:text-red-400' : 'font-medium text-slate-700 dark:text-slate-200'}>
+                {(kpis.unpaidFineTotal || 0).toLocaleString('vi-VN')} đ
+              </span>
             </div>
           </Card>
         </Col>
@@ -508,11 +518,16 @@ export default function AnalyticsDashboardPage() {
               </Space>
             }
             extra={
-              purchaseRecommendations.length > 0 ? (
-                <Tag color="green" className="m-0! font-semibold">
-                  Tổng đề xuất: +{totalRecommendedCopies} cuốn
+              <Space size={8} wrap>
+                <Tag className="m-0!">
+                  Thiếu đề cương: {kpis.totalDemandMisses || 0} lượt ({kpis.totalSyllabusAnalyses || 0} phân tích)
                 </Tag>
-              ) : null
+                {purchaseRecommendations.length > 0 && (
+                  <Tag color="green" className="m-0! font-semibold">
+                    Tổng đề xuất: +{totalRecommendedCopies} cuốn
+                  </Tag>
+                )}
+              </Space>
             }
           >
             <Table
