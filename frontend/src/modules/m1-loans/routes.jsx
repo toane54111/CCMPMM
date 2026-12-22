@@ -21,6 +21,7 @@ export const routes = [
   {
     path: '/my-loans',
     element: <MyLoansPage />,
+    roles: ['READER'],
   },
   {
     path: '/librarian/pos',

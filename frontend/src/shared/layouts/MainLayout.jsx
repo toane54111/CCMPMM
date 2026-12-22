@@ -128,12 +128,6 @@ export default function MainLayout({ children }) {
       ? [
           {
             type: 'group',
-            label: collapsed ? null : 'Bạn đọc',
-            children: readerItems,
-          },
-          { type: 'divider' },
-          {
-            type: 'group',
             label: collapsed ? null : 'Nghiệp vụ Thư viện',
             children: libraryOpsItems,
           },
@@ -151,7 +145,7 @@ export default function MainLayout({ children }) {
       {
         key: '/profile',
         icon: <UserOutlined />,
-        label: <Link to="/profile">Hồ sơ & QR</Link>,
+        label: <Link to="/profile">{isStaff ? 'Hồ sơ' : 'Hồ sơ & QR'}</Link>,
       }
     );
 
@@ -239,12 +233,16 @@ export default function MainLayout({ children }) {
       ),
     },
     { type: 'divider' },
-    {
-      key: 'quick-qr',
-      icon: <QrcodeOutlined />,
-      label: 'Mở Thẻ QR động (60s)',
-      onClick: () => setQrModalOpen(true),
-    },
+    ...(!isStaff
+      ? [
+          {
+            key: 'quick-qr',
+            icon: <QrcodeOutlined />,
+            label: 'Mở Thẻ QR động (60s)',
+            onClick: () => setQrModalOpen(true),
+          },
+        ]
+      : []),
     {
       key: 'profile',
       icon: <UserOutlined />,
@@ -333,7 +331,7 @@ export default function MainLayout({ children }) {
           </div>
 
           <Space size={12} align="center">
-            {unpaidFine > 0 && (
+            {!isStaff && unpaidFine > 0 && (
               <Tag
                 color="error"
                 className="m-0! cursor-pointer font-medium"
@@ -342,18 +340,20 @@ export default function MainLayout({ children }) {
                 Nợ phạt: {unpaidFine.toLocaleString('vi-VN')}đ
               </Tag>
             )}
-            <Button
-              size="middle"
-              icon={<QrcodeOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />}
-              className={
-                isDark
-                  ? 'border-slate-700! bg-slate-800! text-slate-200! hover:border-indigo-400!'
-                  : 'border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
-              }
-              onClick={() => setQrModalOpen(true)}
-            >
-              <span className="hidden md:inline">Thẻ QR 60s</span>
-            </Button>
+            {!isStaff && (
+              <Button
+                size="middle"
+                icon={<QrcodeOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />}
+                className={
+                  isDark
+                    ? 'border-slate-700! bg-slate-800! text-slate-200! hover:border-indigo-400!'
+                    : 'border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
+                }
+                onClick={() => setQrModalOpen(true)}
+              >
+                <span className="hidden md:inline">Thẻ QR 60s</span>
+              </Button>
+            )}
 
             <Tooltip title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}>
               <Button

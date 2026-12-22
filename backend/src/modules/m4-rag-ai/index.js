@@ -67,6 +67,7 @@ router.post(
 router.post(
   '/ai-reader/:docId/feedback',
   authenticate,
+  authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.feedbackSchema, 'body'),
   asyncHandler(controller.submitFeedback)
@@ -75,6 +76,7 @@ router.post(
 router.post(
   '/ai-reader/:docId/flashcards',
   authenticate,
+  authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.flashcardsSchema, 'body'),
   asyncHandler(controller.generateFlashcards)
@@ -83,6 +85,7 @@ router.post(
 router.post(
   '/ai-reader/:docId/quiz/generate',
   authenticate,
+  authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.generateQuizSchema, 'body'),
   asyncHandler(controller.generateQuiz)
@@ -91,6 +94,7 @@ router.post(
 router.post(
   '/ai-reader/:docId/quiz/submit',
   authenticate,
+  authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.submitQuizSchema, 'body'),
   asyncHandler(controller.submitQuiz)
@@ -99,6 +103,7 @@ router.post(
 router.get(
   '/ai-reader/:docId/history',
   authenticate,
+  authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   asyncHandler(controller.getHistory)
 );

@@ -53,7 +53,7 @@ router.post(
   validate(validator.stocktakeSchema),
   controller.stocktakeInventory
 );
-router.get('/books/recommendations', authenticate, controller.getBookRecommendations);
+router.get('/books/recommendations', authenticate, authorize('READER'), controller.getBookRecommendations);
 router.post(
   '/books/ai-autofill',
   authenticate,
@@ -132,16 +132,17 @@ router.post(
   validate(validator.returnCopySchema),
   controller.returnCopy
 );
-router.post('/loans/items/:itemId/renew', authenticate, controller.renewLoanItem);
-router.get('/loans/my', authenticate, controller.getMyLoans);
+router.post('/loans/items/:itemId/renew', authenticate, authorize('READER'), controller.renewLoanItem);
+router.get('/loans/my', authenticate, authorize('READER'), controller.getMyLoans);
 router.get('/loans/all', authenticate, authorize('LIBRARIAN', 'ADMIN'), controller.getAllLoans);
 
 // Fines
-router.get('/fines/my', authenticate, controller.getMyFines);
+router.get('/fines/my', authenticate, authorize('READER'), controller.getMyFines);
 router.get('/fines/all', authenticate, authorize('LIBRARIAN', 'ADMIN'), controller.getAllFines);
 router.post(
   '/fines/:id/pay-vietqr-mock',
   authenticate,
+  authorize('READER'),
   validate(validator.finePaymentSchema),
   controller.payFineVietQrMock
 );

@@ -38,6 +38,13 @@ async function previewStudentQr(studentQrToken) {
   if (!user) {
     throw new AppError('Không tìm thấy tài khoản sinh viên tương ứng với mã QR', 404, 'USER_NOT_FOUND');
   }
+  if (user.role !== 'READER') {
+    throw new AppError(
+      'Chỉ thẻ bạn đọc (Reader) mới được sử dụng tại quầy mượn/trả',
+      403,
+      'NOT_A_READER'
+    );
+  }
 
   const policy = await getPolicy();
   const now = new Date();
@@ -95,6 +102,13 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
   const borrower = await User.findById(decoded.uid).select('-passwordHash -qrSecretSeed').lean();
   if (!borrower) {
     throw new AppError('Không tìm thấy người mượn', 404, 'USER_NOT_FOUND');
+  }
+  if (borrower.role !== 'READER') {
+    throw new AppError(
+      'Chỉ tài khoản Reader mới được tạo phiếu mượn sách',
+      403,
+      'NOT_A_READER'
+    );
   }
 
   const policy = await getPolicy();

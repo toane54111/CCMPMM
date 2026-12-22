@@ -48,6 +48,7 @@ const router = express.Router();
 router.post(
   '/syllabus/analyze',
   authenticate,
+  authorize('READER'),
   upload.single('file'),
   asyncHandler(async (req, res) => {
     const result = await syllabusService.analyzeAndMatchSyllabus({

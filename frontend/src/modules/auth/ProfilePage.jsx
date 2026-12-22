@@ -118,14 +118,16 @@ export default function ProfilePage() {
     <div className="max-w-5xl mx-auto space-y-6">
       <div>
         <Title level={3} className="m-0!">
-          Hồ sơ & Thẻ QR
+          {user?.role === 'READER' ? 'Hồ sơ & Thẻ QR' : 'Hồ sơ'}
         </Title>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-5">
-          <DynamicStudentQrCard />
-        </div>
+        {user?.role === 'READER' && (
+          <div className="lg:col-span-5">
+            <DynamicStudentQrCard />
+          </div>
+        )}
 
         <div className="lg:col-span-7 space-y-6">
           <Card

@@ -1206,16 +1206,18 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             { label: 'Toàn Sách', value: 'book' },
           ]}
         />
-        <Tooltip title="Xuất ghi chú học tập ra tệp Markdown (.md)">
-          <Button
-            size="small"
-            icon={<DownloadOutlined />}
-            disabled={summaryMode === 'chapter' ? !activeSummary : !bookSummary}
-            onClick={handleExportMarkdown}
-          >
-            Xuất (.md)
-          </Button>
-        </Tooltip>
+        {user?.role === 'READER' && (
+          <Tooltip title="Xuất ghi chú học tập ra tệp Markdown (.md)">
+            <Button
+              size="small"
+              icon={<DownloadOutlined />}
+              disabled={summaryMode === 'chapter' ? !activeSummary : !bookSummary}
+              onClick={handleExportMarkdown}
+            >
+              Xuất (.md)
+            </Button>
+          </Tooltip>
+        )}
       </div>
 
       {summaryMode === 'chapter' ? (
@@ -1986,26 +1988,30 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       ),
       children: summaryTabContent,
     },
-    {
-      key: 'quiz',
-      label: (
-        <span className="text-xs inline-flex items-center gap-1">
-          <QuestionCircleOutlined />
-          Quiz
-        </span>
-      ),
-      children: quizTabContent,
-    },
-    {
-      key: 'flashcards',
-      label: (
-        <span className="text-xs inline-flex items-center gap-1">
-          <IdcardOutlined />
-          Flashcard
-        </span>
-      ),
-      children: flashcardTabContent,
-    },
+    ...(user?.role === 'READER'
+      ? [
+          {
+            key: 'quiz',
+            label: (
+              <span className="text-xs inline-flex items-center gap-1">
+                <QuestionCircleOutlined />
+                Quiz
+              </span>
+            ),
+            children: quizTabContent,
+          },
+          {
+            key: 'flashcards',
+            label: (
+              <span className="text-xs inline-flex items-center gap-1">
+                <IdcardOutlined />
+                Flashcard
+              </span>
+            ),
+            children: flashcardTabContent,
+          },
+        ]
+      : []),
   ];
 
   return (
