@@ -144,7 +144,7 @@ export default function BookDetailPage() {
   ];
 
   return (
-    <div className="max-w-6xl mx-auto space-y-5">
+    <div className="max-w-6xl mx-auto space-y-8 pb-6">
       <div className="flex items-center justify-between flex-wrap gap-2">
         <Breadcrumb
           items={[
@@ -158,9 +158,9 @@ export default function BookDetailPage() {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-8 space-y-5">
-          <Card className="shadow-sm border-slate-200 rounded-xl">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
+        <div className="lg:col-span-8 space-y-8">
+          <Card className="shadow-sm border-slate-200 rounded-xl" styles={{ body: { padding: '28px' } }}>
             <div className="flex flex-col sm:flex-row gap-6 items-start">
               <BookCoverArt
                 variant="portrait"
@@ -173,7 +173,7 @@ export default function BookDetailPage() {
               />
 
               <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                <div className="flex flex-wrap items-center gap-2 mb-4">
                   {book.faculty && (
                     <Tag color="geekblue" className="m-0!">
                       {book.faculty}
@@ -185,41 +185,69 @@ export default function BookDetailPage() {
                       {BOOK_TYPE_LABELS[book.bookType]}
                     </Tag>
                   )}
-                  {book.isbn && (
-                    <span className="sl-category-pill font-mono text-slate-600!">
-                      ISBN: {book.isbn}
-                    </span>
-                  )}
                   <span
+                    title="Số bản sẵn sàng / tổng số bản"
                     className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-semibold ${
                       available > 0
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : 'bg-rose-50 text-rose-700 border border-rose-200'
                     }`}
                   >
-                    {available > 0
-                      ? `Còn ${available} / ${book.totalCopies} bản sẵn sàng`
-                      : `Hết bản cho mượn (0 / ${book.totalCopies})`}
+                    {available}/{book.totalCopies}
                   </span>
                 </div>
 
-                <Title level={3} className="mt-1! mb-2!">
+                <Title level={3} className="mt-0! mb-2!">
                   {book.title}
                 </Title>
-                <Text className="block mb-3 text-slate-600">
-                  Tác giả: <Text strong>{(book.authors || []).join(', ') || 'Chưa rõ'}</Text>
-                  {book.publisher ? ` • NXB ${book.publisher}` : ''}
-                  {book.publishYear ? ` (${book.publishYear})` : ''}
+                <Text className="block mb-5 text-sm text-slate-600 dark:text-slate-300">
+                  Tác giả:{' '}
+                  <Text strong>{(book.authors || []).join(', ') || 'Chưa rõ'}</Text>
                 </Text>
 
+                <Descriptions
+                  size="small"
+                  column={2}
+                  colon={false}
+                  className="mb-5"
+                  items={[
+                    {
+                      key: 'publisher',
+                      label: 'Nhà xuất bản',
+                      children: book.publisher || 'Chưa cập nhật',
+                    },
+                    {
+                      key: 'year',
+                      label: 'Năm xuất bản',
+                      children: book.publishYear || 'Chưa cập nhật',
+                    },
+                    {
+                      key: 'isbn',
+                      label: 'ISBN',
+                      children: (
+                        <span className="font-mono text-slate-700 dark:text-slate-100">
+                          {book.isbn || 'Chưa cập nhật'}
+                        </span>
+                      ),
+                    },
+                    {
+                      key: 'faculty',
+                      label: 'Khoa / Bộ môn',
+                      children: book.faculty || 'Chưa cập nhật',
+                    },
+                  ]}
+                />
+
                 {book.description && (
-                  <Paragraph className="text-slate-700 mb-0!">{book.description}</Paragraph>
+                  <Paragraph className="text-sm text-slate-700 dark:text-slate-200 mt-2! mb-0! leading-relaxed">
+                    {book.description}
+                  </Paragraph>
                 )}
 
                 {Array.isArray(book.keywords) && book.keywords.length > 0 && (
-                  <div className="flex flex-wrap gap-1.5 mt-3">
+                  <div className="flex flex-wrap gap-1.5 mt-4">
                     {book.keywords.map((kw) => (
-                      <Tag key={kw} className="bg-slate-50 border-slate-200 text-slate-600 m-0!">
+                      <Tag key={kw} className="bg-slate-50 dark:bg-slate-800 border-slate-200 dark:border-slate-700 text-slate-600 dark:text-slate-300 m-0!">
                         #{kw}
                       </Tag>
                     ))}
@@ -260,7 +288,7 @@ export default function BookDetailPage() {
           </Card>
         </div>
 
-        <div className="lg:col-span-4 space-y-5">
+        <div className="lg:col-span-4 space-y-8">
           <Card
             className="shadow-sm border-slate-200 rounded-xl"
             title={

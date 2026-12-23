@@ -526,7 +526,7 @@ export default function DigitalRepoPage() {
         ? taxonomy[facultyFilter]
         : categories;
     return [
-      { label: 'Tất cả chuyên ngành', value: 'ALL' },
+      { label: 'Tất cả lĩnh vực', value: 'ALL' },
       ...list.map((cat) => ({ label: cat, value: cat })),
     ];
   }, [categories, facultyFilter, taxonomy]);
@@ -665,7 +665,7 @@ export default function DigitalRepoPage() {
             <Select
               showSearch
               className="w-full"
-              placeholder="Chuyên ngành / Danh mục"
+              placeholder="Lĩnh vực / Danh mục"
               value={categoryFilter}
               onChange={(v) => setCategoryFilter(v || 'ALL')}
               options={categoryOptions}
@@ -1097,7 +1097,7 @@ export default function DigitalRepoPage() {
             <Col xs={24} sm={12}>
               <Form.Item
                 name="category"
-                label="Chuyên ngành / Danh mục"
+                label="Lĩnh vực / Danh mục"
                 rules={[{ required: true, message: 'Vui lòng nhập danh mục' }]}
               >
                 <Input placeholder="Khoa học Máy tính" />

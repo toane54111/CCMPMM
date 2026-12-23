@@ -288,7 +288,7 @@ export default function CatalogPage() {
                 setPage(1);
               }}
               options={[
-                { value: 'ALL', label: 'Tất cả chuyên ngành' },
+                { value: 'ALL', label: 'Tất cả lĩnh vực' },
                 ...visibleCategories.map((cat) => ({ value: cat, label: cat })),
               ]}
             />
@@ -379,12 +379,18 @@ export default function CatalogPage() {
               const authorsText = (book.authors || []).join(', ') || 'Chưa rõ tác giả';
 
               const statusBadge = hasStock ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-600 text-white shadow-2xs">
-                  Còn {available}/{total} bản
+                <span
+                  title="Số bản sẵn sàng / tổng số bản"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-600 text-white shadow-2xs"
+                >
+                  {available}/{total}
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-600 text-white shadow-2xs">
-                  Hết bản (0/{total})
+                <span
+                  title="Số bản sẵn sàng / tổng số bản"
+                  className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-rose-600 text-white shadow-2xs"
+                >
+                  0/{total}
                 </span>
               );
 
@@ -428,7 +434,7 @@ export default function CatalogPage() {
                     />
                   </Link>
 
-                  <div className="p-4 flex-1 flex flex-col justify-between">
+                  <div className="p-5 flex-1 flex flex-col justify-between">
                     <div>
                       <div className="flex flex-wrap items-center gap-1.5">
                         <span
@@ -447,24 +453,24 @@ export default function CatalogPage() {
                       <Tooltip title={book.title} mouseEnterDelay={0.5}>
                         <Link
                           to={`/books/${book._id}`}
-                          className="block mt-2 font-semibold text-[15px] leading-[1.35] text-slate-900 hover:text-indigo-600 transition line-clamp-2 min-h-[2.7rem]"
+                          className="block mt-2.5 font-semibold text-[15px] leading-[1.4] text-slate-900 dark:text-slate-100 hover:text-indigo-600 transition line-clamp-2 min-h-[2.8rem]"
                         >
                           {book.title}
                         </Link>
                       </Tooltip>
 
                       <Tooltip title={authorsText} mouseEnterDelay={0.5}>
-                        <div className="mt-1 text-xs text-slate-600 truncate">
+                        <div className="mt-1.5 text-xs text-slate-600 dark:text-slate-300 truncate">
                           {authorsText}
                           {book.publishYear ? ` • ${book.publishYear}` : ''}
                         </div>
                       </Tooltip>
                     </div>
 
-                    <div className="mt-3.5 pt-3 border-t border-slate-100 space-y-2.5">
+                    <div className="mt-4 pt-4 border-t border-slate-100 dark:border-slate-700 space-y-3">
                       {/* Prominent shelf location line */}
                       <div
-                        className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200/80 text-xs font-medium text-slate-700"
+                        className="flex items-center gap-2 px-2.5 py-2 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200"
                         title={book.shelfLocationLabel || 'Chưa gán vị trí kệ'}
                       >
                         <EnvironmentOutlined className="text-indigo-600 shrink-0 text-sm" />

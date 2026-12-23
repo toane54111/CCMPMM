@@ -617,7 +617,7 @@ function buildDeterministicBookMetadata({ title = '', authors = '', description 
   const suggestedDescription =
     String(description || '').trim().length >= 20
       ? String(description).trim()
-      : `Tài liệu chuyên ngành ${picked.category}: "${title}"${
+      : `Tài liệu lĩnh vực ${picked.category}: "${title}"${
           authorText ? ` (tác giả: ${authorText})` : ''
         }, cung cấp kiến thức nền tảng và ứng dụng thực tiễn phục vụ học tập, tra cứu và nghiên cứu tại thư viện.`;
 
@@ -650,7 +650,7 @@ async function aiAutofillBookMetadata(payload = {}) {
 
   const result = await generateStructuredJson({
     systemPrompt:
-      'Bạn là chuyên viên biên mục thư viện đại học. Hãy gợi ý chuyên ngành (ưu tiên chọn trong danh mục sẵn có nếu phù hợp), 5-6 từ khóa học thuật và mô tả ngắn 2-3 câu bằng tiếng Việt cho đầu sách.',
+      'Bạn là chuyên viên biên mục thư viện đại học. Hãy gợi ý lĩnh vực (ưu tiên chọn trong danh mục sẵn có nếu phù hợp), 5-6 từ khóa học thuật và mô tả ngắn 2-3 câu bằng tiếng Việt cho đầu sách.',
     userPrompt: `Tên sách: "${title}"\nTác giả: ${authors || 'Chưa rõ'}\nISBN: ${
       payload.isbn || 'Chưa có'
     }\nNXB: ${payload.publisher || 'Chưa rõ'}\nMô tả hiện có: ${
@@ -772,13 +772,13 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
         boost += 0.15;
         reasonTag = `Phù hợp ${user.department}`;
       } else if ((entry.score || 0) > 0.02 && profileQuery) {
-        reasonTag = book.category ? `Cùng chuyên ngành ${book.category}` : '';
+        reasonTag = book.category ? `Cùng lĩnh vực ${book.category}` : '';
       }
       if (!reasonTag && (book.borrowCount || 0) > 0) {
         reasonTag = 'Được mượn nhiều tại thư viện';
       }
       if (!reasonTag && book.category) {
-        reasonTag = `Chuyên ngành ${book.category}`;
+        reasonTag = `Lĩnh vực ${book.category}`;
       }
       if ((book.availableCopies || 0) > 0) boost += 0.1;
       return {

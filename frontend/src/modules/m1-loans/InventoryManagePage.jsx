@@ -206,7 +206,7 @@ export default function InventoryManagePage() {
         patch.description = data.description;
       }
       bookForm.setFieldsValue(patch);
-      message.success('AI đã gợi ý chuyên ngành, từ khóa và mô tả!');
+      message.success('AI đã gợi ý lĩnh vực, từ khóa và mô tả!');
     } catch (err) {
       message.error(err.message || 'Không thể gọi AI gợi ý metadata');
     } finally {
@@ -370,7 +370,7 @@ export default function InventoryManagePage() {
                     <Text strong className="block truncate max-w-[320px]" title={r.title}>
                       {r.title}
                     </Text>
-                    <div className="text-xs text-slate-500 truncate max-w-[320px]">
+                    <div className="text-xs text-slate-500 dark:text-slate-300 truncate max-w-[320px]">
                       {(r.authors || []).join(', ')} {r.isbn ? `• ISBN: ${r.isbn}` : ''}
                     </div>
                     {Array.isArray(r.missingFields) && r.missingFields.length > 0 && (
@@ -399,8 +399,11 @@ export default function InventoryManagePage() {
               title: 'Tồn kho',
               key: 'stock',
               render: (_, r) => (
-                <Tag color={r.availableCopies > 0 ? 'green' : 'volcano'}>
-                  {r.availableCopies}/{r.totalCopies} sẵn sàng
+                <Tag
+                  color={r.availableCopies > 0 ? 'green' : 'volcano'}
+                  title="Số bản sẵn sàng / tổng số bản"
+                >
+                  {r.availableCopies}/{r.totalCopies}
                 </Tag>
               ),
             },
@@ -485,8 +488,8 @@ export default function InventoryManagePage() {
             </Form.Item>
             <Form.Item
               name="category"
-              label="Chuyên ngành"
-              rules={[{ required: true, message: 'Vui lòng nhập chuyên ngành' }]}
+              label="Lĩnh vực"
+              rules={[{ required: true, message: 'Vui lòng nhập lĩnh vực' }]}
             >
               <Input placeholder="VD: Điều khiển & Tự động hóa" />
             </Form.Item>
