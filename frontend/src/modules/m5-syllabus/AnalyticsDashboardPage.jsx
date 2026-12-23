@@ -746,7 +746,7 @@ export default function AnalyticsDashboardPage() {
         <Col xs={24}>
           <Card
             className={cardClass}
-            title="Tổng hợp Sổ nợ & Doanh thu Phí phạt (FineLedger)"
+            title="Tổng hợp sổ nợ & doanh thu phí phạt"
           >
             <Row gutter={12} className="mb-4">
               <Col span={12}>

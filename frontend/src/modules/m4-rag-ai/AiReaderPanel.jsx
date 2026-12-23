@@ -879,7 +879,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           className="mb-2!"
           message={
             <span className="text-xs">
-              Lỗi lập chỉ mục AI: {statusInfo.ingestionError || 'Không xác định'}
+                Tài liệu chưa thể sử dụng với Trợ lý AI. Vui lòng thử lại sau hoặc liên hệ Thủ thư để xử lý lại tài liệu.
             </span>
           }
           action={

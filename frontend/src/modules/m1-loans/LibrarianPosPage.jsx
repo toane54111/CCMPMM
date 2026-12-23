@@ -33,6 +33,26 @@ import QrScannerModal from '../../shared/components/QrScannerModal';
 
 const { Title, Text } = Typography;
 
+const COPY_STATUS_LABELS = {
+  AVAILABLE: 'Sẵn sàng',
+  RESERVED: 'Đang xử lý',
+  BORROWED: 'Đang mượn',
+  MAINTENANCE: 'Bảo trì / Hư hỏng',
+  LOST: 'Đã báo mất',
+  DAMAGED: 'Hư hỏng',
+};
+
+const BORROW_TYPE_LABELS = {
+  CIRCULATING: 'Mượn về',
+  REFERENCE_ONLY: 'Đọc tại chỗ',
+};
+
+const PAYMENT_METHOD_LABELS = {
+  CASH: 'tiền mặt',
+  VIETQR_MOCK: 'VietQR',
+  WAIVED: 'miễn giảm',
+};
+
 export default function LibrarianPosPage() {
   // Checkout state
   const [studentScannerOpen, setStudentScannerOpen] = useState(false);
@@ -384,10 +404,10 @@ export default function LibrarianPosPage() {
                         description={
                           <Space size={6}>
                             <Tag color={copy.borrowType === 'CIRCULATING' ? 'cyan' : 'purple'}>
-                              {copy.borrowType}
+                              {BORROW_TYPE_LABELS[copy.borrowType] || 'Khác'}
                             </Tag>
                             <Tag color={copy.status === 'AVAILABLE' ? 'green' : 'orange'}>
-                              {copy.status}
+                              {COPY_STATUS_LABELS[copy.status] || 'Khác'}
                             </Tag>
                           </Space>
                         }
@@ -513,11 +533,11 @@ export default function LibrarianPosPage() {
                         value={returnCondition}
                         onChange={setReturnCondition}
                         options={[
-                          { value: 'GOOD', label: 'Tốt (GOOD) — Trả về kệ' },
-                          { value: 'NEW', label: 'Mới (NEW) — Trả về kệ' },
-                          { value: 'WORN', label: 'Cũ nhẹ (WORN) — Trả về kệ' },
-                          { value: 'DAMAGED', label: 'Hư hỏng (DAMAGED) — Bảo trì + Phạt 50%' },
-                          { value: 'LOST', label: 'Báo mất (LOST) — Đóng bản sao + Phạt 100%' },
+                          { value: 'GOOD', label: 'Tốt — Trả về kệ' },
+                          { value: 'NEW', label: 'Mới — Trả về kệ' },
+                          { value: 'WORN', label: 'Cũ nhẹ — Trả về kệ' },
+                          { value: 'DAMAGED', label: 'Hư hỏng — Bảo trì + Phạt 50%' },
+                          { value: 'LOST', label: 'Báo mất — Đóng bản sao + Phạt 100%' },
                         ]}
                       />
                     </div>
@@ -553,7 +573,12 @@ export default function LibrarianPosPage() {
               description={
                 <div className="space-y-1 text-xs">
                   <div>
-                    Trạng thái bản sao mới: <Tag>{lastReturnResult.copy?.status}</Tag>
+                    Trạng thái bản sao mới:{' '}
+                    <Tag>
+                      {COPY_STATUS_LABELS[lastReturnResult.copy?.status] ||
+                        lastReturnResult.copy?.status ||
+                        'Đã cập nhật'}
+                    </Tag>
                   </div>
                   {lastReturnResult.overdueDays > 0 && (
                     <div>Số ngày mở cửa trễ hạn: {lastReturnResult.overdueDays} ngày</div>
@@ -637,7 +662,9 @@ export default function LibrarianPosPage() {
                     s === 'UNPAID' ? (
                       <Tag color="red">Chưa đóng</Tag>
                     ) : (
-                      <Tag color="green">Đã đóng ({r.paymentMethod})</Tag>
+                        <Tag color="green">
+                          Đã đóng ({PAYMENT_METHOD_LABELS[r.paymentMethod] || 'khác'})
+                        </Tag>
                     ),
                 },
                 {

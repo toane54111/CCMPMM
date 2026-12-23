@@ -29,7 +29,7 @@ const { Title, Text, Paragraph } = Typography;
 
 const COPY_STATUS_META = {
   AVAILABLE: { label: 'Sẵn sàng trên kệ', color: 'green' },
-  RESERVED: { label: 'Đang được giữ chỗ', color: 'orange' },
+  RESERVED: { label: 'Đang xử lý', color: 'orange' },
   BORROWED: { label: 'Đang được mượn', color: 'blue' },
   MAINTENANCE: { label: 'Bảo trì / Hư hỏng', color: 'volcano' },
   LOST: { label: 'Đã báo mất', color: 'red' },

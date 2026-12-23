@@ -639,7 +639,7 @@ export default function InventoryManagePage() {
                       { value: 'MAINTENANCE', label: 'Bảo trì' },
                       { value: 'LOST', label: 'Báo mất' },
                       { value: 'BORROWED', label: 'Đang mượn', disabled: true },
-                      { value: 'RESERVED', label: 'Đang giữ chỗ', disabled: true },
+                      { value: 'RESERVED', label: 'Đang xử lý', disabled: true },
                     ]}
                   />
                 ),

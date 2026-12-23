@@ -40,6 +40,12 @@ const LOAN_STATUS_META = {
   LOST: { label: 'Báo mất', color: 'volcano' },
 };
 
+const PAYMENT_METHOD_LABELS = {
+  CASH: 'tiền mặt',
+  VIETQR_MOCK: 'VietQR',
+  WAIVED: 'miễn giảm',
+};
+
 const FINE_REASON_LABEL = {
   OVERDUE: 'Trả sách trễ hạn',
   DAMAGED: 'Làm hư hỏng sách',
@@ -343,7 +349,7 @@ export default function MyLoansPage() {
                       <Text className="text-xs text-slate-600 block">
                         {fine.notes}
                         {fine.paidAt
-                          ? ` • Đã đóng (${fine.paymentMethod}) lúc ${dayjs(fine.paidAt).format('DD/MM/YYYY HH:mm')}`
+                          ? ` • Đã đóng (${PAYMENT_METHOD_LABELS[fine.paymentMethod] || 'khác'}) lúc ${dayjs(fine.paidAt).format('DD/MM/YYYY HH:mm')}`
                           : ''}
                       </Text>
                     </div>

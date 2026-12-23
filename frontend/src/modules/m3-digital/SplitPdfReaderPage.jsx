@@ -1043,7 +1043,7 @@ export default function SplitPdfReaderPage() {
             <div className="p-5 flex flex-col items-center justify-center h-full text-center gap-3">
               <RobotOutlined className="text-4xl text-indigo-500" />
               <Title level={5} className="m-0!">
-                Trợ lý Đọc hiểu AI (M4)
+                Trợ lý Đọc hiểu AI
               </Title>
               <Text type="secondary" className="text-xs">
                 Panel AI chưa được kích hoạt hoặc đang được tích hợp. Bạn vẫn có thể đọc PDF, dùng mục lục và lưu tiến độ đọc bình thường.

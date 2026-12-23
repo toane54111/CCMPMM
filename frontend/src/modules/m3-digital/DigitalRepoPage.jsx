@@ -740,12 +740,12 @@ export default function DigitalRepoPage() {
               color: 'default',
             };
             const accessMeta = ACCESS_LEVEL_META[doc.accessLevel] || {
-              label: doc.accessLevel,
+              label: 'Chế độ khác',
               color: 'default',
               icon: null,
             };
             const ingestMeta = INGESTION_STATUS_META[doc.ingestionStatus] || {
-              label: doc.ingestionStatus,
+              label: 'Đang xử lý',
               color: 'default',
               icon: null,
             };
@@ -1500,7 +1500,7 @@ export default function DigitalRepoPage() {
         title={
           <Space>
             <SwapOutlined className="text-indigo-600 dark:text-indigo-400" />
-            <span>Đối chiếu Đa tài liệu (AI RAG)</span>
+            <span>Đối chiếu nhiều tài liệu</span>
           </Space>
         }
         footer={null}

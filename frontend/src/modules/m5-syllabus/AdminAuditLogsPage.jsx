@@ -28,8 +28,14 @@ const ACTION_META = {
   BOOK_CREATE: { label: 'Thêm đầu sách mới', color: 'blue' },
   BOOK_UPDATE: { label: 'Chỉnh sửa đầu sách', color: 'geekblue' },
   DOC_UPLOAD: { label: 'Tải lên tài liệu số', color: 'cyan' },
+  DOC_CREATE: { label: 'Tải lên tài liệu số', color: 'cyan' },
+  DOC_UPDATE: { label: 'Cập nhật / phân quyền tài liệu', color: 'geekblue' },
   DOC_NEW_VERSION: { label: 'Cập nhật phiên bản PDF', color: 'cyan' },
   DOC_REVOKE: { label: 'Thu hồi quyền tài liệu', color: 'red' },
+  DOC_UNREVOKE: { label: 'Khôi phục quyền tài liệu', color: 'lime' },
+  DOC_STREAM: { label: 'Đọc trực tuyến tài liệu', color: 'cyan' },
+  DOC_VIEW: { label: 'Xem tài liệu số', color: 'blue' },
+  DOC_DOWNLOAD: { label: 'Tải xuống (không còn hỗ trợ)', color: 'default' },
   LOAN_CHECKOUT: { label: 'Xuất phiếu mượn sách', color: 'green' },
   LOAN_RETURN: { label: 'Nhận hoàn trả sách', color: 'lime' },
   FINE_PAY_CASH: { label: 'Thu phạt tiền mặt', color: 'gold' },
@@ -80,17 +86,20 @@ function summarizeMetadata(meta) {
   if (meta.fileName) parts.push(`Tệp: ${meta.fileName}`);
   if (meta.borrowerCode) parts.push(`Mã bạn đọc: ${meta.borrowerCode}`);
   if (meta.totalItems !== undefined) parts.push(`${meta.totalItems} cuốn`);
-  if (meta.status) parts.push(`Trạng thái: ${meta.status}`);
+  if (meta.status) {
+    const statusVi =
+      meta.status === 'ACTIVE'
+        ? 'Hoạt động'
+        : meta.status === 'SUSPENDED'
+          ? 'Tạm khóa'
+          : 'Đã cập nhật';
+    parts.push(`Trạng thái: ${statusVi}`);
+  }
   if (meta.reason) parts.push(`${meta.reason}`);
   if (meta.query) parts.push(`"${meta.query}"`);
 
   if (parts.length > 0) return parts.join(' • ');
-  const keys = Object.keys(meta);
-  if (keys.length === 0) return '—';
-  return keys
-    .slice(0, 3)
-    .map((k) => `${k}: ${typeof meta[k] === 'object' ? JSON.stringify(meta[k]) : meta[k]}`)
-    .join(' • ');
+  return '—';
 }
 
 export default function AdminAuditLogsPage() {
@@ -149,7 +158,7 @@ export default function AdminAuditLogsPage() {
     new Set([...Object.keys(ACTION_META), ...(data?.availableActions || [])])
   ).map((act) => ({
     value: act,
-    label: ACTION_META[act]?.label ? `${ACTION_META[act].label} (${act})` : act,
+    label: ACTION_META[act]?.label || 'Hoạt động khác',
   }));
 
   const columns = [
@@ -170,7 +179,7 @@ export default function AdminAuditLogsPage() {
       key: 'action',
       width: 210,
       render: (val) => {
-        const meta = ACTION_META[val] || { label: val, color: 'default' };
+        const meta = ACTION_META[val] || { label: 'Hoạt động khác', color: 'default' };
         return (
           <div>
             <Tag color={meta.color === 'emerald' ? 'green' : meta.color} className="m-0! font-medium">
