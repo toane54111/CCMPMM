@@ -23,8 +23,22 @@ const digitalDocumentSchema = new mongoose.Schema(
     },
     docType: {
       type: String,
-      enum: ['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE'],
+      enum: [
+        'TEXTBOOK',
+        'THESIS',
+        'LECTURE_NOTES',
+        'REFERENCE',
+        'LAB_MANUAL',
+        'RESEARCH_PAPER',
+        'STANDARD',
+      ],
       default: 'TEXTBOOK',
+      index: true,
+    },
+    faculty: {
+      type: String,
+      trim: true,
+      default: 'Khoa Công nghệ Thông tin',
       index: true,
     },
     category: {

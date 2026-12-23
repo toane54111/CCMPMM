@@ -29,6 +29,7 @@ import {
   HighlightOutlined,
   LeftOutlined,
   LockOutlined,
+  LoginOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
   PushpinFilled,
@@ -472,10 +473,12 @@ export default function SplitPdfReaderPage() {
     return `${fullName} - ${studentCode} - ${watermarkTime}`;
   }, [user, watermarkTime]);
 
+  const isGuest = !token || !user;
   const isPublicPreview = doc?.accessLevel === 'PUBLIC_PREVIEW';
-  const isAnonymousPreview = isPublicPreview && !token;
-  const previewActive = isPublicPreview && (isAnonymousPreview || previewOnlyMode);
-  const previewLimit = Math.max(1, Math.min(doc?.previewPageLimit || 10, doc?.pageCount || 10));
+  const previewActive = isGuest || (isPublicPreview && previewOnlyMode);
+  const previewLimit = isGuest
+    ? 1
+    : Math.max(1, Math.min(doc?.previewPageLimit || 10, doc?.pageCount || 10));
   const totalDisplayPages = previewActive
     ? previewLimit
     : numPages || doc?.pageCount || 1;
@@ -656,8 +659,8 @@ export default function SplitPdfReaderPage() {
                 }))}
               />
             )}
-            <Tag color={accessMeta.color} icon={accessMeta.icon} className="m-0! shrink-0 hidden md:inline-flex">
-              {doc.accessLevel === 'STREAM_ONLY' ? 'Đọc trực tuyến' : 'Xem trước'}
+            <Tag color={isGuest ? 'gold' : accessMeta.color} icon={isGuest ? <EyeOutlined /> : accessMeta.icon} className="m-0! shrink-0 hidden md:inline-flex">
+              {isGuest ? 'Xem trước' : doc.accessLevel === 'STREAM_ONLY' ? 'Đọc trực tuyến' : 'Xem trước'}
             </Tag>
           </div>
 
@@ -672,7 +675,18 @@ export default function SplitPdfReaderPage() {
               </Tooltip>
             )}
 
-            {doc.accessLevel === 'PUBLIC_PREVIEW' && (
+            {isGuest && (
+              <Button
+                size="small"
+                type="primary"
+                icon={<LoginOutlined />}
+                onClick={() => navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })}
+              >
+                Đăng nhập để đọc toàn văn ({doc.pageCount || '?'} trang)
+              </Button>
+            )}
+
+            {!isGuest && doc.accessLevel === 'PUBLIC_PREVIEW' && (
               <Button
                 size="small"
                 type={previewOnlyMode ? 'primary' : 'default'}
@@ -700,6 +714,30 @@ export default function SplitPdfReaderPage() {
           </Space>
         </div>
       </Card>
+
+      {/* Guest Cover-Only Notice Banner */}
+      {isGuest && (
+        <Alert
+          type="info"
+          showIcon
+          className="shrink-0 rounded-xl py-2!"
+          message={
+            <span className="text-xs">
+              Vui lòng đăng nhập để đọc toàn bộ {doc.pageCount || '?'} trang tài liệu và sử dụng Trợ lý AI.
+            </span>
+          }
+          action={
+            <Button
+              size="small"
+              type="primary"
+              icon={<LoginOutlined />}
+              onClick={() => navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })}
+            >
+              Đăng nhập
+            </Button>
+          }
+        />
+      )}
 
       {/* Old Version Notice Banner */}
       {doc.isLatestVersion === false && latestVersion && (
@@ -948,6 +986,28 @@ export default function SplitPdfReaderPage() {
                       />
                     );
                   })}
+                    {isGuest && (doc.pageCount || 1) > 1 && (
+                      <Card className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-center max-w-xl mx-auto shadow-xs">
+                        <div className="space-y-2.5 py-2">
+                          <LockOutlined className="text-2xl text-indigo-600 dark:text-indigo-400" />
+                          <div className="font-semibold text-sm text-slate-900 dark:text-slate-100">
+                            Đăng nhập để đọc tiếp nội dung ({doc.pageCount} trang)
+                          </div>
+                          <div className="text-xs text-slate-600 dark:text-slate-300">
+                            Vui lòng đăng nhập tài khoản bạn đọc để mở toàn bộ tài liệu và hỏi đáp với Trợ lý AI.
+                          </div>
+                          <Button
+                            type="primary"
+                            icon={<LoginOutlined />}
+                            onClick={() =>
+                              navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })
+                            }
+                          >
+                            Đăng nhập ngay
+                          </Button>
+                        </div>
+                      </Card>
+                    )}
                 </div>
               </div>
             </div>
@@ -956,7 +1016,28 @@ export default function SplitPdfReaderPage() {
 
         {/* RIGHT 30%: M4 AI Assistant Panel */}
         <div className="w-full lg:w-[30%] min-w-[300px] h-full min-h-[460px] flex flex-col bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xs overflow-hidden">
-          {AiReaderPanel ? (
+          {isGuest ? (
+            <div className="p-6 flex flex-col items-center justify-center h-full text-center gap-3">
+              <div className="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center">
+                <LockOutlined className="text-2xl text-indigo-600 dark:text-indigo-400" />
+              </div>
+              <Title level={5} className="m-0!">
+                Trợ lý Đọc hiểu AI
+              </Title>
+              <Text type="secondary" className="text-xs leading-relaxed">
+                Đăng nhập để tóm tắt chương, hỏi đáp kèm trích dẫn nhảy trang và tạo câu hỏi trắc nghiệm ôn tập.
+              </Text>
+              <Button
+                type="primary"
+                icon={<LoginOutlined />}
+                onClick={() =>
+                  navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })
+                }
+              >
+                Đăng nhập
+              </Button>
+            </div>
+          ) : AiReaderPanel ? (
             <AiReaderPanel doc={doc} chapters={chapters} />
           ) : (
             <div className="p-5 flex flex-col items-center justify-center h-full text-center gap-3">

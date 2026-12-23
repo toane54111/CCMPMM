@@ -28,7 +28,7 @@ import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
 import { useAuth } from '../../shared/context/AuthContext';
 import { useThemeMode } from '../../shared/context/ThemeContext';
-import BookCoverArt from '../../shared/components/BookCoverArt';
+import BookCoverArt, { BOOK_TYPE_LABELS } from '../../shared/components/BookCoverArt';
 
 const { Title, Text } = Typography;
 
@@ -47,10 +47,14 @@ export default function CatalogPage() {
   const [recSignals, setRecSignals] = useState([]);
   const [showRecs, setShowRecs] = useState(true);
   const [categories, setCategories] = useState([]);
+  const [faculties, setFaculties] = useState([]);
+  const [taxonomy, setTaxonomy] = useState({});
   const [loading, setLoading] = useState(false);
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
+  const [faculty, setFaculty] = useState('ALL');
   const [category, setCategory] = useState('ALL');
+  const [bookType, setBookType] = useState('ALL');
   const [sortBy, setSortBy] = useState('popular');
   const [availableOnly, setAvailableOnly] = useState(false);
   const [page, setPage] = useState(1);
@@ -91,7 +95,9 @@ export default function CatalogPage() {
         const res = await axiosClient.get('/books', {
           params: {
             search: searchQuery || undefined,
+            faculty: faculty !== 'ALL' ? faculty : undefined,
             category: category !== 'ALL' ? category : undefined,
+            bookType: bookType !== 'ALL' ? bookType : undefined,
             availableOnly: availableOnly ? 'true' : undefined,
             sort: sortBy,
             page,
@@ -101,7 +107,9 @@ export default function CatalogPage() {
         if (!active) return;
         const data = res?.data || {};
         setBooks(Array.isArray(data.items) ? data.items : []);
+        setFaculties(Array.isArray(data.faculties) ? data.faculties : []);
         setCategories(Array.isArray(data.categories) ? data.categories : []);
+        setTaxonomy(data.taxonomy && typeof data.taxonomy === 'object' ? data.taxonomy : {});
         setPagination(data.pagination || { total: 0, limit: 12 });
       } catch (err) {
         if (active) {
@@ -115,15 +123,27 @@ export default function CatalogPage() {
     return () => {
       active = false;
     };
-  }, [searchQuery, category, availableOnly, sortBy, page]);
+  }, [searchQuery, faculty, category, bookType, availableOnly, sortBy, page]);
+
+  const visibleCategories =
+    faculty !== 'ALL' && Array.isArray(taxonomy[faculty])
+      ? taxonomy[faculty]
+      : categories;
 
   const hasActiveFilter =
-    Boolean(searchInput.trim()) || category !== 'ALL' || availableOnly || sortBy !== 'popular';
+    Boolean(searchInput.trim()) ||
+    faculty !== 'ALL' ||
+    category !== 'ALL' ||
+    bookType !== 'ALL' ||
+    availableOnly ||
+    sortBy !== 'popular';
 
   const handleResetFilters = () => {
     setSearchInput('');
     setSearchQuery('');
+    setFaculty('ALL');
     setCategory('ALL');
+    setBookType('ALL');
     setSortBy('popular');
     setAvailableOnly(false);
     setPage(1);
@@ -135,18 +155,20 @@ export default function CatalogPage() {
         <Title level={3} className="m-0!">
           Kho sách Thư viện
         </Title>
-        <Link to="/my-loans">
-          <Button
-            icon={<BookOutlined />}
-            className={
-              isDark
-                ? 'border-indigo-500/40 text-indigo-300 bg-indigo-950/50 hover:bg-indigo-900/60'
-                : 'border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50'
-            }
-          >
-            Phiếu mượn của tôi
-          </Button>
-        </Link>
+        {isAuthenticated && (
+          <Link to="/my-loans">
+            <Button
+              icon={<BookOutlined />}
+              className={
+                isDark
+                  ? 'border-indigo-500/40 text-indigo-300 bg-indigo-950/50 hover:bg-indigo-900/60'
+                  : 'border-indigo-200 text-indigo-700 bg-indigo-50/50 hover:bg-indigo-50'
+              }
+            >
+              Phiếu mượn của tôi
+            </Button>
+          </Link>
+        )}
       </div>
 
       {/* Personalized AI Recommendations Strip */}
@@ -228,14 +250,32 @@ export default function CatalogPage() {
       {/* 2-row responsive search, filter & sort bar */}
       <Card className="shadow-none border-0 rounded-lg bg-slate-50/70 dark:bg-slate-800/50" styles={{ body: { padding: '16px' } }}>
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-          <div className="md:col-span-6">
+          <div className="md:col-span-4">
             <Input
               allowClear
               size="large"
               prefix={<SearchOutlined className="text-slate-400" />}
-              placeholder="Tìm tên sách, tác giả, ISBN hoặc chủ đề môn học..."
+              placeholder="Tìm tên sách, tác giả, ISBN, môn học..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
+            />
+          </div>
+          <div className="md:col-span-3">
+            <Select
+              size="large"
+              className="w-full"
+              value={faculty}
+              onChange={(val) => {
+                setFaculty(val);
+                if (val !== 'ALL' && Array.isArray(taxonomy[val]) && !taxonomy[val].includes(category)) {
+                  setCategory('ALL');
+                }
+                setPage(1);
+              }}
+              options={[
+                { value: 'ALL', label: 'Tất cả Khoa / Ngành' },
+                ...faculties.map((f) => ({ value: f, label: f })),
+              ]}
             />
           </div>
           <div className="md:col-span-3">
@@ -249,21 +289,23 @@ export default function CatalogPage() {
               }}
               options={[
                 { value: 'ALL', label: 'Tất cả chuyên ngành' },
-                ...categories.map((cat) => ({ value: cat, label: cat })),
+                ...visibleCategories.map((cat) => ({ value: cat, label: cat })),
               ]}
             />
           </div>
-          <div className="md:col-span-3">
+          <div className="md:col-span-2">
             <Select
               size="large"
               className="w-full"
-              suffixIcon={<SortAscendingOutlined className="text-slate-400" />}
-              value={sortBy}
+              value={bookType}
               onChange={(val) => {
-                setSortBy(val);
+                setBookType(val);
                 setPage(1);
               }}
-              options={SORT_OPTIONS}
+              options={[
+                { value: 'ALL', label: 'Tất cả loại sách' },
+                ...Object.entries(BOOK_TYPE_LABELS).map(([k, v]) => ({ value: k, label: v })),
+              ]}
             />
           </div>
         </div>
@@ -283,6 +325,18 @@ export default function CatalogPage() {
                 Còn trên kệ
               </span>
             </label>
+
+            <Select
+              size="small"
+              className="w-44"
+              suffixIcon={<SortAscendingOutlined className="text-slate-400" />}
+              value={sortBy}
+              onChange={(val) => {
+                setSortBy(val);
+                setPage(1);
+              }}
+              options={SORT_OPTIONS}
+            />
 
             {hasActiveFilter && (
               <Button
@@ -376,10 +430,18 @@ export default function CatalogPage() {
 
                   <div className="p-4 flex-1 flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="sl-category-pill truncate max-w-full" title={book.category}>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span
+                          className="sl-category-pill truncate max-w-[68%]"
+                          title={book.faculty ? `${book.faculty} • ${book.category}` : book.category}
+                        >
                           {book.category}
                         </span>
+                        {book.bookType && BOOK_TYPE_LABELS[book.bookType] && (
+                          <span className="text-[10px] font-medium px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300 border border-indigo-100 dark:border-indigo-800/60 truncate">
+                            {BOOK_TYPE_LABELS[book.bookType]}
+                          </span>
+                        )}
                       </div>
 
                       <Tooltip title={book.title} mouseEnterDelay={0.5}>

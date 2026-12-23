@@ -1,0 +1,339 @@
+import React, { useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import {
+  Button,
+  Card,
+  Input,
+  Select,
+  Space,
+  Table,
+  Tag,
+  Typography,
+  message,
+} from 'antd';
+import {
+  AuditOutlined,
+  DownloadOutlined,
+  ReloadOutlined,
+  SearchOutlined,
+} from '@ant-design/icons';
+import dayjs from 'dayjs';
+import axiosClient from '../../shared/api/axiosClient';
+
+const { Title, Text } = Typography;
+
+const ACTION_META = {
+  POLICY_UPDATE: { label: 'Cập nhật chính sách', color: 'purple' },
+  USER_STATUS_CHANGE: { label: 'Cập nhật tài khoản / thẻ', color: 'volcano' },
+  BOOK_CREATE: { label: 'Thêm đầu sách mới', color: 'blue' },
+  BOOK_UPDATE: { label: 'Chỉnh sửa đầu sách', color: 'geekblue' },
+  DOC_UPLOAD: { label: 'Tải lên tài liệu số', color: 'cyan' },
+  DOC_NEW_VERSION: { label: 'Cập nhật phiên bản PDF', color: 'cyan' },
+  DOC_REVOKE: { label: 'Thu hồi quyền tài liệu', color: 'red' },
+  LOAN_CHECKOUT: { label: 'Xuất phiếu mượn sách', color: 'green' },
+  LOAN_RETURN: { label: 'Nhận hoàn trả sách', color: 'lime' },
+  FINE_PAY_CASH: { label: 'Thu phạt tiền mặt', color: 'gold' },
+  FINE_PAY_VIETQR: { label: 'Thu phạt VietQR', color: 'emerald' },
+  ANALYTICS_NL_QUERY: { label: 'Tra cứu dữ liệu điều hành', color: 'default' },
+};
+
+const TARGET_LABELS = {
+  SystemPolicy: 'Chính sách hệ thống',
+  User: 'Người dùng',
+  BookTitle: 'Đầu sách',
+  BookCopy: 'Bản sao sách',
+  DigitalDocument: 'Tài liệu số (PDF)',
+  LoanTicket: 'Phiếu mượn',
+  LoanItem: 'Chi tiết mượn',
+  FineLedger: 'Sổ phạt',
+  Analytics: 'Báo cáo thống kê',
+};
+
+const ROLE_TAGS = {
+  ADMIN: { label: 'Quản trị viên', color: 'red' },
+  LIBRARIAN: { label: 'Thủ thư', color: 'cyan' },
+  READER: { label: 'Reader', color: 'blue' },
+};
+
+function summarizeMetadata(meta) {
+  if (!meta || typeof meta !== 'object') return '—';
+  const parts = [];
+  if (meta.amount !== undefined) {
+    parts.push(`Số tiền: ${Number(meta.amount).toLocaleString('vi-VN')}đ`);
+  }
+  if (meta.paymentMethod) {
+    const pm =
+      meta.paymentMethod === 'VIETQR_MOCK'
+        ? 'VietQR'
+        : meta.paymentMethod === 'CASH'
+          ? 'Tiền mặt'
+          : meta.paymentMethod;
+    parts.push(`PT: ${pm}`);
+  }
+  if (meta.finePerDay !== undefined) {
+    parts.push(`Phạt/ngày: ${Number(meta.finePerDay).toLocaleString('vi-VN')}đ`);
+  }
+  if (meta.maxBorrowBooksStudent !== undefined) {
+    parts.push(`Hạn mức: ${meta.maxBorrowBooksStudent} cuốn`);
+  }
+  if (meta.isbn) parts.push(`ISBN: ${meta.isbn}`);
+  if (meta.fileName) parts.push(`Tệp: ${meta.fileName}`);
+  if (meta.borrowerCode) parts.push(`Mã bạn đọc: ${meta.borrowerCode}`);
+  if (meta.totalItems !== undefined) parts.push(`${meta.totalItems} cuốn`);
+  if (meta.status) parts.push(`Trạng thái: ${meta.status}`);
+  if (meta.reason) parts.push(`${meta.reason}`);
+  if (meta.query) parts.push(`"${meta.query}"`);
+
+  if (parts.length > 0) return parts.join(' • ');
+  const keys = Object.keys(meta);
+  if (keys.length === 0) return '—';
+  return keys
+    .slice(0, 3)
+    .map((k) => `${k}: ${typeof meta[k] === 'object' ? JSON.stringify(meta[k]) : meta[k]}`)
+    .join(' • ');
+}
+
+export default function AdminAuditLogsPage() {
+  const [search, setSearch] = useState('');
+  const [action, setAction] = useState('');
+  const [targetType, setTargetType] = useState('');
+  const [page, setPage] = useState(1);
+  const [exporting, setExporting] = useState(false);
+
+  const logsQuery = useQuery({
+    queryKey: ['admin-audit-logs', { search, action, targetType, page }],
+    queryFn: async () => {
+      const params = new URLSearchParams();
+      if (search.trim()) params.set('search', search.trim());
+      if (action) params.set('action', action);
+      if (targetType) params.set('targetType', targetType);
+      params.set('page', String(page));
+      params.set('limit', '15');
+      const res = await axiosClient.get(`/admin/audit-logs?${params.toString()}`);
+      return res?.data;
+    },
+  });
+
+  const handleExportExcel = async () => {
+    if (exporting) return;
+    setExporting(true);
+    try {
+      const resData = await axiosClient.get('/admin/analytics/export-csv', {
+        params: { type: 'audit', format: 'xlsx' },
+        responseType: 'blob',
+      });
+      const blob =
+        resData instanceof Blob
+          ? resData
+          : new Blob([resData], {
+              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.setAttribute('download', `smartlib-audit-${dayjs().format('YYYYMMDD-HHmm')}.xlsx`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 500);
+      message.success('Đã xuất Nhật ký kiểm toán hệ thống (.xlsx)');
+    } catch (err) {
+      message.error(err?.message || 'Không thể xuất file Excel');
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const data = logsQuery.data;
+  const actionOptions = Array.from(
+    new Set([...Object.keys(ACTION_META), ...(data?.availableActions || [])])
+  ).map((act) => ({
+    value: act,
+    label: ACTION_META[act]?.label ? `${ACTION_META[act].label} (${act})` : act,
+  }));
+
+  const columns = [
+    {
+      title: 'Thời gian',
+      dataIndex: 'createdAt',
+      key: 'createdAt',
+      width: 155,
+      render: (val) => (
+        <span className="text-xs font-mono">
+          {val ? dayjs(val).format('DD/MM/YYYY HH:mm') : '—'}
+        </span>
+      ),
+    },
+    {
+      title: 'Hành động',
+      dataIndex: 'action',
+      key: 'action',
+      width: 210,
+      render: (val) => {
+        const meta = ACTION_META[val] || { label: val, color: 'default' };
+        return (
+          <div>
+            <Tag color={meta.color === 'emerald' ? 'green' : meta.color} className="m-0! font-medium">
+              {meta.label}
+            </Tag>
+            <div className="text-[10px] font-mono text-slate-400 mt-0.5">{val}</div>
+          </div>
+        );
+      },
+    },
+    {
+      title: 'Người thực hiện',
+      key: 'actor',
+      width: 220,
+      render: (_, rec) => {
+        if (!rec.actorId) return <Text type="secondary">Hệ thống tự động</Text>;
+        const rMeta = ROLE_TAGS[rec.actorId.role] || { label: rec.actorId.role, color: 'default' };
+        return (
+          <div>
+            <div className="flex items-center gap-1.5 flex-wrap">
+              <Text strong className="text-xs">
+                {rec.actorId.fullName}
+              </Text>
+              <Tag color={rMeta.color} className="m-0! text-[10px] leading-tight px-1.5">
+                {rMeta.label}
+              </Tag>
+            </div>
+            <div className="text-[11px] text-slate-500">{rec.actorId.email}</div>
+          </div>
+        );
+      },
+    },
+    {
+      title: 'Đối tượng',
+      key: 'target',
+      width: 165,
+      render: (_, rec) => (
+        <div>
+          <div className="text-xs font-medium">
+            {TARGET_LABELS[rec.targetType] || rec.targetType || '—'}
+          </div>
+          {rec.targetId && (
+            <div className="text-[10px] font-mono text-slate-400">
+              #{String(rec.targetId).slice(-8)}
+            </div>
+          )}
+        </div>
+      ),
+    },
+    {
+      title: 'Chi tiết thao tác',
+      key: 'metadata',
+      render: (_, rec) => (
+        <span className="text-xs text-slate-600 dark:text-slate-300">
+          {summarizeMetadata(rec.metadata)}
+        </span>
+      ),
+    },
+    {
+      title: 'IP',
+      dataIndex: 'ipAddress',
+      key: 'ipAddress',
+      width: 125,
+      render: (val) => (
+        <span className="text-xs font-mono text-slate-500">{val || '—'}</span>
+      ),
+    },
+  ];
+
+  return (
+    <div className="max-w-7xl mx-auto space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <Title level={3} className="m-0!">
+            <AuditOutlined className="mr-2 text-indigo-600 dark:text-indigo-400" />
+            Nhật ký Kiểm toán Hệ thống
+          </Title>
+          <Text type="secondary" className="text-xs">
+            Theo dõi lịch sử thao tác quản trị, cấu hình chính sách, giao dịch thu phạt và truy vết bảo mật
+          </Text>
+        </div>
+
+        <Space wrap>
+          <Button
+            icon={<ReloadOutlined />}
+            loading={logsQuery.isFetching}
+            onClick={() => logsQuery.refetch()}
+          >
+            Làm mới
+          </Button>
+          <Button
+            type="primary"
+            icon={<DownloadOutlined />}
+            loading={exporting}
+            onClick={handleExportExcel}
+          >
+            Xuất Excel (.xlsx)
+          </Button>
+        </Space>
+      </div>
+
+      <Card className="shadow-xs border-slate-200 dark:border-slate-700 rounded-xl">
+        <div className="flex flex-wrap gap-3 mb-4">
+          <Input
+            allowClear
+            prefix={<SearchOutlined className="text-slate-400" />}
+            placeholder="Tìm theo người thực hiện, email, nội dung hoặc IP..."
+            className="w-80!"
+            value={search}
+            onChange={(e) => {
+              setSearch(e.target.value);
+              setPage(1);
+            }}
+          />
+
+          <Select
+            className="w-60!"
+            value={action}
+            onChange={(v) => {
+              setAction(v || '');
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'Tất cả hành động' },
+              ...actionOptions,
+            ]}
+          />
+
+          <Select
+            className="w-52!"
+            value={targetType}
+            onChange={(v) => {
+              setTargetType(v || '');
+              setPage(1);
+            }}
+            options={[
+              { value: '', label: 'Tất cả đối tượng' },
+              ...Object.entries(TARGET_LABELS).map(([k, v]) => ({
+                value: k,
+                label: v,
+              })),
+            ]}
+          />
+        </div>
+
+        <Table
+          rowKey="_id"
+          size="middle"
+          loading={logsQuery.isLoading}
+          columns={columns}
+          dataSource={data?.items || []}
+          locale={{ emptyText: 'Chưa có bản ghi nhật ký kiểm toán nào' }}
+          pagination={{
+            current: data?.pagination?.page || page,
+            pageSize: data?.pagination?.limit || 15,
+            total: data?.pagination?.total || 0,
+            onChange: (p) => setPage(p),
+            showSizeChanger: false,
+          }}
+          scroll={{ x: 960 }}
+        />
+      </Card>
+    </div>
+  );
+}
+

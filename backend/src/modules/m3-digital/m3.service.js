@@ -6,6 +6,7 @@ const { BookTitle, DigitalDocument, ReadingProgress } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
 const { getBookAvailabilityMap } = require('../../shared/services/availability.service');
 const { normalizeText } = require('../../shared/services/vectorSearch.service');
+const { inferFacultyFromCategory } = require('../../shared/utils/academicTaxonomy');
 const { logAudit, listAuditLogs } = require('../../shared/services/audit.service');
 const { renderWatermarkedPage, extractPageTextLayout } = require('./m3.pages.service');
 const {
@@ -69,6 +70,7 @@ function buildSearchableText(doc) {
   return [
     doc.title,
     ...(Array.isArray(doc.authors) ? doc.authors : []),
+    doc.faculty,
     doc.category,
     doc.isbn,
     doc.publisher,
@@ -176,10 +178,54 @@ function triggerM4IngestionAsync(documentId) {
   }
 }
 
+async function buildDigitalTaxonomy() {
+  const rows = await DigitalDocument.aggregate([
+    { $match: { isLatestVersion: { $ne: false }, isRevoked: { $ne: true }, isPrivate: { $ne: true } } },
+    {
+      $group: {
+        _id: {
+          faculty: { $ifNull: ['$faculty', 'Khoa Công nghệ Thông tin'] },
+          category: '$category',
+        },
+      },
+    },
+  ]);
+
+  const facultySet = new Set();
+  const categorySet = new Set();
+  const taxonomyMap = {};
+
+  for (const r of rows) {
+    const cat = String(r?._id?.category || '').trim();
+    if (!cat) continue;
+    const fac = String(r?._id?.faculty || '').trim() || inferFacultyFromCategory(cat);
+    facultySet.add(fac);
+    categorySet.add(cat);
+    if (!taxonomyMap[fac]) taxonomyMap[fac] = [];
+    if (!taxonomyMap[fac].includes(cat)) taxonomyMap[fac].push(cat);
+  }
+
+  for (const fac of Object.keys(taxonomyMap)) {
+    taxonomyMap[fac].sort((a, b) => a.localeCompare(b, 'vi'));
+  }
+
+  return {
+    faculties: Array.from(facultySet).sort((a, b) => a.localeCompare(b, 'vi')),
+    categories: Array.from(categorySet).sort((a, b) => a.localeCompare(b, 'vi')),
+    taxonomy: taxonomyMap,
+  };
+}
+
 async function listDigitalDocs(query = {}, user = null) {
   const filter = {};
   if (query.docType) filter.docType = query.docType;
   if (query.category) filter.category = new RegExp(`^${escapeRegex(query.category)}$`, 'i');
+  if (query.faculty && query.faculty !== 'ALL') {
+    filter.faculty = new RegExp(`^${escapeRegex(query.faculty)}$`, 'i');
+  }
+  if (query.category && query.category !== 'ALL') {
+    filter.category = new RegExp(`^${escapeRegex(query.category)}$`, 'i');
+  }
   if (query.accessLevel) filter.accessLevel = query.accessLevel;
   if (query.linkedBookTitleId) filter.linkedBookTitleId = query.linkedBookTitleId;
   if (query.language) filter.language = new RegExp(`^${escapeRegex(query.language)}$`, 'i');
@@ -241,14 +287,14 @@ async function listDigitalDocs(query = {}, user = null) {
     .map((d) => d.linkedBookTitleId)
     .filter(Boolean);
 
-  const [availabilityMap, linkedBooks, distinctCategories] = await Promise.all([
+  const [availabilityMap, linkedBooks, taxInfo] = await Promise.all([
     getBookAvailabilityMap(linkedIds),
     linkedIds.length > 0
       ? BookTitle.find({ _id: { $in: linkedIds } })
-          .select('_id title authors isbn category coverUrl defaultShelfLocation totalCopies availableCopies')
+          .select('_id title authors isbn faculty category bookType coverUrl defaultShelfLocation totalCopies availableCopies')
           .lean()
       : [],
-    DigitalDocument.distinct('category'),
+    buildDigitalTaxonomy(),
   ]);
 
   const bookMap = new Map(linkedBooks.map((b) => [String(b._id), b]));
@@ -267,7 +313,9 @@ async function listDigitalDocs(query = {}, user = null) {
     total,
     page,
     limit,
-    categories: distinctCategories.filter(Boolean).sort(),
+    faculties: taxInfo.faculties,
+    categories: taxInfo.categories,
+    taxonomy: taxInfo.taxonomy,
   };
 }
 
@@ -285,16 +333,16 @@ async function getDigitalDocById(docId, user = null) {
     const [availMap, book] = await Promise.all([
       getBookAvailabilityMap([doc.linkedBookTitleId]),
       BookTitle.findById(doc.linkedBookTitleId)
-        .select('_id title authors isbn category defaultShelfLocation totalCopies availableCopies')
+        .select('_id title authors isbn category coverUrl defaultShelfLocation totalCopies availableCopies')
         .lean(),
     ]);
     availabilitySummary = availMap.get(String(doc.linkedBookTitleId)) || null;
     linkedBook = book || null;
   }
 
-  const isPreviewOnly = doc.accessLevel === 'PUBLIC_PREVIEW' && !user;
+  const isPreviewOnly = !user;
   const effectivePageLimit = isPreviewOnly
-    ? Math.min(doc.previewPageLimit || 10, doc.pageCount || 10)
+    ? 1
     : doc.pageCount;
 
   return {
@@ -306,7 +354,7 @@ async function getDigitalDocById(docId, user = null) {
       isPreviewOnly,
       effectivePageLimit,
       canDownload: false,
-      requiresAuth: doc.accessLevel !== 'PUBLIC_PREVIEW',
+      requiresAuth: !user,
     },
   };
 }
@@ -390,10 +438,15 @@ async function createDigitalDoc({ file, body, user, req = null }) {
         ? undefined
         : Number(validated.publishYear);
 
+    const resolvedFaculty =
+      String(validated.faculty || '').trim() ||
+      inferFacultyFromCategory(validated.category, validated.title);
+
     const created = await DigitalDocument.create({
       title: validated.title,
       authors,
       docType: validated.docType,
+      faculty: resolvedFaculty,
       category: validated.category,
       publishYear,
       description: validated.description || '',
@@ -464,6 +517,11 @@ async function updateDigitalDoc(docId, body, user, req = null) {
   const updateFields = {};
   if (validated.title !== undefined) updateFields.title = validated.title;
   if (validated.docType !== undefined) updateFields.docType = validated.docType;
+  if (validated.faculty !== undefined) {
+    updateFields.faculty =
+      String(validated.faculty || '').trim() ||
+      inferFacultyFromCategory(validated.category || prevDoc.category, validated.title || prevDoc.title);
+  }
   if (validated.category !== undefined) updateFields.category = validated.category;
   if (validated.description !== undefined) updateFields.description = validated.description;
   if (validated.isbn !== undefined) updateFields.isbn = validated.isbn;
@@ -745,14 +803,6 @@ async function resolvePageAccess(docId, pageNumberRaw, { user = null, isPreviewQ
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
-  if (doc.accessLevel !== 'PUBLIC_PREVIEW' && !user) {
-    throw new AppError(
-      'Vui lòng đăng nhập để đọc trực tuyến tài liệu này',
-      401,
-      'UNAUTHORIZED'
-    );
-  }
-
   enforceDocumentAccess(doc, user);
 
   const pageNumber = Number(pageNumberRaw);
@@ -760,8 +810,21 @@ async function resolvePageAccess(docId, pageNumberRaw, { user = null, isPreviewQ
     throw new AppError('Số trang tài liệu không hợp lệ', 400, 'INVALID_PAGE_NUMBER');
   }
 
-  const isPreviewOnly =
-    doc.accessLevel === 'PUBLIC_PREVIEW' && (!user || Boolean(isPreviewQuery));
+  // Guest (unauthenticated): strictly limited to Page 1 (cover page) only.
+  if (!user) {
+    const guestCoverLimit = 1;
+    if (pageNumber > guestCoverLimit) {
+      throw new AppError(
+        'Khách (Guest) chỉ được xem trước Trang 1 (trang bìa). Vui lòng đăng nhập tài khoản Reader để đọc toàn văn.',
+        401,
+        'GUEST_COVER_ONLY',
+        { previewPageLimit: guestCoverLimit }
+      );
+    }
+    return { doc, pageNumber, isPreviewOnly: true, previewLimit: guestCoverLimit };
+  }
+
+  const isPreviewOnly = doc.accessLevel === 'PUBLIC_PREVIEW' && Boolean(isPreviewQuery);
   const previewLimit = Math.max(
     1,
     Math.min(doc.previewPageLimit || 10, doc.pageCount || 10)

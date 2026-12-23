@@ -90,7 +90,7 @@ router.get(
 router.get(
   '/admin/policies',
   authenticate,
-  authorize('ADMIN', 'LIBRARIAN'),
+  authorize('ADMIN'),
   asyncHandler(async (_req, res) => {
     const policy = await adminService.getAdminPolicies();
     return sendSuccess(res, policy, 'Lấy chính sách hệ thống thành công');
@@ -100,11 +100,21 @@ router.get(
 router.put(
   '/admin/policies',
   authenticate,
-  authorize('ADMIN', 'LIBRARIAN'),
+  authorize('ADMIN'),
   validate(updatePoliciesSchema),
   asyncHandler(async (req, res) => {
     const updated = await adminService.updateAdminPolicies(req.body, req.user, req);
     return sendSuccess(res, updated, 'Cập nhật chính sách hệ thống thành công');
+  })
+);
+
+router.get(
+  '/admin/audit-logs',
+  authenticate,
+  authorize('ADMIN'),
+  asyncHandler(async (req, res) => {
+    const data = await adminService.getAdminAuditLogs(req.query);
+    return sendSuccess(res, data, 'Lấy nhật ký kiểm toán hệ thống thành công');
   })
 );
 
@@ -159,12 +169,17 @@ router.get(
   authenticate,
   authorize('ADMIN', 'LIBRARIAN'),
   asyncHandler(async (req, res) => {
-    const { csv, fileName } = await adminService.exportAnalyticsCsv({
-      type: req.query.type || 'restock',
+    const reqType = String(req.query.type || 'restock').trim().toLowerCase();
+    if (reqType === 'audit' && req.user?.role !== 'ADMIN') {
+      throw new AppError('Chỉ Quản trị viên mới có quyền xuất nhật ký kiểm toán', 403, 'FORBIDDEN');
+    }
+    const exported = await adminService.exportAnalyticsCsv({
+      type: reqType,
+      format: req.query.format || 'csv',
     });
-    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-    res.setHeader('Content-Disposition', `attachment; filename="${fileName}"`);
-    return res.status(200).send(csv);
+    res.setHeader('Content-Type', exported.contentType || 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${exported.fileName}"`);
+    return res.status(200).send(exported.xlsxBuffer || exported.csv);
   })
 );
 

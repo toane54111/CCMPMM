@@ -16,14 +16,17 @@ import {
   Typography,
 } from 'antd';
 import {
+  AuditOutlined,
   BarChartOutlined,
   BellOutlined,
   BookOutlined,
   CalendarOutlined,
   CompassOutlined,
   DatabaseOutlined,
+  EyeOutlined,
   FilePdfOutlined,
   FileSearchOutlined,
+  LoginOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
   MenuUnfoldOutlined,
@@ -41,6 +44,7 @@ import { useAuth } from '../context/AuthContext';
 import { useSocket } from '../context/SocketContext';
 import { useThemeMode } from '../context/ThemeContext';
 import DynamicStudentQrCard from '../components/DynamicStudentQrCard';
+import { getHomeRouteByRole } from '../utils/roleHome';
 
 const { Header, Sider, Content } = Layout;
 const { Text } = Typography;
@@ -48,12 +52,12 @@ const { Text } = Typography;
 const ROLE_LABELS = {
   ADMIN: { label: 'Quản trị viên', className: 'bg-slate-800 text-white' },
   LIBRARIAN: { label: 'Thủ thư', className: 'bg-slate-200 text-slate-800' },
-
   READER: { label: 'Reader', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
+  GUEST: { label: 'Khách', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
 };
 
 export default function MainLayout({ children }) {
-  const { user, logout } = useAuth();
+  const { user, isAuthenticated, logout } = useAuth();
   const { connected, notifications, unreadCount, markAsRead, markAllAsRead } = useSocket();
   const { isDark, toggleTheme } = useThemeMode();
   const location = useLocation();
@@ -62,11 +66,25 @@ export default function MainLayout({ children }) {
   const [collapsed, setCollapsed] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
 
-  const role = user?.role || 'READER';
+  const isGuest = !isAuthenticated || !user;
+  const role = isGuest ? 'GUEST' : user?.role || 'READER';
   const isStaff = role === 'LIBRARIAN' || role === 'ADMIN';
   const isAdmin = role === 'ADMIN';
 
   const navItems = useMemo(() => {
+    const guestItems = [
+      {
+        key: '/catalog',
+        icon: <BookOutlined />,
+        label: <Link to="/catalog">Kho sách</Link>,
+      },
+      {
+        key: '/digital',
+        icon: <FilePdfOutlined />,
+        label: <Link to="/digital">Tài liệu số</Link>,
+      },
+    ];
+
     const readerItems = [
       {
         key: '/catalog',
@@ -109,56 +127,75 @@ export default function MainLayout({ children }) {
         icon: <BarChartOutlined />,
         label: <Link to="/admin/analytics">Thống kê Điều hành</Link>,
       },
-      {
-        key: '/admin/policies',
-        icon: <SettingOutlined />,
-        label: <Link to="/admin/policies">Chính sách Hệ thống</Link>,
-      },
     ];
 
     if (isAdmin) {
-      systemAdminItems.push({
-        key: '/admin/users',
-        icon: <TeamOutlined />,
-        label: <Link to="/admin/users">Quản lý Người dùng</Link>,
-      });
+      systemAdminItems.push(
+        {
+          key: '/admin/policies',
+          icon: <SettingOutlined />,
+          label: <Link to="/admin/policies">Chính sách Hệ thống</Link>,
+        },
+        {
+          key: '/admin/users',
+          icon: <TeamOutlined />,
+          label: <Link to="/admin/users">Quản lý Người dùng</Link>,
+        },
+        {
+          key: '/admin/audit-logs',
+          icon: <AuditOutlined />,
+          label: <Link to="/admin/audit-logs">Nhật ký Kiểm toán</Link>,
+        }
+      );
     }
 
-    const items = isAdmin
+    const items = isGuest
       ? [
+          ...guestItems,
+          { type: 'divider' },
           {
-            type: 'group',
-            label: collapsed ? null : 'Quản trị Hệ thống',
-            children: systemAdminItems,
+            key: '/login',
+            icon: <LoginOutlined />,
+            label: <Link to="/login">Đăng nhập / Đăng ký</Link>,
           },
         ]
-      : isStaff
+      : isAdmin
         ? [
-            {
-              type: 'group',
-              label: collapsed ? null : 'Nghiệp vụ Thư viện',
-              children: libraryOpsItems,
-            },
-            { type: 'divider' },
             {
               type: 'group',
               label: collapsed ? null : 'Quản trị Hệ thống',
               children: systemAdminItems,
             },
           ]
-        : [...readerItems];
+        : isStaff
+          ? [
+              {
+                type: 'group',
+                label: collapsed ? null : 'Nghiệp vụ Thư viện',
+                children: libraryOpsItems,
+              },
+              { type: 'divider' },
+              {
+                type: 'group',
+                label: collapsed ? null : 'Quản trị Hệ thống',
+                children: systemAdminItems,
+              },
+            ]
+          : [...readerItems];
 
-    items.push(
-      { type: 'divider' },
-      {
-        key: '/profile',
-        icon: <UserOutlined />,
-        label: <Link to="/profile">{isStaff ? 'Hồ sơ' : 'Hồ sơ & QR'}</Link>,
-      }
-    );
+    if (!isGuest) {
+      items.push(
+        { type: 'divider' },
+        {
+          key: '/profile',
+          icon: <UserOutlined />,
+          label: <Link to="/profile">{isStaff ? 'Hồ sơ' : 'Hồ sơ & QR'}</Link>,
+        }
+      );
+    }
 
     return items;
-  }, [isAdmin, isStaff, collapsed]);
+  }, [isGuest, isAdmin, isStaff, collapsed]);
 
   const selectedKey = useMemo(() => {
     const flatItems = [];
@@ -285,7 +322,7 @@ export default function MainLayout({ children }) {
           className={`h-16 flex items-center gap-2.5 px-4 border-b cursor-pointer ${
             isDark ? 'border-slate-800' : 'border-slate-100'
           }`}
-          onClick={() => navigate('/catalog')}
+          onClick={() => navigate(getHomeRouteByRole(role))}
         >
           <div className="w-9 h-9 rounded-lg bg-indigo-600 text-white flex items-center justify-center font-bold shrink-0">
             SL
@@ -322,24 +359,26 @@ export default function MainLayout({ children }) {
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={() => setCollapsed((prev) => !prev)}
             />
-            <span
-              className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs leading-none ${
-                isDark
-                  ? 'bg-slate-800 border-slate-700 text-slate-300'
-                  : 'bg-slate-50 border-slate-200 text-slate-600'
-              }`}
-            >
+            {!isGuest && (
               <span
-                className={`w-2 h-2 rounded-full ${
-                  connected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+                className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs leading-none ${
+                  isDark
+                    ? 'bg-slate-800 border-slate-700 text-slate-300'
+                    : 'bg-slate-50 border-slate-200 text-slate-600'
                 }`}
-              />
-              <span>{connected ? 'Kết nối trực tuyến' : 'Đang kết nối...'}</span>
-            </span>
+              >
+                <span
+                  className={`w-2 h-2 rounded-full ${
+                    connected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
+                  }`}
+                />
+                <span>{connected ? 'Kết nối trực tuyến' : 'Đang kết nối...'}</span>
+              </span>
+            )}
           </div>
 
           <Space size={12} align="center">
-            {!isStaff && unpaidFine > 0 && (
+            {!isGuest && !isStaff && unpaidFine > 0 && (
               <Tag
                 color="error"
                 className="m-0! cursor-pointer font-medium"
@@ -348,7 +387,7 @@ export default function MainLayout({ children }) {
                 Nợ phạt: {unpaidFine.toLocaleString('vi-VN')}đ
               </Tag>
             )}
-            {!isStaff && (
+            {!isGuest && !isStaff && (
               <Button
                 size="middle"
                 icon={<QrcodeOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />}
@@ -373,47 +412,59 @@ export default function MainLayout({ children }) {
               />
             </Tooltip>
 
-            <Popover
-              content={notificationContent}
-              trigger="click"
-              placement="bottomRight"
-            >
-              <Badge count={unreadCount} size="small">
-                <Button
-                  shape="circle"
-                  icon={<BellOutlined />}
-                  className={isDark ? 'border-slate-700! bg-slate-800! text-slate-200!' : 'border-slate-200'}
-                />
-              </Badge>
-            </Popover>
-
-            <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click', 'hover']}>
-              <div
-                className={`flex items-center gap-2.5 cursor-pointer pl-2 pr-1 py-1 rounded-lg transition ${
-                  isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'
-                }`}
+            {isGuest ? (
+              <Button
+                type="primary"
+                icon={<LoginOutlined />}
+                onClick={() => navigate('/login')}
               >
-                <Avatar
-                  size={34}
-                  src={user?.avatarUrl || undefined}
-                  className="bg-indigo-600! shrink-0 font-semibold"
+                Đăng nhập
+              </Button>
+            ) : (
+              <>
+                <Popover
+                  content={notificationContent}
+                  trigger="click"
+                  placement="bottomRight"
                 >
-                  {(user?.fullName || 'U').trim().split(/\s+/).slice(-1)[0]?.[0]?.toUpperCase()}
-                </Avatar>
-                <div className="hidden sm:flex flex-col leading-tight text-left">
-                  <span
-                    className={`font-semibold text-xs max-w-[140px] truncate ${
-                      isDark ? 'text-slate-100' : 'text-slate-800'
+                  <Badge count={unreadCount} size="small">
+                    <Button
+                      shape="circle"
+                      icon={<BellOutlined />}
+                      className={isDark ? 'border-slate-700! bg-slate-800! text-slate-200!' : 'border-slate-200'}
+                    />
+                  </Badge>
+                </Popover>
+
+                <Dropdown menu={{ items: userMenuItems }} placement="bottomRight" trigger={['click', 'hover']}>
+                  <div
+                    className={`flex items-center gap-2.5 cursor-pointer pl-2 pr-1 py-1 rounded-lg transition ${
+                      isDark ? 'hover:bg-slate-800' : 'hover:bg-slate-50'
                     }`}
                   >
-                    {user?.fullName || 'Người dùng'}
-                  </span>
-                  <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
-                    {user?.studentCode || roleMeta.label}
-                  </span>
-                </div>
-              </div>
-            </Dropdown>
+                    <Avatar
+                      size={34}
+                      src={user?.avatarUrl || undefined}
+                      className="bg-indigo-600! shrink-0 font-semibold"
+                    >
+                      {(user?.fullName || 'U').trim().split(/\s+/).slice(-1)[0]?.[0]?.toUpperCase()}
+                    </Avatar>
+                    <div className="hidden sm:flex flex-col leading-tight text-left">
+                      <span
+                        className={`font-semibold text-xs max-w-[140px] truncate ${
+                          isDark ? 'text-slate-100' : 'text-slate-800'
+                        }`}
+                      >
+                        {user?.fullName || 'Người dùng'}
+                      </span>
+                      <span className={`text-[11px] ${isDark ? 'text-slate-400' : 'text-slate-500'}`}>
+                        {user?.studentCode || roleMeta.label}
+                      </span>
+                    </div>
+                  </div>
+                </Dropdown>
+              </>
+            )}
           </Space>
         </Header>
 

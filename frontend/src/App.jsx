@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo } from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { ConfigProvider, Result, Spin, Button, theme as antdTheme } from 'antd';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { AuthProvider, useAuth } from './shared/context/AuthContext';
@@ -7,6 +7,7 @@ import { SocketProvider } from './shared/context/SocketContext';
 import { PdfReaderBridgeProvider } from './shared/context/PdfReaderBridgeContext';
 import { ThemeProvider, useThemeMode } from './shared/context/ThemeContext';
 import MainLayout from './shared/layouts/MainLayout';
+import { getHomeRouteByRole } from './shared/utils/roleHome';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -55,9 +56,9 @@ function RequireAuth({ children, roles }) {
           title="Không có quyền truy cập"
           subTitle="Tài khoản của bạn không được phân quyền vào khu vực này."
           extra={
-            <Button type="primary" href="/catalog">
-              Về trang chủ
-            </Button>
+            <Link to={getHomeRouteByRole(user?.role)}>
+              <Button type="primary">Về trang chủ</Button>
+            </Link>
           }
         />
       </MainLayout>
@@ -68,7 +69,7 @@ function RequireAuth({ children, roles }) {
 }
 
 function GuestOnlyRoute({ children }) {
-  const { isAuthenticated, loading } = useAuth();
+  const { isAuthenticated, user, loading } = useAuth();
   if (loading) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-slate-50">
@@ -77,9 +78,62 @@ function GuestOnlyRoute({ children }) {
     );
   }
   if (isAuthenticated) {
-    return <Navigate to="/catalog" replace />;
+    return <Navigate to={getHomeRouteByRole(user?.role)} replace />;
   }
   return children;
+}
+
+function PublicOrRoleGuard({ children, roles }) {
+  const { isAuthenticated, user, loading } = useAuth();
+
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Spin size="large" tip="Đang tải phiên làm việc..." />
+      </div>
+    );
+  }
+
+  // Unauthenticated Guest is allowed into public routes
+  if (!isAuthenticated) {
+    return children;
+  }
+
+  // Authenticated user must match allowed roles (so ADMIN / LIBRARIAN stay isolated from READER pages)
+  if (Array.isArray(roles) && roles.length > 0 && !roles.includes(user?.role)) {
+    return (
+      <MainLayout>
+        <Result
+          status="403"
+          title="Không có quyền truy cập"
+          subTitle="Tài khoản của bạn không được phân quyền vào khu vực này."
+          extra={
+            <Link to={getHomeRouteByRole(user?.role)}>
+              <Button type="primary">Về trang chủ</Button>
+            </Link>
+          }
+        />
+      </MainLayout>
+    );
+  }
+
+  return children;
+}
+
+function HomeRedirect({ hasCatalogRoute }) {
+  const { isAuthenticated, user, loading } = useAuth();
+  if (loading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-slate-50">
+        <Spin size="large" />
+      </div>
+    );
+  }
+  if (!isAuthenticated) {
+    return <Navigate to={hasCatalogRoute ? '/catalog' : '/login'} replace />;
+  }
+  const target = getHomeRouteByRole(user?.role);
+  return <Navigate to={target === '/catalog' && !hasCatalogRoute ? '/profile' : target} replace />;
 }
 
 function NotFoundOrPendingFallback() {
@@ -111,7 +165,7 @@ function AppRoutes() {
     <Routes>
       <Route
         path="/"
-        element={<Navigate to={hasCatalogRoute ? '/catalog' : '/profile'} replace />}
+        element={<HomeRedirect hasCatalogRoute={hasCatalogRoute} />}
       />
 
       {moduleRoutes.map((route) => {
@@ -125,6 +179,9 @@ function AppRoutes() {
           }
           if (route.useLayout) {
             element = <MainLayout>{element}</MainLayout>;
+          }
+          if (!route.guestOnly && Array.isArray(route.roles) && route.roles.length > 0) {
+            element = <PublicOrRoleGuard roles={route.roles}>{element}</PublicOrRoleGuard>;
           }
         } else {
           const wrappedWithLayout =

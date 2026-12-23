@@ -292,7 +292,7 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
   });
 
   const populatedItems = await LoanItem.find({ ticketId: checkoutResult.ticket._id })
-    .populate('bookTitleId', 'title authors isbn category defaultShelfLocation')
+    .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
     .populate('bookCopyId', 'copyCode condition price borrowType status')
     .lean();
 
@@ -318,7 +318,7 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
 async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) {
   const code = String(copyCode || '').trim().toUpperCase();
   const copy = await BookCopy.findOne({ copyCode: code })
-    .populate('bookTitleId', 'title isbn defaultShelfLocation')
+    .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
     .lean();
 
   if (!copy) {
@@ -539,7 +539,7 @@ async function renewLoanItem(itemId, currentUser) {
   await loanItem.save();
 
   const populated = await LoanItem.findById(loanItem._id)
-    .populate('bookTitleId', 'title authors isbn category defaultShelfLocation')
+    .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
     .populate('bookCopyId', 'copyCode condition price')
     .populate('ticketId', 'ticketCode borrowedAt')
     .lean();
@@ -597,7 +597,7 @@ async function getAllLoans(query = {}) {
 
   let items = await LoanItem.find(filter)
     .populate('borrowerId', 'studentCode fullName email role unpaidFineTotal')
-    .populate('bookTitleId', 'title isbn category')
+    .populate('bookTitleId', 'title authors isbn category coverUrl')
     .populate('bookCopyId', 'copyCode condition price status')
     .populate('ticketId', 'ticketCode borrowedAt')
     .sort({ createdAt: -1 })
@@ -652,7 +652,7 @@ async function getMyFines(userId) {
         path: 'loanItemId',
         select: 'borrowedAt dueDate returnedAt bookTitleId bookCopyId',
         populate: [
-          { path: 'bookTitleId', select: 'title isbn' },
+          { path: 'bookTitleId', select: 'title authors isbn category coverUrl' },
           { path: 'bookCopyId', select: 'copyCode price' },
         ],
       })
@@ -680,7 +680,7 @@ async function getAllFines(query = {}) {
       path: 'loanItemId',
       select: 'borrowedAt dueDate returnedAt bookTitleId bookCopyId',
       populate: [
-        { path: 'bookTitleId', select: 'title' },
+        { path: 'bookTitleId', select: 'title authors isbn category coverUrl' },
         { path: 'bookCopyId', select: 'copyCode' },
       ],
     })

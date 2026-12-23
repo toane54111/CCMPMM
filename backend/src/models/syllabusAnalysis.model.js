@@ -5,6 +5,8 @@ const recommendationSchema = new mongoose.Schema(
     bookTitleId: { type: mongoose.Schema.Types.ObjectId, ref: 'BookTitle', default: null },
     digitalDocumentId: { type: mongoose.Schema.Types.ObjectId, ref: 'DigitalDocument', default: null },
     matchedTitle: { type: String, required: true },
+    matchedCategory: { type: String, default: '' },
+    coverUrl: { type: String, default: '' },
     matchSource: { type: String, enum: ['EXPLICIT_REFERENCE', 'TOPIC_SEMANTIC'], required: true },
     relevantWeeks: { type: [String], default: [] },
     relevanceScore: { type: Number, default: 0 },
@@ -21,6 +23,7 @@ const recommendationSchema = new mongoose.Schema(
       {
         bookTitleId: { type: mongoose.Schema.Types.ObjectId, ref: 'BookTitle' },
         title: { type: String },
+        coverUrl: { type: String, default: '' },
         availableCopies: { type: Number },
         shelfLocationLabel: { type: String },
       },

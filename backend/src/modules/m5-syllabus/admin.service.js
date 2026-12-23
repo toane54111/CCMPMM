@@ -17,6 +17,7 @@ const { notifyUser } = require('../../shared/services/notification.service');
 const { logAudit, listAuditLogs } = require('../../shared/services/audit.service');
 const { generateStructuredJson } = require('../../shared/services/aiProvider.service');
 const { normalizeText } = require('../../shared/services/vectorSearch.service');
+const { buildXlsxBuffer } = require('../../shared/utils/xlsxBuilder');
 
 const ALLOWED_NL_INTENTS = [
   'TOP_BORROWED_BOOKS',
@@ -169,7 +170,7 @@ async function computePurchaseRecommendations({ limit = 12, includeMeta = false 
   const candidates = await BookTitle.find({
     $or: [{ demandMissCount: { $gt: 0 } }, { availableCopies: 0 }],
   })
-    .select('title isbn category authors keywords totalCopies availableCopies borrowCount demandMissCount')
+    .select('title isbn category coverUrl authors keywords totalCopies availableCopies borrowCount demandMissCount')
     .lean();
 
   const computed = candidates.map((b) => {
@@ -192,6 +193,7 @@ async function computePurchaseRecommendations({ limit = 12, includeMeta = false 
       title: b.title,
       isbn: b.isbn || '',
       category: b.category || '',
+      coverUrl: b.coverUrl || '',
       totalCopies,
       availableCopies,
       borrowCount,
@@ -420,12 +422,12 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     BookTitle.find({})
       .sort({ borrowCount: -1, totalCopies: -1 })
       .limit(8)
-      .select('title authors category borrowCount totalCopies availableCopies defaultShelfLocation')
+      .select('title authors category coverUrl borrowCount totalCopies availableCopies defaultShelfLocation')
       .lean(),
     BookTitle.find({ $or: [{ demandMissCount: { $gt: 0 } }, { availableCopies: 0 }] })
       .sort({ demandMissCount: -1, borrowCount: -1 })
       .limit(10)
-      .select('title authors category demandMissCount borrowCount totalCopies availableCopies isbn')
+      .select('title authors category coverUrl demandMissCount borrowCount totalCopies availableCopies isbn')
       .lean(),
     SyllabusAnalysis.aggregate([
       { $unwind: '$unmatchedTopics' },
@@ -949,21 +951,61 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
   };
 }
 
-async function exportAnalyticsCsv({ type = 'restock' } = {}) {
+const EXPORT_FINE_REASON_VI = {
+  OVERDUE: 'Trễ hạn trả sách',
+  DAMAGED: 'Làm hư hỏng sách',
+  LOST: 'Làm mất sách',
+};
+
+const EXPORT_FINE_STATUS_VI = {
+  UNPAID: 'Chưa thanh toán',
+  PAID: 'Đã thanh toán',
+  WAIVED: 'Đã miễn giảm',
+};
+
+const EXPORT_PAYMENT_METHOD_VI = {
+  CASH: 'Tiền mặt',
+  VIETQR_MOCK: 'Chuyển khoản VietQR',
+  WAIVED: 'Miễn giảm',
+};
+
+const EXPORT_PRIORITY_VI = {
+  CRITICAL: 'Khẩn cấp',
+  HIGH: 'Cao',
+  NORMAL: 'Bình thường',
+};
+
+const EXPORT_ROLE_VI = {
+  ADMIN: 'Quản trị viên',
+  LIBRARIAN: 'Thủ thư',
+  LECTURER: 'Giảng viên',
+  STUDENT: 'Sinh viên',
+};
+
+const EXPORT_SHEET_NAMES = {
+  restock: 'DuToanMuaBoSung',
+  fines: 'SoPhatCongNo',
+  overdue: 'SachQuaHan',
+  audit: 'NhatKyHeThong',
+};
+
+async function exportAnalyticsCsv({ type = 'restock', format = 'csv' } = {}) {
   const normalizedType = String(type || 'restock').trim().toLowerCase();
+  const normalizedFormat = String(format || 'csv').trim().toLowerCase();
   if (!['restock', 'fines', 'overdue', 'audit'].includes(normalizedType)) {
     throw new AppError(
-      'Loại báo cáo CSV không hợp lệ (chấp nhận: restock, fines, overdue, audit)',
+      'Loại báo cáo không hợp lệ (chấp nhận: restock, fines, overdue, audit)',
       400,
       'INVALID_EXPORT_TYPE'
     );
   }
 
-  let csv = '';
+  let headers = [];
+  let dataRows = [];
 
   if (normalizedType === 'restock') {
     const recommendations = await computePurchaseRecommendations({ limit: 100 });
-    const headers = [
+    headers = [
       'Đầu sách',
       'ISBN',
       'Danh mục',
@@ -975,82 +1017,200 @@ async function exportAnalyticsCsv({ type = 'restock' } = {}) {
       'Mức ưu tiên',
       'Công thức',
     ];
-    const dataRows = recommendations.map((item) => [
+    dataRows = recommendations.map((item) => [
       item.title,
-      item.isbn || '',
+      String(item.isbn || ''),
       item.category || '',
-      item.totalCopies,
-      item.availableCopies,
-      item.borrowCount,
-      item.demandMissCount,
-      item.recommendedExtraCopies,
-      item.priority,
-      item.formulaBreakdown,
+      Number(item.totalCopies || 0),
+      Number(item.availableCopies || 0),
+      Number(item.borrowCount || 0),
+      Number(item.demandMissCount || 0),
+      Number(item.recommendedExtraCopies || 0),
+      EXPORT_PRIORITY_VI[item.priority] || item.priority || '',
+      item.formulaBreakdown || '',
     ]);
-    csv = buildCsv(headers, dataRows);
   } else if (normalizedType === 'fines') {
     const fines = await FineLedger.find({})
       .populate('userId', 'fullName studentCode email')
+      .populate({
+        path: 'loanItemId',
+        select: 'bookTitleId bookCopyId',
+        populate: [
+          { path: 'bookTitleId', select: 'title' },
+          { path: 'bookCopyId', select: 'copyCode' },
+        ],
+      })
       .sort({ createdAt: -1 })
       .limit(500)
       .lean();
-    const headers = [
+    headers = [
       'Mã SV',
       'Họ tên',
       'Email',
+      'Đầu sách',
+      'Mã bản sao',
       'Lý do',
+      'Số ngày trễ',
       'Số tiền (VNĐ)',
       'Trạng thái',
       'Phương thức',
       'Ngày tạo',
     ];
-    const dataRows = fines.map((f) => [
-      f.userId?.studentCode || '',
+    dataRows = fines.map((f) => [
+      String(f.userId?.studentCode || ''),
       f.userId?.fullName || '',
       f.userId?.email || '',
-      f.reason || '',
+      f.loanItemId?.bookTitleId?.title || '',
+      f.loanItemId?.bookCopyId?.copyCode || '',
+      EXPORT_FINE_REASON_VI[f.reason] || f.reason || '',
+      Number(f.overdueDays || 0),
       Number(f.amount || 0),
-      f.status || '',
-      f.paymentMethod || '',
+      EXPORT_FINE_STATUS_VI[f.status] || f.status || '',
+      f.paymentMethod
+        ? EXPORT_PAYMENT_METHOD_VI[f.paymentMethod] || f.paymentMethod
+        : 'Chưa thu',
       formatDateTime(f.createdAt),
     ]);
-    csv = buildCsv(headers, dataRows);
   } else if (normalizedType === 'overdue') {
-    const overdueItems = await LoanItem.find({ status: 'OVERDUE' })
+    const now = new Date();
+    const overdueItems = await LoanItem.find({
+      $or: [
+        { status: 'OVERDUE' },
+        { status: 'BORROWED', dueDate: { $lt: now } },
+      ],
+    })
       .populate('borrowerId', 'fullName studentCode email')
       .populate('bookTitleId', 'title isbn')
       .populate('bookCopyId', 'copyCode')
       .sort({ dueDate: 1 })
       .limit(500)
       .lean();
-    const headers = ['Mã SV', 'Họ tên', 'Đầu sách', 'Mã bản sao', 'Hạn trả', 'Trạng thái'];
-    const dataRows = overdueItems.map((item) => [
-      item.borrowerId?.studentCode || '',
-      item.borrowerId?.fullName || '',
-      item.bookTitleId?.title || '',
-      item.bookCopyId?.copyCode || '',
-      item.dueDate ? formatLocalDate(item.dueDate) : '',
-      item.status || 'OVERDUE',
-    ]);
-    csv = buildCsv(headers, dataRows);
+    headers = [
+      'Mã SV',
+      'Họ tên',
+      'Email',
+      'Đầu sách',
+      'Mã bản sao',
+      'Hạn trả',
+      'Số ngày quá hạn',
+      'Trạng thái',
+    ];
+    dataRows = overdueItems.map((item) => {
+      const due = item.dueDate ? new Date(item.dueDate) : null;
+      const daysLate = due ? Math.max(1, Math.ceil((now.getTime() - due.getTime()) / 86400000)) : 0;
+      return [
+        String(item.borrowerId?.studentCode || ''),
+        item.borrowerId?.fullName || '',
+        item.borrowerId?.email || '',
+        item.bookTitleId?.title || '',
+        item.bookCopyId?.copyCode || '',
+        due ? formatLocalDate(due) : '',
+        daysLate,
+        'Quá hạn chưa trả',
+      ];
+    });
   } else if (normalizedType === 'audit') {
     const logs = await listAuditLogs({ limit: 200 });
-    const headers = ['Thời gian', 'Hành động', 'Người thực hiện', 'Vai trò', 'Đối tượng', 'Mã đối tượng', 'IP'];
-    const dataRows = logs.map((log) => [
+    headers = [
+      'Thời gian',
+      'Hành động',
+      'Người thực hiện',
+      'Vai trò',
+      'Đối tượng',
+      'Mã đối tượng',
+      'IP',
+    ];
+    dataRows = logs.map((log) => [
       formatDateTime(log.createdAt),
       log.action || '',
       log.actorId?.fullName || log.actorId?.email || 'Hệ thống',
-      log.actorId?.role || '',
+      EXPORT_ROLE_VI[log.actorId?.role] || log.actorId?.role || 'Hệ thống',
       log.targetType || '',
       log.targetId ? String(log.targetId) : '',
       log.ipAddress || '',
     ]);
-    csv = buildCsv(headers, dataRows);
+  }
+
+  const dateTag = formatLocalDate(new Date());
+  if (normalizedFormat === 'xlsx') {
+    const xlsxBuffer = buildXlsxBuffer({
+      sheetName: EXPORT_SHEET_NAMES[normalizedType] || 'BaoCao',
+      headers,
+      rows: dataRows,
+    });
+    return {
+      xlsxBuffer,
+      contentType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      fileName: `smartlib-${normalizedType}-${dateTag}.xlsx`,
+    };
+  }
+
+  const csv = buildCsv(headers, dataRows);
+  return {
+    csv,
+    contentType: 'text/csv; charset=utf-8',
+    fileName: `smartlib-${normalizedType}-${dateTag}.csv`,
+  };
+}
+
+async function getAdminAuditLogs({ action = '', targetType = '', search = '', page = 1, limit = 20 } = {}) {
+  const filter = {};
+  if (action && String(action).trim()) {
+    filter.action = String(action).trim();
+  }
+  if (targetType && String(targetType).trim()) {
+    filter.targetType = String(targetType).trim();
+  }
+
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(100, Math.max(1, Number(limit) || 20));
+  const cleanSearch = String(search || '').trim().toLowerCase();
+
+  const [allActions, rawItems] = await Promise.all([
+    AuditLog.distinct('action'),
+    AuditLog.find(filter)
+      .populate('actorId', 'fullName email studentCode role')
+      .sort({ createdAt: -1 })
+      .limit(cleanSearch ? 300 : safeLimit)
+      .skip(cleanSearch ? 0 : (safePage - 1) * safeLimit)
+      .lean(),
+  ]);
+
+  let items = rawItems;
+  let total = 0;
+
+  if (cleanSearch) {
+    items = rawItems.filter((log) => {
+      const actorName = (log.actorId?.fullName || '').toLowerCase();
+      const actorEmail = (log.actorId?.email || '').toLowerCase();
+      const act = (log.action || '').toLowerCase();
+      const tgt = (log.targetType || '').toLowerCase();
+      const ip = (log.ipAddress || '').toLowerCase();
+      const meta = JSON.stringify(log.metadata || {}).toLowerCase();
+      return (
+        actorName.includes(cleanSearch) ||
+        actorEmail.includes(cleanSearch) ||
+        act.includes(cleanSearch) ||
+        tgt.includes(cleanSearch) ||
+        ip.includes(cleanSearch) ||
+        meta.includes(cleanSearch)
+      );
+    });
+    total = items.length;
+    items = items.slice((safePage - 1) * safeLimit, safePage * safeLimit);
+  } else {
+    total = await AuditLog.countDocuments(filter);
   }
 
   return {
-    csv,
-    fileName: `smartlib-${normalizedType}-${formatLocalDate(new Date())}.csv`,
+    items,
+    availableActions: allActions.filter(Boolean).sort(),
+    pagination: {
+      page: safePage,
+      limit: safeLimit,
+      total,
+      totalPages: Math.max(1, Math.ceil(total / safeLimit)),
+    },
   };
 }
 
@@ -1065,4 +1225,5 @@ module.exports = {
   getAnalyticsDashboard,
   runNaturalLanguageAnalyticsQuery,
   exportAnalyticsCsv,
+  getAdminAuditLogs,
 };

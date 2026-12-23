@@ -35,10 +35,30 @@ const bookTitleSchema = new mongoose.Schema(
     publishYear: {
       type: Number,
     },
+    faculty: {
+      type: String,
+      trim: true,
+      default: 'Khoa Công nghệ Thông tin',
+      index: true,
+    },
     category: {
       type: String,
       required: true,
       trim: true,
+      index: true,
+    },
+    bookType: {
+      type: String,
+      enum: [
+        'TEXTBOOK',
+        'LECTURE_NOTES',
+        'LAB_MANUAL',
+        'THESIS',
+        'RESEARCH_PAPER',
+        'STANDARD',
+        'REFERENCE',
+      ],
+      default: 'TEXTBOOK',
       index: true,
     },
     keywords: {

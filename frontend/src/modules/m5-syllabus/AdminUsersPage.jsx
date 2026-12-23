@@ -253,30 +253,28 @@ export default function AdminUsersPage() {
             }}
           />
           <Select
-            allowClear
-            placeholder="Lọc theo vai trò"
-            className="w-44!"
-            value={role || undefined}
+            className="w-48!"
+            value={role}
             onChange={(v) => {
               setRole(v || '');
               setPage(1);
             }}
             options={[
+              { label: 'Tất cả vai trò', value: '' },
               { label: 'Reader', value: 'READER' },
               { label: 'Thủ thư (LIBRARIAN)', value: 'LIBRARIAN' },
               { label: 'Quản trị (ADMIN)', value: 'ADMIN' },
             ]}
           />
           <Select
-            allowClear
-            placeholder="Trạng thái"
-            className="w-40!"
-            value={status || undefined}
+            className="w-44!"
+            value={status}
             onChange={(v) => {
               setStatus(v || '');
               setPage(1);
             }}
             options={[
+              { label: 'Tất cả trạng thái', value: '' },
               { label: 'Hoạt động', value: 'ACTIVE' },
               { label: 'Tạm khóa', value: 'SUSPENDED' },
             ]}

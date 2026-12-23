@@ -42,6 +42,7 @@ import {
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
 import BookCoverArt from '../../shared/components/BookCoverArt';
+import { useAuth } from '../../shared/context/AuthContext';
 import { useThemeMode } from '../../shared/context/ThemeContext';
 
 const { Title, Text } = Typography;
@@ -114,6 +115,7 @@ function formatDynamicCell(value) {
 }
 
 export default function AnalyticsDashboardPage() {
+  const { user } = useAuth();
   const { isDark } = useThemeMode();
   const [days, setDays] = useState(14);
   const [exportingCsv, setExportingCsv] = useState(false);
@@ -137,27 +139,29 @@ export default function AnalyticsDashboardPage() {
     setExportingCsv(true);
     try {
       const resData = await axiosClient.get('/admin/analytics/export-csv', {
-        params: { type },
+        params: { type, format: 'xlsx' },
         responseType: 'blob',
       });
       const blob =
         resData instanceof Blob
           ? resData
-          : new Blob([resData], { type: 'text/csv;charset=utf-8;' });
+          : new Blob([resData], {
+              type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            });
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
       link.href = url;
       link.setAttribute(
         'download',
-        `smartlib-${type}-${dayjs().format('YYYYMMDD-HHmm')}.csv`
+        `smartlib-${type}-${dayjs().format('YYYYMMDD-HHmm')}.xlsx`
       );
       document.body.appendChild(link);
       link.click();
       link.remove();
       setTimeout(() => URL.revokeObjectURL(url), 500);
-      message.success(`Đã xuất báo cáo: ${CSV_EXPORT_LABELS[type] || type} (.csv)`);
+      message.success(`Đã xuất báo cáo Excel: ${CSV_EXPORT_LABELS[type] || type} (.xlsx)`);
     } catch (err) {
-      message.error(err?.message || 'Không thể xuất báo cáo CSV. Vui lòng thử lại.');
+      message.error(err?.message || 'Không thể xuất báo cáo Excel. Vui lòng thử lại.');
     } finally {
       setExportingCsv(false);
     }
@@ -230,24 +234,28 @@ export default function AnalyticsDashboardPage() {
   const csvMenuItems = [
     {
       key: 'restock',
-      label: 'Dự toán mua bổ sung sách (.csv)',
+      label: 'Dự toán mua bổ sung sách (.xlsx)',
       icon: <ShoppingCartOutlined />,
     },
     {
       key: 'fines',
-      label: 'Sổ phạt & công nợ (.csv)',
+      label: 'Sổ phạt & công nợ (.xlsx)',
       icon: <WalletOutlined />,
     },
     {
       key: 'overdue',
-      label: 'Danh sách sách quá hạn (.csv)',
+      label: 'Danh sách sách quá hạn (.xlsx)',
       icon: <WarningOutlined />,
     },
-    {
-      key: 'audit',
-      label: 'Nhật ký kiểm toán hệ thống (.csv)',
-      icon: <AuditOutlined />,
-    },
+    ...(user?.role === 'ADMIN'
+      ? [
+          {
+            key: 'audit',
+            label: 'Nhật ký kiểm toán hệ thống (.xlsx)',
+            icon: <AuditOutlined />,
+          },
+        ]
+      : []),
   ];
 
   const cardClass = 'shadow-none border-slate-200 dark:border-slate-700 rounded-lg h-full';
@@ -291,13 +299,6 @@ export default function AnalyticsDashboardPage() {
             ]}
           />
 
-          <Button
-            icon={<SearchOutlined />}
-            onClick={() => setShowNl((prev) => !prev)}
-          >
-            Tra cứu số liệu
-          </Button>
-
           <Dropdown
             menu={{
               items: csvMenuItems,
@@ -307,7 +308,7 @@ export default function AnalyticsDashboardPage() {
             disabled={exportingCsv}
           >
             <Button icon={<DownloadOutlined />} loading={exportingCsv}>
-              Xuất báo cáo (.CSV)
+              Xuất báo cáo Excel (.xlsx)
               <DownOutlined className="text-[11px] ml-1" />
             </Button>
           </Dropdown>
@@ -413,116 +414,9 @@ export default function AnalyticsDashboardPage() {
         </Col>
       </Row>
 
-      {/* Natural-Language Librarian Query Card (collapsed by default) */}
-      {showNl && (
-      <Card
-        className={cardClass}
-        title={
-          <Space>
-            <SearchOutlined className="text-slate-500" />
-            <span>Tra cứu số liệu nâng cao</span>
-          </Space>
-        }
-        extra={
-          nlResult ? (
-            <Button
-              size="small"
-              type="text"
-              onClick={() => {
-                setNlResult(null);
-                setNlError(null);
-              }}
-            >
-              Xóa kết quả
-            </Button>
-          ) : null
-        }
-      >
-        <div className="space-y-3">
-          <Input.Search
-            size="large"
-            allowClear
-            prefix={<SearchOutlined className="text-slate-400" />}
-            placeholder="Nhập câu hỏi tra cứu số liệu thư viện (VD: sách quá hạn, dự báo mua thêm, thiếu ISBN...)"
-            enterButton="Tra cứu"
-            value={nlInput}
-            onChange={(e) => setNlInput(e.target.value)}
-            onSearch={(val) => handleNaturalQuery(val)}
-            loading={nlLoading}
-          />
-
-          <div className="flex flex-wrap items-center gap-2">
-            <Text type="secondary" className="text-xs">
-              Gợi ý nhanh:
-            </Text>
-            {SAMPLE_NL_PROMPTS.map((prompt) => (
-              <Tag
-                key={prompt}
-                color="geekblue"
-                className="cursor-pointer m-0! px-2.5 py-0.5 rounded-full hover:opacity-85 transition-opacity"
-                onClick={() => handleNaturalQuery(prompt)}
-              >
-                {prompt}
-              </Tag>
-            ))}
-          </div>
-
-          {nlError && (
-            <Alert
-              type="error"
-              showIcon
-              closable
-              onClose={() => setNlError(null)}
-              message={nlError}
-            />
-          )}
-
-          {nlResult && (
-            <div className="pt-2 space-y-3 border-t border-slate-200 dark:border-slate-700">
-              <div className="flex flex-wrap items-center gap-2">
-                {nlResult.interpretedQuery && (
-                  <Tag color="geekblue" className="m-0!">
-                    Diễn giải: {nlResult.interpretedQuery}
-                  </Tag>
-                )}
-                <Tag color="green" className="m-0!">
-                  Khớp {nlResult.totalMatched ?? nlRows.length} bản ghi
-                </Tag>
-                {nlResult.topicKeyword && (
-                  <Tag color="purple" className="m-0!">
-                    Chủ đề: {nlResult.topicKeyword}
-                  </Tag>
-                )}
-              </div>
-
-              {nlResult.answerMarkdown && (
-                <div className={`p-3.5 rounded-lg border ${neutralBoxClass}`}>
-                  <div className="text-sm leading-relaxed [&_p]:my-1 [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_strong]:font-semibold">
-                    <ReactMarkdown>{nlResult.answerMarkdown}</ReactMarkdown>
-                  </div>
-                </div>
-              )}
-
-              {nlColumns.length > 0 && (
-                <Table
-                  rowKey={(r, i) => r._id || r.id || i}
-                  size="small"
-                  scroll={{ x: 'max-content' }}
-                  pagination={{ pageSize: 6 }}
-                  dataSource={nlRows}
-                  columns={nlColumns}
-                  locale={{ emptyText: 'Không có bản ghi dữ liệu phù hợp' }}
-                />
-              )}
-            </div>
-          )}
-        </div>
-      </Card>
-      )}
-
-      {/* Quantitative Restock Forecast & M4 AI Quality Stats */}
+      {/* Quantitative Restock Forecast */}
       <Row gutter={[16, 16]}>
-        <Col xs={24} lg={16}>
+        <Col xs={24}>
           <Card
             className={cardClass}
             title={
@@ -560,7 +454,7 @@ export default function AnalyticsDashboardPage() {
                   render: (val, rec) => (
                     <div className="min-w-[180px]">
                       <div className="flex items-center gap-2 mb-1">
-                        <BookCoverArt variant="mini" title={val} category={rec.category} />
+                        <BookCoverArt variant="mini" title={val} category={rec.category} coverUrl={rec.coverUrl} />
                         <Text strong className="text-xs block">
                           {val}
                         </Text>
@@ -653,145 +547,6 @@ export default function AnalyticsDashboardPage() {
           </Card>
         </Col>
 
-        <Col xs={24} lg={8}>
-          <Card
-            className={cardClass}
-            title={
-              <Space>
-                <RobotOutlined className="text-slate-500 dark:text-slate-400" />
-                <span>Chất lượng hỗ trợ AI</span>
-              </Space>
-            }
-          >
-            <div className="flex flex-col items-center justify-center py-1">
-              {aiTotalRated === 0 ? (
-                <div className="h-32 flex items-center justify-center">
-                  <Empty
-                    image={Empty.PRESENTED_IMAGE_SIMPLE}
-                    description={<span className="text-xs">Chưa có lượt đánh giá</span>}
-                  />
-                </div>
-              ) : (
-                <Progress
-                  type="dashboard"
-                  size={136}
-                  percent={Math.round(aiSatisfactionRate)}
-                  strokeColor={
-                    aiSatisfactionRate >= 80
-                      ? '#10b981'
-                      : aiSatisfactionRate >= 50
-                        ? '#f59e0b'
-                        : '#ef4444'
-                  }
-                  format={() => (
-                    <div className="flex flex-col items-center">
-                      <span className="text-xl font-bold">
-                        {Number.isInteger(aiSatisfactionRate)
-                          ? `${aiSatisfactionRate}%`
-                          : `${aiSatisfactionRate.toFixed(1)}%`}
-                      </span>
-                      <span className="text-[11px] text-slate-500 dark:text-slate-400">
-                        Hài lòng
-                      </span>
-                    </div>
-                  )}
-                />
-              )}
-              <Text type="secondary" className="text-xs -mt-1">
-                {aiTotalRated > 0
-                  ? `Dựa trên ${aiTotalRated} lượt đánh giá phản hồi`
-                  : 'Chưa có lượt đánh giá phản hồi nào'}
-              </Text>
-            </div>
-
-            <Row gutter={10} className="my-3">
-              <Col span={12}>
-                <div className={`p-2.5 rounded-lg border text-center ${emeraldBoxClass}`}>
-                  <div
-                    className={`text-xs flex items-center justify-center gap-1 ${
-                      isDark ? 'text-emerald-300' : 'text-emerald-700 dark:text-emerald-300'
-                    }`}
-                  >
-                    <LikeOutlined />
-                    <span>Hài lòng</span>
-                  </div>
-                  <div
-                    className={`text-lg font-bold mt-0.5 ${
-                      isDark ? 'text-emerald-400' : 'text-emerald-600 dark:text-emerald-400'
-                    }`}
-                  >
-                    {aiUpCount}
-                  </div>
-                </div>
-              </Col>
-              <Col span={12}>
-                <div className={`p-2.5 rounded-lg border text-center ${redBoxClass}`}>
-                  <div
-                    className={`text-xs flex items-center justify-center gap-1 ${
-                      isDark ? 'text-red-300' : 'text-red-700 dark:text-red-300'
-                    }`}
-                  >
-                    <DislikeOutlined />
-                    <span>Chưa hài lòng</span>
-                  </div>
-                  <div
-                    className={`text-lg font-bold mt-0.5 ${
-                      isDark ? 'text-red-400' : 'text-red-600 dark:text-red-400'
-                    }`}
-                  >
-                    {aiDownCount}
-                  </div>
-                </div>
-              </Col>
-            </Row>
-
-            <div className={`p-2.5 rounded-lg border mb-3 ${neutralBoxClass}`}>
-              <Row gutter={8}>
-                <Col span={12}>
-                  <Statistic
-                    title={<span className="text-xs">Phiên hỏi đáp AI</span>}
-                    value={aiTotalSessions}
-                    valueStyle={{ fontSize: 18 }}
-                  />
-                </Col>
-                <Col span={12}>
-                  <Statistic
-                    title={<span className="text-xs">Câu trả lời AI</span>}
-                    value={aiTotalAssistantMessages}
-                    valueStyle={{ fontSize: 18 }}
-                  />
-                </Col>
-              </Row>
-            </div>
-
-            <div>
-              <Text
-                strong
-                className="text-xs uppercase text-slate-500 dark:text-slate-400 block mb-2"
-              >
-                Phân loại phản hồi lỗi
-              </Text>
-              {aiIssueBreakdown.length === 0 ? (
-                <Text type="secondary" className="text-xs">
-                  Chưa ghi nhận phản hồi báo lỗi nào.
-                </Text>
-              ) : (
-                <div className="flex flex-wrap gap-1.5">
-                  {aiIssueBreakdown.map((item) => (
-                    <Tag
-                      key={item.issueType}
-                      color={AI_ISSUE_COLORS[item.issueType] || 'default'}
-                      className="m-0!"
-                    >
-                      {AI_ISSUE_LABELS[item.issueType] || item.issueType}:{' '}
-                      <strong>{item.count}</strong>
-                    </Tag>
-                  ))}
-                </div>
-              )}
-            </div>
-          </Card>
-        </Col>
       </Row>
 
       {/* Loan Circulation Trend & Top Borrowed Books */}
@@ -858,7 +613,7 @@ export default function AnalyticsDashboardPage() {
                   <div key={b._id} className="space-y-1">
                     <div className="flex items-center justify-between gap-2 text-xs">
                       <div className="flex items-center gap-2 min-w-0 flex-1">
-                        <BookCoverArt variant="mini" title={b.title} category={b.category} />
+                        <BookCoverArt variant="mini" title={b.title} category={b.category} coverUrl={b.coverUrl} />
                         <Text strong className="truncate">
                           {idx + 1}. {b.title}
                         </Text>
@@ -911,7 +666,7 @@ export default function AnalyticsDashboardPage() {
                   render: (val, rec) => (
                     <div>
                       <div className="flex items-center gap-2 mb-1">
-                        <BookCoverArt variant="mini" title={val} category={rec.category} />
+                        <BookCoverArt variant="mini" title={val} category={rec.category} coverUrl={rec.coverUrl} />
                         <Text strong className="text-xs block">
                           {val}
                         </Text>

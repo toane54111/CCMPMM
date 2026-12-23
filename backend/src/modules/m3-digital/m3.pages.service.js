@@ -190,7 +190,7 @@ function buildWatermarkContent(user, isPreviewOnly) {
   const timeText = formatWatermarkTime();
   if (!user) {
     return {
-      primary: 'SmartLib AI - Xem truc tuyen',
+      primary: 'SmartLib AI - Xem truoc',
       secondary: timeText,
     };
   }

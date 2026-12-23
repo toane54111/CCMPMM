@@ -594,6 +594,7 @@ export default function SyllabusMatcherPage() {
                                   variant="mini"
                                   title={rec.matchedTitle}
                                   category={rec.matchedCategory}
+                                  coverUrl={rec.coverUrl}
                                 />
                                 <Text strong className="text-base text-slate-900">
                                   {rec.matchedTitle}
@@ -700,7 +701,7 @@ export default function SyllabusMatcherPage() {
                                       className="p-2.5 rounded-lg bg-white border border-emerald-200 flex items-center justify-between gap-2"
                                     >
                                       <div className="min-w-0 flex items-center gap-2">
-                                        <BookCoverArt variant="mini" title={sub.title} />
+                                        <BookCoverArt variant="mini" title={sub.title} coverUrl={sub.coverUrl} />
                                         <div
                                           className="text-xs font-semibold text-slate-800 truncate cursor-pointer hover:text-indigo-600"
                                           onClick={() => navigate(`/books/${sub.bookTitleId}`)}

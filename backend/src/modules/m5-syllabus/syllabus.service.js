@@ -792,6 +792,7 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
         substituteBooks = rankedSubs.slice(0, 2).map((s) => ({
           bookTitleId: s.item._id,
           title: s.item.title,
+          coverUrl: s.item.coverUrl || '',
           availableCopies: s.item.availableCopies || 0,
           shelfLocationLabel: formatShelfLocation(s.item.defaultShelfLocation),
         }));
@@ -801,6 +802,8 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
         bookTitleId: cand.bookTitleId,
         digitalDocumentId,
         matchedTitle: cand.matchedTitle,
+        matchedCategory: book?.category || '',
+        coverUrl: book?.coverUrl || '',
         matchSource: cand.matchSource,
         relevantWeeks: cand.relevantWeeks,
         relevanceScore: cand.relevanceScore,
@@ -813,10 +816,13 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
       });
     } else if (cand.digitalDocumentId) {
       const doc = docByIdMap.get(String(cand.digitalDocumentId));
+      const linkedBook = doc?.linkedBookTitleId ? bookMap.get(String(doc.linkedBookTitleId)) : null;
       matchedRecommendations.push({
         bookTitleId: null,
         digitalDocumentId: cand.digitalDocumentId,
         matchedTitle: doc?.title || cand.matchedTitle,
+        matchedCategory: doc?.category || linkedBook?.category || '',
+        coverUrl: linkedBook?.coverUrl || '',
         matchSource: cand.matchSource,
         relevantWeeks: cand.relevantWeeks,
         relevanceScore: cand.relevanceScore,
@@ -860,16 +866,55 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
   return analysis.toObject();
 }
 
+async function enrichSyllabusCoverUrls(analyses) {
+  const list = Array.isArray(analyses) ? analyses : [analyses];
+  const bookIds = new Set();
+  for (const a of list) {
+    for (const rec of a?.matchedRecommendations || []) {
+      if (rec.bookTitleId) bookIds.add(String(rec.bookTitleId));
+      for (const sub of rec.substituteBooks || []) {
+        if (sub.bookTitleId) bookIds.add(String(sub.bookTitleId));
+      }
+    }
+  }
+  if (bookIds.size === 0) return analyses;
+
+  const books = await BookTitle.find({ _id: { $in: Array.from(bookIds) } })
+    .select('_id category coverUrl')
+    .lean();
+  const bMap = new Map(books.map((b) => [String(b._id), b]));
+
+  for (const a of list) {
+    for (const rec of a?.matchedRecommendations || []) {
+      if (rec.bookTitleId) {
+        const b = bMap.get(String(rec.bookTitleId));
+        if (b) {
+          if (!rec.coverUrl && b.coverUrl) rec.coverUrl = b.coverUrl;
+          if (!rec.matchedCategory && b.category) rec.matchedCategory = b.category;
+        }
+      }
+      for (const sub of rec.substituteBooks || []) {
+        if (sub.bookTitleId) {
+          const sb = bMap.get(String(sub.bookTitleId));
+          if (sb && !sub.coverUrl && sb.coverUrl) sub.coverUrl = sb.coverUrl;
+        }
+      }
+    }
+  }
+  return analyses;
+}
+
 async function getSyllabusHistory(user, { scope = 'mine', limit = 20 } = {}) {
   const isStaff = ['ADMIN', 'LIBRARIAN'].includes(user.role);
   const filter = scope === 'all' && isStaff ? {} : { userId: user._id };
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
-  return SyllabusAnalysis.find(filter)
+  const list = await SyllabusAnalysis.find(filter)
     .sort({ createdAt: -1 })
     .limit(safeLimit)
     .populate('userId', 'fullName studentCode role')
     .lean();
+  return enrichSyllabusCoverUrls(list);
 }
 
 async function getSyllabusById(id, user) {
@@ -887,6 +932,7 @@ async function getSyllabusById(id, user) {
     throw new AppError('Bạn không có quyền xem bản phân tích đề cương này', 403, 'FORBIDDEN');
   }
 
+  await enrichSyllabusCoverUrls(analysis);
   return analysis;
 }
 

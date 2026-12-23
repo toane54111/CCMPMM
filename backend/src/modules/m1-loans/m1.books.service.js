@@ -11,6 +11,7 @@ const { AppError } = require('../../shared/utils/apiResponse');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
 const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
 const { normalizeText, tokenize, hybridRankItems } = require('../../shared/services/vectorSearch.service');
+const { inferFacultyFromCategory, inferBookTypeFromTitle, VALID_BOOK_TYPES } = require('../../shared/utils/academicTaxonomy');
 const { syncBookTitleCounts } = require('./m1.helpers');
 
 function computeMissingFields(book = {}) {
@@ -31,6 +32,7 @@ function buildBookEmbeddingInput(data = {}) {
   const parts = [
     data.title || '',
     Array.isArray(data.authors) ? data.authors.join(' ') : '',
+    data.faculty || '',
     data.category || '',
     Array.isArray(data.keywords) ? data.keywords.join(' ') : '',
     data.description || '',
@@ -52,9 +54,48 @@ function resolveBookSort(sort = 'popular') {
   }
 }
 
+async function buildBookTaxonomy() {
+  const rows = await BookTitle.aggregate([
+    {
+      $group: {
+        _id: {
+          faculty: { $ifNull: ['$faculty', 'Khoa Công nghệ Thông tin'] },
+          category: '$category',
+        },
+      },
+    },
+  ]);
+
+  const facultySet = new Set();
+  const categorySet = new Set();
+  const taxonomyMap = {};
+
+  for (const r of rows) {
+    const cat = String(r?._id?.category || '').trim();
+    if (!cat) continue;
+    const fac = String(r?._id?.faculty || '').trim() || inferFacultyFromCategory(cat);
+    facultySet.add(fac);
+    categorySet.add(cat);
+    if (!taxonomyMap[fac]) taxonomyMap[fac] = [];
+    if (!taxonomyMap[fac].includes(cat)) taxonomyMap[fac].push(cat);
+  }
+
+  for (const fac of Object.keys(taxonomyMap)) {
+    taxonomyMap[fac].sort((a, b) => a.localeCompare(b, 'vi'));
+  }
+
+  return {
+    faculties: Array.from(facultySet).sort((a, b) => a.localeCompare(b, 'vi')),
+    categories: Array.from(categorySet).sort((a, b) => a.localeCompare(b, 'vi')),
+    taxonomy: taxonomyMap,
+  };
+}
+
 async function listBooks(query = {}) {
   const {
+    faculty,
     category,
+    bookType,
     availableOnly,
     missingMetadata,
     search,
@@ -64,8 +105,14 @@ async function listBooks(query = {}) {
   } = query;
 
   const filter = {};
+  if (faculty && faculty !== 'ALL') {
+    filter.faculty = faculty;
+  }
   if (category && category !== 'ALL') {
     filter.category = category;
+  }
+  if (bookType && bookType !== 'ALL' && VALID_BOOK_TYPES.has(String(bookType).toUpperCase())) {
+    filter.bookType = String(bookType).toUpperCase();
   }
   if (String(availableOnly).toLowerCase() === 'true') {
     filter.availableCopies = { $gt: 0 };
@@ -98,6 +145,7 @@ async function listBooks(query = {}) {
       { title: regex },
       { authors: regex },
       { isbn: regex },
+      { faculty: regex },
       { category: regex },
       { keywords: regex },
       { description: regex },
@@ -110,7 +158,7 @@ async function listBooks(query = {}) {
 
   const sortSpec = resolveBookSort(sort);
 
-  const [rawBooks, total, categories] = await Promise.all([
+  const [rawBooks, total, taxInfo] = await Promise.all([
     BookTitle.find(filter)
       .select('-embedding')
       .sort(sortSpec)
@@ -118,7 +166,7 @@ async function listBooks(query = {}) {
       .limit(limitNum)
       .lean(),
     BookTitle.countDocuments(filter),
-    BookTitle.distinct('category'),
+    buildBookTaxonomy(),
   ]);
 
   let items = rawBooks;
@@ -137,7 +185,7 @@ async function listBooks(query = {}) {
 
       const matched = allCandidates.filter((b) => {
         const haystack = normalizeText(
-          `${b.title} ${(b.authors || []).join(' ')} ${b.isbn || ''} ${b.category || ''} ${(b.keywords || []).join(' ')}`
+          `${b.title} ${(b.authors || []).join(' ')} ${b.isbn || ''} ${b.faculty || ''} ${b.category || ''} ${(b.keywords || []).join(' ')}`
         );
         return haystack.includes(normQ);
       });
@@ -152,7 +200,9 @@ async function listBooks(query = {}) {
           total: totalMatched,
           totalPages: Math.max(1, Math.ceil(totalMatched / limitNum)),
         },
-        categories: categories.filter(Boolean).sort(),
+        faculties: taxInfo.faculties,
+        categories: taxInfo.categories,
+        taxonomy: taxInfo.taxonomy,
       };
     }
   }
@@ -165,7 +215,9 @@ async function listBooks(query = {}) {
       total,
       totalPages: Math.max(1, Math.ceil(total / limitNum)),
     },
-    categories: categories.filter(Boolean).sort(),
+    faculties: taxInfo.faculties,
+    categories: taxInfo.categories,
+    taxonomy: taxInfo.taxonomy,
   };
 }
 
@@ -268,11 +320,25 @@ async function getBookDetail(bookId, currentUser = null) {
 }
 
 async function createBook(payload) {
-  const embeddingText = buildBookEmbeddingInput(payload);
+  const cleanFaculty =
+    String(payload.faculty || '').trim() ||
+    inferFacultyFromCategory(payload.category, payload.title);
+  const rawType = String(payload.bookType || '').trim().toUpperCase();
+  const cleanBookType = VALID_BOOK_TYPES.has(rawType)
+    ? rawType
+    : inferBookTypeFromTitle(payload.title, 'TEXTBOOK');
+
+  const finalPayload = {
+    ...payload,
+    faculty: cleanFaculty,
+    bookType: cleanBookType,
+  };
+
+  const embeddingText = buildBookEmbeddingInput(finalPayload);
   const embedding = embeddingText ? await embedText(embeddingText) : [];
 
   const created = await BookTitle.create({
-    ...payload,
+    ...finalPayload,
     embedding,
   });
 
@@ -476,7 +542,7 @@ async function lookupCopyByCode(rawCode) {
   }
 
   const copy = await BookCopy.findOne({ copyCode: code })
-    .populate('bookTitleId', 'title authors isbn category defaultShelfLocation')
+    .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
     .lean();
   if (!copy) {
     throw new AppError(`Không tìm thấy bản sao có mã ${code}`, 404, 'COPY_NOT_FOUND');
@@ -748,7 +814,27 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
   };
 }
 
-function parseCsvLine(line) {
+function detectCsvDelimiter(headerLine = '') {
+  let inQuotes = false;
+  const counts = { ',': 0, ';': 0, '\t': 0 };
+  for (let i = 0; i < headerLine.length; i += 1) {
+    const ch = headerLine[i];
+    if (ch === '"') {
+      if (inQuotes && headerLine[i + 1] === '"') {
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (!inQuotes && counts[ch] !== undefined) {
+      counts[ch] += 1;
+    }
+  }
+  if (counts['\t'] > counts[','] && counts['\t'] >= counts[';']) return '\t';
+  if (counts[';'] > counts[',']) return ';';
+  return ',';
+}
+
+function parseCsvLine(line, delimiter = ',') {
   const values = [];
   let current = '';
   let inQuotes = false;
@@ -761,7 +847,7 @@ function parseCsvLine(line) {
       } else {
         inQuotes = !inQuotes;
       }
-    } else if (ch === ',' && !inQuotes) {
+    } else if (ch === delimiter && !inQuotes) {
       values.push(current.trim());
       current = '';
     } else {
@@ -779,11 +865,19 @@ function parseBooksCsv(buffer) {
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
+
+  let explicitDelim = null;
+  if (lines.length > 0 && /^sep=.$/i.test(lines[0])) {
+    explicitDelim = lines[0].slice(4);
+    lines.shift();
+  }
+
   if (lines.length < 2) return [];
-  const headers = parseCsvLine(lines[0]).map((h) => h.toLowerCase().trim());
+  const delimiter = explicitDelim || detectCsvDelimiter(lines[0]);
+  const headers = parseCsvLine(lines[0], delimiter).map((h) => h.toLowerCase().trim());
   const rows = [];
   for (let i = 1; i < lines.length; i += 1) {
-    const cols = parseCsvLine(lines[i]);
+    const cols = parseCsvLine(lines[i], delimiter);
     const row = {};
     headers.forEach((h, idx) => {
       row[h] = cols[idx] !== undefined ? cols[idx] : '';
@@ -823,11 +917,14 @@ async function importBooksFromCsv(buffer) {
       }
     }
     try {
-      const authors = String(row.authors || row.author || '')
+      const authorRaw =
+        row.authors || row.author || row['tác giả'] || row['tac gia'] || '';
+      const authors = String(authorRaw)
         .split(/[;|]/)
         .map((s) => s.trim())
         .filter(Boolean);
-      const keywords = String(row.keywords || '')
+      const keywordRaw = row.keywords || row['từ khóa'] || row['tu khoa'] || '';
+      const keywords = String(keywordRaw)
         .split(/[;|]/)
         .map((s) => s.trim())
         .filter(Boolean);
@@ -835,17 +932,22 @@ async function importBooksFromCsv(buffer) {
         title,
         isbn,
         authors,
-        category: String(row.category || 'Chưa phân loại').trim() || 'Chưa phân loại',
-        publisher: String(row.publisher || '').trim(),
-        publishYear: Number(row.publishyear || row['publish_year'] || row.year) || undefined,
+        category:
+          String(row.category || row['danh mục'] || row['danh muc'] || 'Chưa phân loại').trim() ||
+          'Chưa phân loại',
+        publisher: String(row.publisher || row['nhà xuất bản'] || row['nha xuat ban'] || '').trim(),
+        publishYear:
+          Number(
+            row.publishyear || row['publish_year'] || row.year || row['năm xuất bản'] || row['nam xuat ban']
+          ) || undefined,
         language: String(row.language || 'vi').trim() || 'vi',
         keywords,
-        description: String(row.description || '').trim(),
+        description: String(row.description || row['mô tả'] || row['mo ta'] || '').trim(),
         defaultShelfLocation: {
-          floor: Number(row.floor) || 1,
-          zone: String(row.zone || 'Khu chung').trim() || 'Khu chung',
-          rack: String(row.rack || 'Kệ 01').trim() || 'Kệ 01',
-          shelf: String(row.shelf || 'Ngăn 1').trim() || 'Ngăn 1',
+          floor: Number(row.floor || row['tầng'] || row['tang']) || 1,
+          zone: String(row.zone || row['khu'] || 'Khu chung').trim() || 'Khu chung',
+          rack: String(row.rack || row['kệ'] || row['ke'] || 'Kệ 01').trim() || 'Kệ 01',
+          shelf: String(row.shelf || row['ngăn'] || row['ngan'] || 'Ngăn 1').trim() || 'Ngăn 1',
         },
       };
       const created = await createBook(payload);
@@ -855,7 +957,7 @@ async function importBooksFromCsv(buffer) {
         const count = Math.min(50, Math.max(1, Math.floor(copiesCount)));
         const condition = String(row.condition || 'NEW').trim().toUpperCase() || 'NEW';
         const borrowType = String(row.borrowType || 'CIRCULATING').trim().toUpperCase() || 'CIRCULATING';
-        const price = Math.max(1000, Number(row.price) || 0);
+        const price = Math.max(1000, Number(row.price || row['giá'] || row['giá bìa'] || row['gia']) || 0);
         await createBookCopies(created._id, { count, condition, borrowType, price });
       }
     } catch (err) {

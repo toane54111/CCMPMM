@@ -9,14 +9,23 @@ export const routes = [
   {
     path: '/catalog',
     element: <CatalogPage />,
+    isPublic: true,
+    useLayout: true,
+    roles: ['READER'],
   },
   {
     path: '/books/:id',
     element: <BookDetailPage />,
+    isPublic: true,
+    useLayout: true,
+    roles: ['READER'],
   },
   {
     path: '/catalog/:id',
     element: <BookDetailPage />,
+    isPublic: true,
+    useLayout: true,
+    roles: ['READER'],
   },
   {
     path: '/my-loans',

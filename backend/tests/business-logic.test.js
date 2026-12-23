@@ -617,15 +617,30 @@ test('[T10] Digital Document serves watermarked page images only (no PDF stream/
     `Expected image/jpeg, got ${previewPage1.headers['content-type']}`
   );
   assert.equal(previewPage1.headers['x-preview-mode'], 'true');
-  assert.equal(previewPage1.headers['x-preview-page-limit'], '4');
+  assert.equal(previewPage1.headers['x-preview-page-limit'], '1');
   assert.ok(previewPage1.body.length > 1000, 'Expected non-empty JPEG page image');
   assert.equal(previewPage1.body[0], 0xff);
   assert.equal(previewPage1.body[1], 0xd8);
 
-  // Page beyond preview limit is blocked
-  const previewPage5 = await request(app).get(
-    `/api/v1/digital-docs/${uploadedDocId}/pages/5`
+  // Guest is limited to cover page 1 only
+  const guestPage2 = await request(app).get(
+    `/api/v1/digital-docs/${uploadedDocId}/pages/2`
   );
+  assert.equal(guestPage2.status, 401);
+  assert.equal(guestPage2.body.errorCode, 'GUEST_COVER_ONLY');
+
+  // Authenticated reader using preview mode gets previewPageLimit=4
+  const readerPreviewPage1 = await request(app)
+    .get(`/api/v1/digital-docs/${uploadedDocId}/pages/1?preview=1`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .buffer(true)
+    .parse(collectBinaryBody);
+  assert.equal(readerPreviewPage1.status, 200);
+  assert.equal(readerPreviewPage1.headers['x-preview-page-limit'], '4');
+
+  const previewPage5 = await request(app)
+    .get(`/api/v1/digital-docs/${uploadedDocId}/pages/5?preview=1`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
   assert.equal(previewPage5.status, 403);
   assert.equal(previewPage5.body.errorCode, 'PREVIEW_PAGE_LIMIT');
 
@@ -637,11 +652,11 @@ test('[T10] Digital Document serves watermarked page images only (no PDF stream/
   assert.ok(Array.isArray(previewText1.body.data.items) && previewText1.body.data.items.length > 0);
   assert.ok(previewText1.body.data.baseWidth > 0);
 
-  const previewText5 = await request(app).get(
-    `/api/v1/digital-docs/${uploadedDocId}/pages/5/text`
+  const guestText2 = await request(app).get(
+    `/api/v1/digital-docs/${uploadedDocId}/pages/2/text`
   );
-  assert.equal(previewText5.status, 403);
-  assert.equal(previewText5.body.errorCode, 'PREVIEW_PAGE_LIMIT');
+  assert.equal(guestText2.status, 401);
+  assert.equal(guestText2.body.errorCode, 'GUEST_COVER_ONLY');
 
   // Duplicate SHA-256 upload blocked with 409 DUPLICATE_FILE
   const upDup = await request(app)
@@ -653,11 +668,16 @@ test('[T10] Digital Document serves watermarked page images only (no PDF stream/
   assert.equal(upDup.status, 409);
   assert.equal(upDup.body.errorCode, 'DUPLICATE_FILE');
 
-  // STREAM_ONLY doc blocks unauthenticated page access with 401
+  // Guest can view cover page 1 of any doc, but page 2 requires login
   const pageUnauth = await request(app).get(
     `/api/v1/digital-docs/${ctx.docs.osDoc._id}/pages/1`
   );
-  assert.equal(pageUnauth.status, 401);
+  assert.equal(pageUnauth.status, 200);
+  const pageUnauth2 = await request(app).get(
+    `/api/v1/digital-docs/${ctx.docs.osDoc._id}/pages/2`
+  );
+  assert.equal(pageUnauth2.status, 401);
+  assert.equal(pageUnauth2.body.errorCode, 'GUEST_COVER_ONLY');
 
   // Authenticated reader receives only a JPEG page image (never application/pdf)
   const authPage = await request(app)

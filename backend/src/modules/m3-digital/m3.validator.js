@@ -19,8 +19,19 @@ const docPageParamSchema = z.object({
 
 const optionalDateSchema = z.union([z.null(), z.literal(''), z.coerce.date()]).optional();
 
+const DOC_TYPE_ENUM = z.enum([
+  'TEXTBOOK',
+  'THESIS',
+  'LECTURE_NOTES',
+  'REFERENCE',
+  'LAB_MANUAL',
+  'RESEARCH_PAPER',
+  'STANDARD',
+]);
+
 const listDocsQuerySchema = z.object({
-  docType: z.enum(['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE']).optional(),
+  docType: DOC_TYPE_ENUM.optional(),
+  faculty: z.string().trim().optional(),
   category: z.string().trim().optional(),
   accessLevel: z.enum(['PUBLIC_PREVIEW', 'STREAM_ONLY']).optional(),
   search: z.string().trim().optional(),
@@ -54,7 +65,8 @@ const updateProgressSchema = z.object({
 const createDocBodySchema = z.object({
   title: z.string().trim().min(2, 'Tiêu đề tài liệu phải có ít nhất 2 ký tự').max(300),
   authors: z.any().optional(),
-  docType: z.enum(['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE']).default('TEXTBOOK'),
+  docType: DOC_TYPE_ENUM.default('TEXTBOOK'),
+  faculty: z.string().trim().max(140).optional().default(''),
   category: z.string().trim().min(1, 'Vui lòng nhập danh mục tài liệu').max(120),
   publishYear: z
     .union([z.null(), z.literal(''), z.coerce.number().int().min(1900).max(2100)])
@@ -81,7 +93,8 @@ const createDocBodySchema = z.object({
 const updateDocBodySchema = z.object({
   title: z.string().trim().min(2, 'Tiêu đề tài liệu phải có ít nhất 2 ký tự').max(300).optional(),
   authors: z.any().optional(),
-  docType: z.enum(['TEXTBOOK', 'THESIS', 'LECTURE_NOTES', 'REFERENCE']).optional(),
+  docType: DOC_TYPE_ENUM.optional(),
+  faculty: z.string().trim().max(140).optional(),
   category: z.string().trim().min(1, 'Vui lòng nhập danh mục tài liệu').max(120).optional(),
   publishYear: z
     .union([z.null(), z.literal(''), z.coerce.number().int().min(1900).max(2100)])

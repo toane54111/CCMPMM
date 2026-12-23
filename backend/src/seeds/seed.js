@@ -15,11 +15,16 @@ const {
   LoanItem,
   FineLedger,
   DigitalDocument,
+  ReadingProgress,
   DocumentChunk,
+  AiReadingSession,
   SyllabusAnalysis,
+  Notification,
+  AuditLog,
 } = require('../models');
 const { embedText } = require('../shared/services/aiProvider.service');
 const { formatLocalDate } = require('../shared/utils/datePolicy');
+const { seedUteExpansion } = require('./uteExpansion.seed');
 
 let triggerDocumentIngestion = null;
 try {
@@ -490,6 +495,7 @@ function buildBookCatalogSeed() {
     // --- Công nghệ Thông tin (6) ---
     {
       isbn: '9786040001016',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/01-CongNgheThongTin/cover-9786040001016.jpg',
       title: 'Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn',
       authors: ['PGS.TS. Nguyễn Văn An', 'TS. Trần Minh Khoa'],
       publisher: 'NXB Đại học Quốc gia',
@@ -506,6 +512,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9780133591620',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/01-CongNgheThongTin/cover-9780133591620.jpg',
       title: 'Operating System Concepts (Silberschatz)',
       authors: ['Abraham Silberschatz', 'Peter B. Galvin', 'Greg Gagne'],
       publisher: 'Wiley',
@@ -521,6 +528,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9780133594140',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/01-CongNgheThongTin/cover-9780133594140.jpg',
       title: 'Modern Operating Systems — Nguyên lý Hệ điều hành Hiện đại',
       authors: ['Andrew S. Tanenbaum', 'Herbert Bos'],
       publisher: 'Pearson',
@@ -535,6 +543,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040001047',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/01-CongNgheThongTin/cover-9786040001047.jpg',
       title: 'Kiến trúc Máy tính & Hợp ngữ x86/ARM',
       authors: ['TS. Phạm Văn Hùng'],
       publisher: 'NXB Bách Khoa',
@@ -549,6 +558,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9780262046305',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/01-CongNgheThongTin/cover-9780262046305.jpg',
       title: 'Introduction to Algorithms (CLRS)',
       authors: ['Thomas H. Cormen', 'Charles E. Leiserson', 'Ronald L. Rivest'],
       publisher: 'MIT Press',
@@ -564,6 +574,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040001061',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/01-CongNgheThongTin/cover-9786040001061.jpg',
       title: 'Cấu trúc Dữ liệu & Giải thuật Ứng dụng với C++/Python',
       authors: ['ThS. Nguyễn Đức Minh'],
       publisher: 'NXB Khoa học Tự nhiên',
@@ -580,6 +591,7 @@ function buildBookCatalogSeed() {
     // --- Kỹ thuật Phần mềm (6) ---
     {
       isbn: '9786040002020',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/02-KyThuatPhanMem/cover-9786040002020.jpg',
       title: 'Giáo trình Công nghệ Phần mềm Mới & Kiến trúc Microservices',
       authors: ['PGS.TS. Lê Hoàng Nam', 'ThS. Phạm Quốc Bảo'],
       publisher: 'NXB Đại học Quốc gia',
@@ -594,6 +606,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9780134494166',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/02-KyThuatPhanMem/cover-9780134494166.jpg',
       title: 'Clean Architecture: Cẩm nang Cấu trúc & Thiết kế Phần mềm',
       authors: ['Robert C. Martin'],
       publisher: 'Prentice Hall',
@@ -608,6 +621,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9780132350884',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/02-KyThuatPhanMem/cover-9780132350884.jpg',
       title: 'Clean Code: Mã sạch trong Lập trình Hướng đối tượng',
       authors: ['Robert C. Martin'],
       publisher: 'Prentice Hall',
@@ -622,6 +636,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9780321125217',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/02-KyThuatPhanMem/cover-9780321125217.jpg',
       title: 'Domain-Driven Design: Xử lý Phức tạp trong Thiết kế Phần mềm',
       authors: ['Eric Evans'],
       publisher: 'Addison-Wesley',
@@ -636,6 +651,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040002051',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/02-KyThuatPhanMem/cover-9786040002051.jpg',
       title: 'Kiểm thử Phần mềm Tự động & Đảm bảo Chất lượng (QA/QC)',
       authors: ['TS. Võ Thị Thu Hà'],
       publisher: 'NXB Thông tin & Truyền thông',
@@ -650,6 +666,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040002068',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/02-KyThuatPhanMem/cover-9786040002068.jpg',
       title: 'Phát triển Ứng dụng Web MERN Stack & Realtime Socket.IO',
       authors: ['ThS. Trần Gia Huy'],
       publisher: 'NXB Giáo dục',
@@ -666,6 +683,7 @@ function buildBookCatalogSeed() {
     // --- Cơ sở Dữ liệu (6) ---
     {
       isbn: '9786040003034',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/03-CoSoDuLieu/cover-9786040003034.jpg',
       title: 'Cơ sở Dữ liệu Phân tán & Giao dịch ACID',
       authors: ['TS. Đặng Minh Tuấn'],
       publisher: 'NXB Đại học Quốc gia',
@@ -680,6 +698,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9781449373320',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/03-CoSoDuLieu/cover-9781449373320.jpg',
       title: 'Designing Data-Intensive Applications (DDIA)',
       authors: ['Martin Kleppmann'],
       publisher: "O'Reilly Media",
@@ -694,6 +713,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040003058',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/03-CoSoDuLieu/cover-9786040003058.jpg',
       title: 'Hệ quản trị Cơ sở Dữ liệu Quan hệ & Tối ưu SQL',
       authors: ['PGS.TS. Bùi Văn Long'],
       publisher: 'NXB Bách Khoa',
@@ -708,6 +728,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040003065',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/03-CoSoDuLieu/cover-9786040003065.jpg',
       title: 'NoSQL & MongoDB trong Ứng dụng Quy mô Lớn',
       authors: ['ThS. Nguyễn Hoàng Phúc'],
       publisher: 'NXB Thông tin & Truyền thông',
@@ -722,6 +743,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040003072',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/03-CoSoDuLieu/cover-9786040003072.jpg',
       title: 'Kho Dữ liệu (Data Warehouse) & Phân tích Dữ liệu Lớn',
       authors: ['TS. Trịnh Quang Vinh'],
       publisher: 'NXB Đại học Quốc gia',
@@ -736,6 +758,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040003089',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/03-CoSoDuLieu/cover-9786040003089.jpg',
       title: 'Kỹ thuật Dữ liệu Hiện đại & Stream Processing với Kafka',
       authors: ['ThS. Đỗ Thành Đạt'],
       publisher: 'NXB Khoa học Kỹ thuật',
@@ -752,6 +775,7 @@ function buildBookCatalogSeed() {
     // --- Trí tuệ Nhân tạo (6) ---
     {
       isbn: '9786040004048',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/04-TriTueNhanTao/cover-9786040004048.jpg',
       title: 'Trí tuệ Nhân tạo & Kiến trúc RAG Trích dẫn Trang',
       authors: ['TS. Nguyễn Thị Mai Lan', 'ThS. Hoàng Anh Vũ'],
       publisher: 'NXB Đại học Quốc gia',
@@ -766,6 +790,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9780134610993',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/04-TriTueNhanTao/cover-9780134610993.jpg',
       title: 'Artificial Intelligence: A Modern Approach',
       authors: ['Stuart Russell', 'Peter Norvig'],
       publisher: 'Pearson',
@@ -780,6 +805,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9781098125974',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/04-TriTueNhanTao/cover-9781098125974.jpg',
       title: 'Hands-On Machine Learning with Scikit-Learn, Keras & TensorFlow',
       authors: ['Aurélien Géron'],
       publisher: "O'Reilly Media",
@@ -794,6 +820,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040004079',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/04-TriTueNhanTao/cover-9786040004079.jpg',
       title: 'Xử lý Ngôn ngữ Tự nhiên (NLP) & Mô hình Transformer',
       authors: ['PGS.TS. Ngô Minh Quân'],
       publisher: 'NXB Bách Khoa',
@@ -808,6 +835,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040004086',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/04-TriTueNhanTao/cover-9786040004086.jpg',
       title: 'Thị giác Máy tính (Computer Vision) & Nhận diện Ảnh',
       authors: ['TS. Lương Đình Khôi'],
       publisher: 'NXB Khoa học Tự nhiên',
@@ -822,6 +850,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040004093',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/04-TriTueNhanTao/cover-9786040004093.jpg',
       title: 'Toán học cho Học máy (Linear Algebra, Calculus & Probability)',
       authors: ['PGS.TS. Vũ Hải Đăng'],
       publisher: 'NXB Giáo dục',
@@ -838,6 +867,7 @@ function buildBookCatalogSeed() {
     // --- Mạng máy tính (6) ---
     {
       isbn: '9780136681557',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/05-MangMayTinh/cover-9780136681557.jpg',
       title: 'Computer Networking: A Top-Down Approach',
       authors: ['James F. Kurose', 'Keith W. Ross'],
       publisher: 'Pearson',
@@ -852,6 +882,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040005021',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/05-MangMayTinh/cover-9786040005021.jpg',
       title: 'Giáo trình Mạng máy tính & Giao thức TCP/IP Cơ bản',
       authors: ['TS. Nguyễn Hữu Thắng'],
       publisher: 'NXB Bách Khoa',
@@ -866,6 +897,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040005038',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/05-MangMayTinh/cover-9786040005038.jpg',
       title: 'An toàn & Bảo mật Hệ thống Thông tin (Cybersecurity)',
       authors: ['PGS.TS. Phan Trọng Nghĩa'],
       publisher: 'NXB Thông tin & Truyền thông',
@@ -880,6 +912,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040005045',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/05-MangMayTinh/cover-9786040005045.jpg',
       title: 'Điện toán Đám mây (Cloud Computing) & Container Docker/Kubernetes',
       authors: ['ThS. Lý Minh Tuấn'],
       publisher: 'NXB Khoa học Kỹ thuật',
@@ -894,6 +927,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040005052',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/05-MangMayTinh/cover-9786040005052.jpg',
       title: 'Quản trị Hệ thống Linux & Mạng Doanh nghiệp',
       authors: ['KS. Phạm Ngọc Sơn'],
       publisher: 'NXB Giáo dục',
@@ -908,6 +942,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040005069',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/05-MangMayTinh/cover-9786040005069.jpg',
       title: 'Internet of Things (IoT) & Truyền thông Không dây',
       authors: ['TS. Huỳnh Tấn Phát'],
       publisher: 'NXB Đại học Quốc gia',
@@ -924,6 +959,7 @@ function buildBookCatalogSeed() {
     // --- Kinh tế & Quản trị (6) ---
     {
       isbn: '9786040006011',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/06-KinhTeQuanTri/cover-9786040006011.jpg',
       title: 'Kinh tế học Vi mô (Microeconomics)',
       authors: ['N. Gregory Mankiw'],
       publisher: 'NXB Hồng Đức',
@@ -938,6 +974,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040006028',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/06-KinhTeQuanTri/cover-9786040006028.jpg',
       title: 'Kinh tế học Vĩ mô (Macroeconomics)',
       authors: ['N. Gregory Mankiw'],
       publisher: 'NXB Hồng Đức',
@@ -952,6 +989,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040006035',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/06-KinhTeQuanTri/cover-9786040006035.jpg',
       title: 'Quản trị Dự án Công nghệ Thông tin',
       authors: ['TS. Trần Ngọc Bích'],
       publisher: 'NXB Kinh tế TP.HCM',
@@ -966,6 +1004,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040006042',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/06-KinhTeQuanTri/cover-9786040006042.jpg',
       title: 'Marketing Số (Digital Marketing) & Phân tích Hành vi Khách hàng',
       authors: ['ThS. Lê Minh Châu'],
       publisher: 'NXB Tài chính',
@@ -980,6 +1019,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040006059',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/06-KinhTeQuanTri/cover-9786040006059.jpg',
       title: 'Khởi nghiệp Tinh gọn (The Lean Startup)',
       authors: ['Eric Ries'],
       publisher: 'NXB Tổng hợp',
@@ -994,6 +1034,7 @@ function buildBookCatalogSeed() {
     },
     {
       isbn: '9786040006066',
+      coverUrl: 'https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/06-KinhTeQuanTri/cover-9786040006066.jpg',
       title: 'Tài chính Doanh nghiệp & Phân tích Báo cáo Tài chính',
       authors: ['PGS.TS. Nguyễn Thị Lan Anh'],
       publisher: 'NXB Tài chính',
@@ -1212,6 +1253,7 @@ async function seedBooksAndCirculation(userMap) {
         category: spec.category,
         keywords: spec.keywords,
         description: spec.description,
+        coverUrl: spec.coverUrl || '',
         defaultShelfLocation: spec.defaultShelfLocation,
         totalCopies: 0,
         availableCopies: 0,
@@ -1219,7 +1261,19 @@ async function seedBooksAndCirculation(userMap) {
         demandMissCount: spec.demandMissCount || 0,
         embedding,
       });
-    } else if (!book.embedding || book.embedding.length === 0) {
+    } else {
+      let needSave = false;
+      if (spec.coverUrl && (!book.coverUrl || book.coverUrl.endsWith('.svg'))) {
+        book.coverUrl = spec.coverUrl;
+        needSave = true;
+      }
+      if (!book.embedding || book.embedding.length === 0) {
+        book.embedding = embedding;
+        needSave = true;
+      }
+      if (needSave) await book.save();
+    }
+    if (false) {
       book.embedding = embedding;
       await book.save();
     }
@@ -1763,63 +1817,587 @@ async function seedDigitalDocuments(userMap, bookByIsbn) {
 }
 
 async function seedInitialSyllabusAnalyses(userMap, bookByIsbn) {
-  const existing = await SyllabusAnalysis.countDocuments({});
-  if (existing > 0) return;
-
+  const sv1 = userMap.get('sv1@smartlib.edu.vn');
+  const sv2 = userMap.get('sv2@smartlib.edu.vn');
   const lecturer = userMap.get('user4@smartlib.edu.vn');
+
   const osBook = bookByIsbn.get('9786040001016');
-  const osDoc = await DigitalDocument.findOne({ fileStorageKey: 'os-architecture-standard.pdf' }).lean();
   const silber = bookByIsbn.get('9780133591620');
   const tanenbaum = bookByIsbn.get('9780133594140');
+  const seBook = bookByIsbn.get('9786040002020');
+  const cleanArch = bookByIsbn.get('9780134494166');
+  const aiBook = bookByIsbn.get('9786040004048');
+  const aima = bookByIsbn.get('9780134610993');
+  const dbBook = bookByIsbn.get('9786040003034');
+  const ddia = bookByIsbn.get('9781449373320');
 
-  if (!lecturer || !osBook) return;
+  const [osDoc, seDoc, aiDoc, dbDoc] = await Promise.all([
+    DigitalDocument.findOne({ fileStorageKey: 'os-architecture-standard.pdf' }).lean(),
+    DigitalDocument.findOne({ fileStorageKey: 'modern-software-microservices.pdf' }).lean(),
+    DigitalDocument.findOne({ fileStorageKey: 'ai-rag-systems.pdf' }).lean(),
+    DigitalDocument.findOne({ fileStorageKey: 'distributed-databases-acid.pdf' }).lean(),
+  ]);
 
-  await SyllabusAnalysis.create({
-    userId: lecturer._id,
-    sourceFileName: 'syllabus_it301_operating_systems.txt',
-    courseCode: 'IT301',
-    courseName: 'Hệ điều hành & Kiến trúc Máy tính',
-    extractedReferences: [
-      {
-        rawTitle: osBook.title,
-        authors: osBook.authors.join(', '),
-        isbn: osBook.isbn,
-        matchedInLibrary: true,
-      },
-    ],
-    weeklyTopics: [
-      { weekLabel: 'Tuần 1', topicTitle: 'Tiến trình và Luồng (Process & Thread)', keywords: ['process', 'thread'] },
-      { weekLabel: 'Tuần 2', topicTitle: 'Lập lịch CPU (CPU Scheduling)', keywords: ['cpu', 'scheduling'] },
-      { weekLabel: 'Tuần 3', topicTitle: 'Two-Phase Locking và Xử lý Deadlock', keywords: ['two-phase', 'locking', 'deadlock'] },
-    ],
-    matchedRecommendations: [
-      {
-        bookTitleId: osBook._id,
-        digitalDocumentId: osDoc ? osDoc._id : null,
-        matchedTitle: osBook.title,
-        matchSource: 'EXPLICIT_REFERENCE',
-        relevantWeeks: ['Tài liệu đề cương', 'Tuần 2: CPU Scheduling', 'Tuần 3: Deadlock & 2PL'],
-        relevanceScore: 10,
-        aiReason: `Khớp chính xác ISBN ${osBook.isbn} trong danh mục đề cương`,
-        availabilityStatus: 'OUT_OF_STOCK',
-        availableCopiesSnapshot: 0,
-        shelfLocationLabel: 'Tầng 1 - Khu CNTT - Kệ A1 - Ngăn 1',
-        earliestReturnDate: new Date(Date.now() + 4 * 86400000),
-        substituteBooks: [silber, tanenbaum].filter(Boolean).map((b) => ({
-          bookTitleId: b._id,
-          title: b.title,
-          availableCopies: b.availableCopies,
-          shelfLocationLabel: 'Tầng 1 - Khu CNTT - Kệ A1',
-        })),
-      },
-    ],
-    unmatchedTopics: [
-      {
-        topicTitle: 'Nghệ thuật gốm sứ Raku truyền thống và Thiền học trà đạo Kyoto',
-        suggestedPurchaseTitle: 'Giáo trình / Tài liệu tham khảo: Nghệ thuật gốm sứ Raku truyền thống',
-      },
-    ],
+  if (!osBook || !sv1) return;
+
+  // Replace old Raku pottery sample if present
+  await SyllabusAnalysis.deleteMany({
+    'unmatchedTopics.topicTitle': /Raku/i,
   });
+
+  const existingCount = await SyllabusAnalysis.countDocuments({});
+  if (existingCount >= 4) return;
+
+  const specs = [
+    {
+      userId: sv1._id,
+      sourceFileName: 'syllabus_it301_operating_systems.pdf',
+      courseCode: 'IT301',
+      courseName: 'Hệ điều hành & Kiến trúc Máy tính',
+      extractedReferences: [
+        { rawTitle: osBook.title, authors: osBook.authors.join(', '), isbn: osBook.isbn, matchedInLibrary: true },
+        { rawTitle: silber?.title || 'Operating System Concepts', authors: 'Abraham Silberschatz', isbn: silber?.isbn || '', matchedInLibrary: true },
+      ],
+      weeklyTopics: [
+        { weekLabel: 'Tuần 1', topicTitle: 'Tiến trình và Luồng (Process & Thread)', keywords: ['process', 'thread'] },
+        { weekLabel: 'Tuần 2', topicTitle: 'Lập lịch CPU (CPU Scheduling)', keywords: ['cpu', 'scheduling'] },
+        { weekLabel: 'Tuần 3', topicTitle: 'Two-Phase Locking và Xử lý Deadlock', keywords: ['two-phase', 'locking', 'deadlock'] },
+      ],
+      matchedRecommendations: [
+        {
+          bookTitleId: osBook._id,
+          digitalDocumentId: osDoc ? osDoc._id : null,
+          matchedTitle: osBook.title,
+          matchedCategory: osBook.category,
+          coverUrl: osBook.coverUrl || '',
+          matchSource: 'EXPLICIT_REFERENCE',
+          relevantWeeks: ['Tài liệu đề cương', 'Tuần 2: CPU Scheduling', 'Tuần 3: Deadlock & 2PL'],
+          relevanceScore: 10,
+          aiReason: `Khớp chính xác ISBN ${osBook.isbn} trong danh mục đề cương`,
+          availabilityStatus: 'OUT_OF_STOCK',
+          availableCopiesSnapshot: 0,
+          shelfLocationLabel: 'Tầng 1 - Khu CNTT - Kệ A1 - Ngăn 1',
+          earliestReturnDate: new Date(Date.now() + 4 * 86400000),
+          substituteBooks: [silber, tanenbaum].filter(Boolean).map((b) => ({
+            bookTitleId: b._id,
+            title: b.title,
+            coverUrl: b.coverUrl || '',
+            availableCopies: b.availableCopies,
+            shelfLocationLabel: 'Tầng 1 - Khu CNTT - Kệ A1',
+          })),
+        },
+        ...(silber
+          ? [
+              {
+                bookTitleId: silber._id,
+                digitalDocumentId: null,
+                matchedTitle: silber.title,
+                matchedCategory: silber.category,
+                coverUrl: silber.coverUrl || '',
+                matchSource: 'EXPLICIT_REFERENCE',
+                relevantWeeks: ['Tài liệu đề cương', 'Tuần 1: Process & Thread'],
+                relevanceScore: 9.4,
+                aiReason: 'Khớp tài liệu tham khảo chính trong đề cương IT301',
+                availabilityStatus: silber.availableCopies > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+                availableCopiesSnapshot: silber.availableCopies,
+                shelfLocationLabel: 'Tầng 1 - Khu CNTT - Kệ A1 - Ngăn 2',
+                substituteBooks: [],
+              },
+            ]
+          : []),
+      ],
+      unmatchedTopics: [
+        {
+          topicTitle: 'Thiết kế Vi mạch Bán dẫn VLSI & Kiến trúc SoC RISC-V Mở rộng',
+          suggestedPurchaseTitle: 'Giáo trình Thiết kế Vi mạch VLSI & Hệ thống Nhúng RISC-V',
+        },
+      ],
+    },
+    ...(seBook
+      ? [
+          {
+            userId: sv1._id,
+            sourceFileName: 'syllabus_se402_software_architecture.docx',
+            courseCode: 'SE402',
+            courseName: 'Công nghệ Phần mềm Mới & Kiến trúc Microservices',
+            extractedReferences: [
+              { rawTitle: seBook.title, authors: seBook.authors.join(', '), isbn: seBook.isbn, matchedInLibrary: true },
+            ],
+            weeklyTopics: [
+              { weekLabel: 'Tuần 1', topicTitle: 'Agile/Scrum & Clean Architecture', keywords: ['agile', 'clean architecture'] },
+              { weekLabel: 'Tuần 2', topicTitle: 'Microservices, Event-Driven & CI/CD Pipeline', keywords: ['microservices', 'ci/cd'] },
+            ],
+            matchedRecommendations: [
+              {
+                bookTitleId: seBook._id,
+                digitalDocumentId: seDoc ? seDoc._id : null,
+                matchedTitle: seBook.title,
+                matchedCategory: seBook.category,
+                coverUrl: seBook.coverUrl || '',
+                matchSource: 'EXPLICIT_REFERENCE',
+                relevantWeeks: ['Tài liệu đề cương', 'Tuần 1: Clean Architecture', 'Tuần 2: Microservices'],
+                relevanceScore: 9.8,
+                aiReason: `Khớp chính xác ISBN ${seBook.isbn} trong danh mục đề cương`,
+                availabilityStatus: seBook.availableCopies > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+                availableCopiesSnapshot: seBook.availableCopies,
+                shelfLocationLabel: 'Tầng 1 - Khu KTPM - Kệ B1 - Ngăn 1',
+                substituteBooks: cleanArch
+                  ? [
+                      {
+                        bookTitleId: cleanArch._id,
+                        title: cleanArch.title,
+                        coverUrl: cleanArch.coverUrl || '',
+                        availableCopies: cleanArch.availableCopies,
+                        shelfLocationLabel: 'Tầng 1 - Khu KTPM - Kệ B1 - Ngăn 2',
+                      },
+                    ]
+                  : [],
+              },
+            ],
+            unmatchedTopics: [
+              {
+                topicTitle: 'Kiểm chứng Hình thức Phần mềm (Formal Verification với TLA+)',
+                suggestedPurchaseTitle: 'Tài liệu Kiểm chứng Hình thức Hệ phân tán với TLA+',
+              },
+            ],
+          },
+        ]
+      : []),
+    ...(aiBook
+      ? [
+          {
+            userId: sv1._id,
+            sourceFileName: 'syllabus_ai405_rag_llm.txt',
+            courseCode: 'AI405',
+            courseName: 'Trí tuệ Nhân tạo Ứng dụng & Hệ thống RAG',
+            extractedReferences: [
+              { rawTitle: aiBook.title, authors: aiBook.authors.join(', '), isbn: aiBook.isbn, matchedInLibrary: true },
+            ],
+            weeklyTopics: [
+              { weekLabel: 'Tuần 1', topicTitle: 'Mô hình Ngôn ngữ Lớn (LLM) & Embedding Vector', keywords: ['llm', 'embedding'] },
+              { weekLabel: 'Tuần 2', topicTitle: 'Hybrid Search BM25 + Cosine RRF & Kiểm soát Trích dẫn', keywords: ['bm25', 'rag'] },
+            ],
+            matchedRecommendations: [
+              {
+                bookTitleId: aiBook._id,
+                digitalDocumentId: aiDoc ? aiDoc._id : null,
+                matchedTitle: aiBook.title,
+                matchedCategory: aiBook.category,
+                coverUrl: aiBook.coverUrl || '',
+                matchSource: 'EXPLICIT_REFERENCE',
+                relevantWeeks: ['Tài liệu đề cương', 'Tuần 2: Hybrid Search & RAG'],
+                relevanceScore: 9.9,
+                aiReason: `Khớp chính xác ISBN ${aiBook.isbn} trong đề cương AI405`,
+                availabilityStatus: aiBook.availableCopies > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+                availableCopiesSnapshot: aiBook.availableCopies,
+                shelfLocationLabel: 'Tầng 2 - Khu AI & Dữ liệu - Kệ D1 - Ngăn 1',
+                substituteBooks: aima
+                  ? [
+                      {
+                        bookTitleId: aima._id,
+                        title: aima.title,
+                        coverUrl: aima.coverUrl || '',
+                        availableCopies: aima.availableCopies,
+                        shelfLocationLabel: 'Tầng 2 - Khu AI & Dữ liệu - Kệ D1 - Ngăn 2',
+                      },
+                    ]
+                  : [],
+              },
+            ],
+            unmatchedTopics: [
+              {
+                topicTitle: 'Điện toán Lượng tử & Học máy Lượng tử với Qiskit',
+                suggestedPurchaseTitle: 'Giáo trình Nhập môn Điện toán Lượng tử & Thuật toán Qiskit',
+              },
+            ],
+          },
+        ]
+      : []),
+    ...(dbBook && (sv2 || lecturer)
+      ? [
+          {
+            userId: (sv2 || lecturer)._id,
+            sourceFileName: 'syllabus_db302_distributed_data.pdf',
+            courseCode: 'DB302',
+            courseName: 'Cơ sở Dữ liệu Phân tán & Xử lý Dữ liệu Lớn',
+            extractedReferences: [
+              { rawTitle: dbBook.title, authors: dbBook.authors.join(', '), isbn: dbBook.isbn, matchedInLibrary: true },
+            ],
+            weeklyTopics: [
+              { weekLabel: 'Tuần 1', topicTitle: 'Giao dịch ACID, Sharding & Định lý CAP', keywords: ['acid', 'sharding', 'cap'] },
+            ],
+            matchedRecommendations: [
+              {
+                bookTitleId: dbBook._id,
+                digitalDocumentId: dbDoc ? dbDoc._id : null,
+                matchedTitle: dbBook.title,
+                matchedCategory: dbBook.category,
+                coverUrl: dbBook.coverUrl || '',
+                matchSource: 'EXPLICIT_REFERENCE',
+                relevantWeeks: ['Tài liệu đề cương', 'Tuần 1: ACID & CAP'],
+                relevanceScore: 9.7,
+                aiReason: `Khớp chính xác ISBN ${dbBook.isbn} trong đề cương DB302`,
+                availabilityStatus: dbBook.availableCopies > 0 ? 'IN_STOCK' : 'OUT_OF_STOCK',
+                availableCopiesSnapshot: dbBook.availableCopies,
+                shelfLocationLabel: 'Tầng 2 - Khu Dữ liệu - Kệ C1 - Ngăn 1',
+                substituteBooks: ddia
+                  ? [
+                      {
+                        bookTitleId: ddia._id,
+                        title: ddia.title,
+                        coverUrl: ddia.coverUrl || '',
+                        availableCopies: ddia.availableCopies,
+                        shelfLocationLabel: 'Tầng 2 - Khu Dữ liệu - Kệ C1 - Ngăn 2',
+                      },
+                    ]
+                  : [],
+              },
+            ],
+            unmatchedTopics: [
+              {
+                topicTitle: 'Mật mã Hậu Lượng tử (Post-Quantum Cryptography) trong Lưu trữ Phân tán',
+                suggestedPurchaseTitle: 'Chuyên khảo Mật mã Hậu Lượng tử & Bảo mật Dữ liệu',
+              },
+              {
+                topicTitle: 'Thiết kế Vi mạch Bán dẫn VLSI & Kiến trúc SoC RISC-V Mở rộng',
+                suggestedPurchaseTitle: 'Giáo trình Thiết kế Vi mạch VLSI & Hệ thống Nhúng RISC-V',
+              },
+            ],
+          },
+        ]
+      : []),
+  ];
+
+  await SyllabusAnalysis.insertMany(specs);
+}
+
+async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
+  const admin = userMap.get('admin@smartlib.edu.vn');
+  const librarian = userMap.get('librarian@smartlib.edu.vn');
+  const sv1 = userMap.get('sv1@smartlib.edu.vn');
+  const sv2 = userMap.get('sv2@smartlib.edu.vn');
+  const sv3 = userMap.get('sv3@smartlib.edu.vn');
+  const user4 = userMap.get('user4@smartlib.edu.vn');
+  const now = Date.now();
+  const HOUR = 3600000;
+  const DAY = 86400000;
+
+  // 1) Seed DAMAGED & LOST FineLedger entries so fine breakdown chart covers all 3 reasons
+  const nonOverdueFineCount = await FineLedger.countDocuments({ reason: { $in: ['DAMAGED', 'LOST'] } });
+  if (nonOverdueFineCount === 0 && librarian && sv2 && user4) {
+    const returnedItems = await LoanItem.find({ status: 'RETURNED' }).limit(3).lean();
+    if (returnedItems.length >= 2) {
+      await FineLedger.insertMany([
+        {
+          userId: sv2._id,
+          loanItemId: returnedItems[0]._id,
+          reason: 'DAMAGED',
+          overdueDays: 0,
+          amount: 85000,
+          status: 'PAID',
+          paymentMethod: 'CASH',
+          paidAt: new Date(now - 5 * DAY),
+          processedById: librarian._id,
+          notes: 'Bìa sách bị rách nhẹ khi hoàn trả (50% giá bìa)',
+          createdAt: new Date(now - 5 * DAY),
+        },
+        {
+          userId: user4._id,
+          loanItemId: returnedItems[1]._id,
+          reason: 'LOST',
+          overdueDays: 0,
+          amount: 175000,
+          status: 'PAID',
+          paymentMethod: 'VIETQR_MOCK',
+          paidAt: new Date(now - 9 * DAY),
+          processedById: librarian._id,
+          notes: 'Đền bù mất sách bản in (100% giá bìa)',
+          createdAt: new Date(now - 9 * DAY),
+        },
+      ]);
+    }
+  }
+
+  // 2) Seed Notifications for all accounts so Bell popover is populated immediately
+  const notifCount = await Notification.countDocuments({});
+  if (notifCount === 0) {
+    const notifs = [];
+    if (sv1) {
+      notifs.push(
+        {
+          userId: sv1._id,
+          type: 'LOAN_DUE_SOON',
+          title: 'Sách sắp đến hạn hoàn trả',
+          message: ' bạn đang có phiếu mượn sắp đến hạn trả trong 2 ngày tới. Có thể gia hạn trực tuyến tại mục Mượn sách.',
+          link: '/my-loans',
+          isRead: false,
+          createdAt: new Date(now - 3 * HOUR),
+        },
+        {
+          userId: sv1._id,
+          type: 'SYSTEM',
+          title: 'Hoàn tất phân tích đề cương SE402 & AI405',
+          message: 'Hệ thống đã đối chiếu danh mục tài liệu tham khảo với kho sách giấy và kho PDF số.',
+          link: '/syllabus',
+          isRead: false,
+          createdAt: new Date(now - 18 * HOUR),
+        },
+        {
+          userId: sv1._id,
+          type: 'LOAN_DUE',
+          title: 'Xác nhận phiếu mượn thành công',
+          message: 'Phiếu mượn tại quầy POS đã được ghi nhận vào tài khoản bạn đọc 23110001.',
+          link: '/my-loans',
+          isRead: true,
+          createdAt: new Date(now - 3 * DAY),
+        }
+      );
+    }
+    for (const reader of [sv2, sv3, user4].filter(Boolean)) {
+      notifs.push(
+        {
+          userId: reader._id,
+          type: 'LOAN_DUE_SOON',
+          title: 'Nhắc lịch trả sách thư viện',
+          message: 'Vui lòng kiểm tra hạn trả các cuốn sách đang mượn để tránh phát sinh phí trễ hạn 5.000đ/ngày.',
+          link: '/my-loans',
+          isRead: false,
+          createdAt: new Date(now - 6 * HOUR),
+        },
+        {
+          userId: reader._id,
+          type: 'SYSTEM',
+          title: 'Kho tài liệu số vừa cập nhật giáo trình mới',
+          message: '54 tài liệu PDF chuyên ngành CNTT & Kinh tế đã sẵn sàng hỗ trợ hỏi đáp với Trợ lý AI.',
+          link: '/digital',
+          isRead: true,
+          createdAt: new Date(now - 4 * DAY),
+        }
+      );
+    }
+    if (librarian) {
+      notifs.push(
+        {
+          userId: librarian._id,
+          type: 'SYSTEM',
+          title: 'Cảnh báo 3 đầu sách đề cương đang hết bản in',
+          message: 'Giáo trình Hệ Điều Hành & Kiến trúc Máy tính hiện còn 0 bản khả dụng trên kệ A1.',
+          link: '/admin/analytics',
+          isRead: false,
+          createdAt: new Date(now - 2 * HOUR),
+        },
+        {
+          userId: librarian._id,
+          type: 'SYSTEM',
+          title: 'Tổng hợp phiên giao dịch quầy POS',
+          message: 'Quầy lưu thông đã xử lý 99 lượt mượn/trả và đối soát sổ phạt tự động.',
+          link: '/librarian/pos',
+          isRead: false,
+          createdAt: new Date(now - 1 * DAY),
+        }
+      );
+    }
+    if (admin) {
+      notifs.push(
+        {
+          userId: admin._id,
+          type: 'SYSTEM',
+          title: 'Báo cáo điều hành & dự toán bổ sung sách sẵn sàng',
+          message: 'Đã cập nhật dự báo số lượng bản sao cần mua bổ sung dựa trên lượt mượn và thiếu hụt đề cương.',
+          link: '/admin/analytics',
+          isRead: false,
+          createdAt: new Date(now - 1 * HOUR),
+        },
+        {
+          userId: admin._id,
+          type: 'SYSTEM',
+          title: 'Chính sách lịch nghỉ lễ đang có hiệu lực',
+          message: 'Hệ thống tự động loại trừ Chủ nhật và 3 ngày lễ quốc gia khi tính phí phạt quá hạn.',
+          link: '/admin/policies',
+          isRead: true,
+          createdAt: new Date(now - 2 * DAY),
+        }
+      );
+    }
+    if (notifs.length > 0) {
+      await Notification.insertMany(notifs);
+      console.log(`[Seed] Seeded ${notifs.length} Notifications`);
+    }
+  }
+
+  // 3) Seed AuditLog entries so System Audit Log export (.xlsx) has realistic records
+  const auditCount = await AuditLog.countDocuments({});
+  if (auditCount === 0 && admin && librarian) {
+    const anyBook = bookByIsbn.get('9786040001016') || (await BookTitle.findOne({}).lean());
+    const anyFine = await FineLedger.findOne({ status: 'PAID' }).lean();
+    const anyDoc = await DigitalDocument.findOne({}).lean();
+    const anyTicket = await LoanTicket.findOne({}).lean();
+    const policy = await SystemPolicy.findOne({}).lean();
+
+    const auditEntries = [
+      {
+        actorId: admin._id,
+        action: 'POLICY_UPDATE',
+        targetType: 'SystemPolicy',
+        targetId: policy?._id || null,
+        metadata: { finePerDay: 5000, maxBorrowBooksStudent: 5, openingTime: '07:30' },
+        ipAddress: '10.10.12.10',
+        createdAt: new Date(now - 12 * DAY),
+      },
+      {
+        actorId: librarian._id,
+        action: 'BOOK_CREATE',
+        targetType: 'BookTitle',
+        targetId: anyBook?._id || null,
+        metadata: { isbn: anyBook?.isbn || '9786040001016', copiesAdded: 3 },
+        ipAddress: '172.16.4.21',
+        createdAt: new Date(now - 10 * DAY),
+      },
+      {
+        actorId: librarian._id,
+        action: 'DOC_UPLOAD',
+        targetType: 'DigitalDocument',
+        targetId: anyDoc?._id || null,
+        metadata: { fileName: 'os-architecture-standard.pdf', accessLevel: 'STREAM_ONLY' },
+        ipAddress: '172.16.4.21',
+        createdAt: new Date(now - 8 * DAY),
+      },
+      {
+        actorId: librarian._id,
+        action: 'LOAN_CHECKOUT',
+        targetType: 'LoanTicket',
+        targetId: anyTicket?._id || null,
+        metadata: { borrowerCode: '23110001', totalItems: 2 },
+        ipAddress: '172.16.4.22',
+        createdAt: new Date(now - 6 * DAY),
+      },
+      {
+        actorId: librarian._id,
+        action: 'FINE_PAY_CASH',
+        targetType: 'FineLedger',
+        targetId: anyFine?._id || null,
+        metadata: { amount: 85000, paymentMethod: 'CASH', reason: 'DAMAGED' },
+        ipAddress: '172.16.4.22',
+        createdAt: new Date(now - 5 * DAY),
+      },
+      {
+        actorId: sv1?._id || librarian._id,
+        action: 'FINE_PAY_VIETQR',
+        targetType: 'FineLedger',
+        targetId: anyFine?._id || null,
+        metadata: { amount: 15000, paymentMethod: 'VIETQR_MOCK' },
+        ipAddress: '192.168.1.108',
+        createdAt: new Date(now - 3 * DAY),
+      },
+      {
+        actorId: admin._id,
+        action: 'USER_STATUS_CHANGE',
+        targetType: 'User',
+        targetId: sv3?._id || null,
+        metadata: { status: 'ACTIVE', reason: 'Gia hạn thẻ bạn đọc năm học mới' },
+        ipAddress: '10.10.12.10',
+        createdAt: new Date(now - 2 * DAY),
+      },
+      {
+        actorId: admin._id,
+        action: 'ANALYTICS_NL_QUERY',
+        targetType: 'Analytics',
+        targetId: null,
+        metadata: { query: 'Dự báo số lượng bản sách cần mua bổ sung học kỳ này', intent: 'RESTOCK_RECOMMENDATIONS' },
+        ipAddress: '10.10.12.10',
+        createdAt: new Date(now - 4 * HOUR),
+      },
+    ];
+    await AuditLog.insertMany(auditEntries);
+    console.log(`[Seed] Seeded ${auditEntries.length} AuditLog entries`);
+  }
+
+  // 4) Seed ReadingProgress & AiReadingSession for demo reader sv1 if sparse
+  if (sv1) {
+    const osDoc = await DigitalDocument.findOne({ fileStorageKey: 'os-architecture-standard.pdf' }).lean();
+    const seDoc = await DigitalDocument.findOne({ fileStorageKey: 'modern-software-microservices.pdf' }).lean();
+    if (osDoc) {
+      await ReadingProgress.findOneAndUpdate(
+        { userId: sv1._id, documentId: osDoc._id },
+        {
+          $setOnInsert: {
+            userId: sv1._id,
+            documentId: osDoc._id,
+            lastReadPage: 8,
+            bookmarks: [
+              { pdfPageNumber: 7, label: 'Chương 1: Tiến trình & PCB' },
+              { pdfPageNumber: 9, label: 'Chương 2: Deadlock & Two-Phase Locking' },
+            ],
+            highlights: [
+              {
+                pdfPageNumber: 8,
+                quoteSnippet: 'Round-Robin (RR): Moi tien trinh nhan mot luong thoi gian co dinh goi la time quantum',
+                note: 'Ôn tập kỹ công thức tính thời gian chờ trung binh cho thi cuối kỳ',
+              },
+            ],
+            lastReadAt: new Date(now - 5 * HOUR),
+          },
+        },
+        { upsert: true }
+      );
+
+      const sv1Sessions = await AiReadingSession.countDocuments({ userId: sv1._id, documentId: osDoc._id });
+      if (sv1Sessions === 0) {
+        await AiReadingSession.create({
+          userId: sv1._id,
+          documentId: osDoc._id,
+          title: 'Ôn tập Lập lịch CPU & Phòng tránh Deadlock',
+          messages: [
+            {
+              messageId: 'seed-msg-1',
+              role: 'USER',
+              mode: 'QA',
+              content: 'So sánh thuật toán lập lịch FCFS, SJF và Round-Robin trong giáo trình?',
+              createdAt: new Date(now - 5 * HOUR),
+            },
+            {
+              messageId: 'seed-msg-2',
+              role: 'ASSISTANT',
+              mode: 'QA',
+              content:
+                'Theo giáo trình:\n- **FCFS (First-Come First-Served):** Tiến trình vào hàng đợi Ready trước được cấp CPU trước, đơn giản nhưng dễ gặp *hiệu ứng đoàn tàu (Convoy Effect)*.\n- **SJF (Shortest Job First):** Ưu tiên tiến trình có CPU burst tiếp theo ngắn nhất để tối thiểu hóa thời gian chờ trung bình.\n- **Round-Robin (RR):** Cấp định mức thời gian `time quantum` cố định (10–100ms) cho từng tiến trình để đảm bảo công bằng.',
+              isAnsweredInBook: true,
+              citations: [
+                {
+                  pdfPageNumber: 8,
+                  printedPageLabel: '2',
+                  quoteSnippet: 'Round-Robin (RR): Moi tien trinh nhan mot luong thoi gian co dinh goi la time quantum q',
+                },
+              ],
+              suggestedFollowUps: [
+                'Giao thức khóa hai pha Two-Phase Locking (2PL) gồm những pha nào?',
+                'Cấu trúc khối PCB lưu những thông tin gì?',
+              ],
+              confidenceLevel: 'HIGH',
+              confidenceScore: 0.94,
+              createdAt: new Date(now - 5 * HOUR + 5000),
+            },
+          ],
+        });
+      }
+    }
+    if (seDoc) {
+      await ReadingProgress.findOneAndUpdate(
+        { userId: sv1._id, documentId: seDoc._id },
+        {
+          $setOnInsert: {
+            userId: sv1._id,
+            documentId: seDoc._id,
+            lastReadPage: 4,
+            bookmarks: [{ pdfPageNumber: 4, label: 'Kiến trúc Microservices & Clean Architecture' }],
+            highlights: [],
+            lastReadAt: new Date(now - 2 * DAY),
+          },
+        },
+        { upsert: true }
+      );
+    }
+  }
 }
 
 async function runSeed() {
@@ -1848,6 +2426,11 @@ async function runSeed() {
 
   await seedInitialSyllabusAnalyses(userMap, bookByIsbn);
   console.log('[Seed] Seeded initial SyllabusAnalysis data');
+
+  await seedNotificationsAuditAndExtras(userMap, bookByIsbn);
+  console.log('[Seed] Seeded Notifications, AuditLogs, Fine varieties & Reader AI/Progress data');
+
+  await seedUteExpansion();
 
   await disconnectDB();
   console.log('[Seed] Completed successfully!');

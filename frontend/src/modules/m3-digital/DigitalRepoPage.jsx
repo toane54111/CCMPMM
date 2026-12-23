@@ -61,8 +61,11 @@ const { Dragger } = Upload;
 
 const DOC_TYPE_META = {
   TEXTBOOK: { label: 'Giáo trình', color: 'geekblue' },
-  THESIS: { label: 'Luận văn / Đồ án', color: 'purple' },
   LECTURE_NOTES: { label: 'Bài giảng', color: 'cyan' },
+  LAB_MANUAL: { label: 'Thực hành / Thí nghiệm', color: 'green' },
+  THESIS: { label: 'Đồ án / Luận văn', color: 'purple' },
+  RESEARCH_PAPER: { label: 'Chuyên khảo / Bài báo', color: 'magenta' },
+  STANDARD: { label: 'Tiêu chuẩn / Sổ tay', color: 'orange' },
   REFERENCE: { label: 'Tài liệu tham khảo', color: 'blue' },
 };
 
@@ -146,14 +149,17 @@ export default function DigitalRepoPage() {
   const isStudentUploader = user?.role === 'READER';
 
   const [docs, setDocs] = useState([]);
+  const [faculties, setFaculties] = useState([]);
   const [categories, setCategories] = useState([]);
+  const [taxonomy, setTaxonomy] = useState({});
   const [loading, setLoading] = useState(true);
 
   const [searchInput, setSearchInput] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [docTypeFilter, setDocTypeFilter] = useState(undefined);
-  const [categoryFilter, setCategoryFilter] = useState(undefined);
-  const [accessLevelFilter, setAccessLevelFilter] = useState(undefined);
+  const [facultyFilter, setFacultyFilter] = useState('ALL');
+  const [docTypeFilter, setDocTypeFilter] = useState('ALL');
+  const [categoryFilter, setCategoryFilter] = useState('ALL');
+  const [accessLevelFilter, setAccessLevelFilter] = useState('ALL');
   const [showArchivedRevoked, setShowArchivedRevoked] = useState(false);
 
   // Upload modal state
@@ -200,21 +206,24 @@ export default function DigitalRepoPage() {
     try {
       const data = await listDigitalDocs({
         search: searchQuery || undefined,
-        docType: docTypeFilter,
-        category: categoryFilter,
-        accessLevel: accessLevelFilter,
+        faculty: facultyFilter && facultyFilter !== 'ALL' ? facultyFilter : undefined,
+        docType: docTypeFilter && docTypeFilter !== 'ALL' ? docTypeFilter : undefined,
+        category: categoryFilter && categoryFilter !== 'ALL' ? categoryFilter : undefined,
+        accessLevel: accessLevelFilter && accessLevelFilter !== 'ALL' ? accessLevelFilter : undefined,
         includeArchived: isStaff && showArchivedRevoked ? 'true' : undefined,
         includeRevoked: isStaff && showArchivedRevoked ? 'true' : undefined,
-        limit: 60,
+        limit: 80,
       });
       setDocs(data.items || []);
+      setFaculties(data.faculties || []);
       setCategories(data.categories || []);
+      setTaxonomy(data.taxonomy && typeof data.taxonomy === 'object' ? data.taxonomy : {});
     } catch (err) {
       message.error(err.message || 'Không thể tải danh sách tài liệu số');
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, docTypeFilter, categoryFilter, accessLevelFilter, isStaff, showArchivedRevoked]);
+  }, [searchQuery, facultyFilter, docTypeFilter, categoryFilter, accessLevelFilter, isStaff, showArchivedRevoked]);
 
   useEffect(() => {
     fetchDocs();
@@ -511,10 +520,16 @@ export default function DigitalRepoPage() {
     }
   };
 
-  const categoryOptions = useMemo(
-    () => categories.map((cat) => ({ label: cat, value: cat })),
-    [categories]
-  );
+  const categoryOptions = useMemo(() => {
+    const list =
+      facultyFilter !== 'ALL' && Array.isArray(taxonomy[facultyFilter])
+        ? taxonomy[facultyFilter]
+        : categories;
+    return [
+      { label: 'Tất cả chuyên ngành', value: 'ALL' },
+      ...list.map((cat) => ({ label: cat, value: cat })),
+    ];
+  }, [categories, facultyFilter, taxonomy]);
 
   const auditColumns = useMemo(
     () => [
@@ -615,50 +630,75 @@ export default function DigitalRepoPage() {
         styles={{ body: { padding: '16px' } }}
       >
         <Row gutter={[12, 12]} align="middle">
-          <Col xs={24} md={9}>
+          <Col xs={24} md={6}>
             <Input
               allowClear
               prefix={<SearchOutlined className="text-slate-400" />}
-              placeholder="Tìm theo tên giáo trình, tác giả, từ khóa..."
+              placeholder="Tìm tên giáo trình, tác giả, từ khóa..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
             />
           </Col>
-          <Col xs={24} sm={8} md={5}>
+          <Col xs={24} sm={12} md={5}>
             <Select
-              allowClear
               className="w-full"
-              placeholder="Loại tài liệu"
-              value={docTypeFilter}
-              onChange={setDocTypeFilter}
-              options={Object.entries(DOC_TYPE_META).map(([value, meta]) => ({
-                value,
-                label: meta.label,
-              }))}
+              placeholder="Khoa / Ngành"
+              value={facultyFilter}
+              onChange={(v) => {
+                const nextFac = v || 'ALL';
+                setFacultyFilter(nextFac);
+                if (
+                  nextFac !== 'ALL' &&
+                  Array.isArray(taxonomy[nextFac]) &&
+                  !taxonomy[nextFac].includes(categoryFilter)
+                ) {
+                  setCategoryFilter('ALL');
+                }
+              }}
+              options={[
+                { value: 'ALL', label: 'Tất cả Khoa / Ngành' },
+                ...faculties.map((f) => ({ value: f, label: f })),
+              ]}
             />
           </Col>
-          <Col xs={24} sm={8} md={5}>
+          <Col xs={24} sm={12} md={5}>
             <Select
-              allowClear
               showSearch
               className="w-full"
               placeholder="Chuyên ngành / Danh mục"
               value={categoryFilter}
-              onChange={setCategoryFilter}
+              onChange={(v) => setCategoryFilter(v || 'ALL')}
               options={categoryOptions}
             />
           </Col>
-          <Col xs={24} sm={8} md={5}>
+          <Col xs={24} sm={12} md={4}>
             <Select
-              allowClear
+              className="w-full"
+              placeholder="Loại tài liệu"
+              value={docTypeFilter}
+              onChange={(v) => setDocTypeFilter(v || 'ALL')}
+              options={[
+                { value: 'ALL', label: 'Tất cả loại tài liệu' },
+                ...Object.entries(DOC_TYPE_META).map(([value, meta]) => ({
+                  value,
+                  label: meta.label,
+                })),
+              ]}
+            />
+          </Col>
+          <Col xs={24} sm={12} md={4}>
+            <Select
               className="w-full"
               placeholder="Quyền truy cập"
               value={accessLevelFilter}
-              onChange={setAccessLevelFilter}
-              options={Object.entries(ACCESS_LEVEL_META).map(([value, meta]) => ({
-                value,
-                label: meta.label,
-              }))}
+              onChange={(v) => setAccessLevelFilter(v || 'ALL')}
+              options={[
+                { value: 'ALL', label: 'Tất cả quyền truy cập' },
+                ...Object.entries(ACCESS_LEVEL_META).map(([value, meta]) => ({
+                  value,
+                  label: meta.label,
+                })),
+              ]}
             />
           </Col>
         </Row>
@@ -904,7 +944,7 @@ export default function DigitalRepoPage() {
                         className="flex-1"
                         onClick={() => navigate(`/digital/${doc._id}`)}
                       >
-                        Đọc trực tuyến & AI
+                        {isLoggedIn ? 'Đọc trực tuyến & AI' : 'Xem tài liệu'}
                       </Button>
                     </div>
 

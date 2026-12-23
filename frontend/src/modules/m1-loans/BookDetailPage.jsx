@@ -23,7 +23,7 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
-import BookCoverArt from '../../shared/components/BookCoverArt';
+import BookCoverArt, { BOOK_TYPE_LABELS } from '../../shared/components/BookCoverArt';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -174,7 +174,17 @@ export default function BookDetailPage() {
 
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2 mb-2.5">
+                  {book.faculty && (
+                    <Tag color="geekblue" className="m-0!">
+                      {book.faculty}
+                    </Tag>
+                  )}
                   <span className="sl-category-pill">{book.category}</span>
+                  {book.bookType && BOOK_TYPE_LABELS[book.bookType] && (
+                    <Tag color="purple" className="m-0!">
+                      {BOOK_TYPE_LABELS[book.bookType]}
+                    </Tag>
+                  )}
                   {book.isbn && (
                     <span className="sl-category-pill font-mono text-slate-600!">
                       ISBN: {book.isbn}

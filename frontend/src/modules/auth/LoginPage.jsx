@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Button, Card, Divider, Form, Input, Space, Tag, Typography, message } from 'antd';
-import { LockOutlined, LoginOutlined, MailOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { LockOutlined, LoginOutlined, MailOutlined, EyeOutlined, ThunderboltOutlined } from '@ant-design/icons';
 import { useAuth } from '../../shared/context/AuthContext';
+import { getHomeRouteByRole, isPathAllowedForRole } from '../../shared/utils/roleHome';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -36,7 +37,11 @@ export default function LoginPage() {
   const location = useLocation();
   const [submitting, setSubmitting] = useState(false);
 
-  const redirectTo = location.state?.from?.pathname || '/catalog';
+  const fromPath = location.state?.from?.pathname || '';
+  const resolveLanding = (loggedInUser) => {
+    const role = loggedInUser?.role || 'READER';
+    return isPathAllowedForRole(fromPath, role) ? fromPath : getHomeRouteByRole(role);
+  };
 
   const handleSubmit = async (values) => {
     setSubmitting(true);
@@ -46,7 +51,7 @@ export default function LoginPage() {
         password: values.password,
       });
       message.success(`Xin chào, ${user?.fullName || 'bạn'}!`);
-      navigate(redirectTo, { replace: true });
+      navigate(resolveLanding(user), { replace: true });
     } catch (err) {
       message.error(err.message || 'Đăng nhập thất bại');
     } finally {
@@ -62,7 +67,7 @@ export default function LoginPage() {
         password: account.password,
       });
       message.success(`Đăng nhập nhanh vai trò ${account.label}: ${user?.fullName}`);
-      navigate(redirectTo, { replace: true });
+      navigate(resolveLanding(user), { replace: true });
     } catch (err) {
       message.error(err.message || 'Tài khoản demo chưa được seed hoặc sai mật khẩu');
     } finally {
@@ -115,6 +120,17 @@ export default function LoginPage() {
                     </Tag>
                   </Button>
                 ))}
+              </div>
+              <div className="mt-3">
+                <Button
+                  block
+                  icon={<EyeOutlined />}
+                  disabled={submitting}
+                  onClick={() => navigate('/catalog')}
+                  className="bg-white! border-indigo-300! text-indigo-700! hover:border-indigo-500! font-medium"
+                >
+                  Xem kho sách không cần đăng nhập
+                </Button>
               </div>
             </div>
           </div>

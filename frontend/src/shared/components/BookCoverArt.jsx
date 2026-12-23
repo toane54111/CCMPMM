@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { FilePdfOutlined } from '@ant-design/icons';
 import { useThemeMode } from '../context/ThemeContext';
 
@@ -65,13 +65,43 @@ const ACADEMIC_PALETTES = [
   },
   {
     key: 'biz',
-    match: ['kinh te', 'quan tri', 'marketing', 'tai chinh', 'ke toan', 'luat', 'nghe thuat'],
+    match: ['kinh te', 'quan tri', 'marketing', 'tai chinh', 'ke toan', 'luat', 'logistics', 'cong nghiep'],
     code: 'ECON',
     coverBg: 'linear-gradient(145deg, #451a03 0%, #78350f 100%)',
     studioBg: 'linear-gradient(180deg, #fffbeb 0%, #fef3c7 100%)',
     darkStudioBg: 'linear-gradient(180deg, #2c2115 0%, #0f172a 100%)',
     accent: '#fde68a',
     band: '#d97706',
+  },
+  {
+    key: 'eee',
+    match: ['dien tu', 'tu dong hoa', 'dieu khien', 'plc', 'vi dieu khien', 'vien thong', 'cong suat'],
+    code: 'EEE·AUTO',
+    coverBg: 'linear-gradient(145deg, #064e3b 0%, #047857 100%)',
+    studioBg: 'linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #0f2922 0%, #0f172a 100%)',
+    accent: '#a7f3d0',
+    band: '#10b981',
+  },
+  {
+    key: 'mech',
+    match: ['co khi', 'co dien tu', 'robot', 'cad', 'cnc', 'o to', 'dong luc', 'xe dien'],
+    code: 'MECH·AUTO',
+    coverBg: 'linear-gradient(145deg, #7c2d12 0%, #b45309 100%)',
+    studioBg: 'linear-gradient(180deg, #fff7ed 0%, #ffedd5 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #2b1810 0%, #0f172a 100%)',
+    accent: '#fed7aa',
+    band: '#ea580c',
+  },
+  {
+    key: 'civil',
+    match: ['xay dung', 'ket cau', 'be tong', 'bim', 'kien truc', 'nen mong'],
+    code: 'CIVIL·BIM',
+    coverBg: 'linear-gradient(145deg, #1e293b 0%, #334155 100%)',
+    studioBg: 'linear-gradient(180deg, #f8fafc 0%, #e2e8f0 100%)',
+    darkStudioBg: 'linear-gradient(180deg, #1e293b 0%, #0f172a 100%)',
+    accent: '#cbd5e1',
+    band: '#64748b',
   },
 ];
 
@@ -105,10 +135,23 @@ export function resolveAcademicPalette(category = '', title = '') {
   return ACADEMIC_PALETTES[idx];
 }
 
+export const BOOK_TYPE_LABELS = {
+  TEXTBOOK: 'Giáo trình',
+  LECTURE_NOTES: 'Bài giảng',
+  LAB_MANUAL: 'Thực hành / Thí nghiệm',
+  THESIS: 'Đồ án / Luận văn',
+  RESEARCH_PAPER: 'Chuyên khảo / Bài báo',
+  STANDARD: 'Tiêu chuẩn / Sổ tay',
+  REFERENCE: 'Sách tham khảo',
+};
+
 const DOC_TYPE_SHORT = {
   TEXTBOOK: 'GIÁO TRÌNH',
-  THESIS: 'LUẬN VĂN',
+  THESIS: 'ĐỒ ÁN',
   LECTURE_NOTES: 'BÀI GIẢNG',
+  LAB_MANUAL: 'THỰC HÀNH',
+  RESEARCH_PAPER: 'CHUYÊN KHẢO',
+  STANDARD: 'TIÊU CHUẨN',
   REFERENCE: 'THAM KHẢO',
 };
 
@@ -135,6 +178,9 @@ export default function BookCoverArt({
 }) {
   const { isDark } = useThemeMode();
   const [imgFailed, setImgFailed] = useState(false);
+  useEffect(() => {
+    setImgFailed(false);
+  }, [coverUrl]);
   const palette = useMemo(() => resolveAcademicPalette(category, title), [category, title]);
 
   const authorLine = Array.isArray(authors)
@@ -215,10 +261,20 @@ export default function BookCoverArt({
           className="relative w-8 h-11 rounded-r-md rounded-l-[2px] overflow-hidden shadow-sm border border-black/10 flex items-center justify-center"
           style={{ background: palette.coverBg }}
         >
-          <div className="absolute inset-y-0 left-0 w-1 bg-white/25 pointer-events-none" />
-          <span className="text-[7px] font-bold text-white/90 tracking-wider">
-            {badgeCode}
-          </span>
+          <div className="absolute inset-y-0 left-0 w-1 z-10 bg-white/25 pointer-events-none" />
+          {showRealImg ? (
+            <img
+              src={coverUrl}
+              alt={title}
+              loading="lazy"
+              onError={() => setImgFailed(true)}
+              className="w-full h-full object-cover"
+            />
+          ) : (
+            <span className="text-[7px] font-bold text-white/90 tracking-wider">
+              {badgeCode}
+            </span>
+          )}
         </div>
       </div>
     );

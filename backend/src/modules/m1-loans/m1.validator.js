@@ -30,7 +30,20 @@ const createBookSchema = z.object({
     }),
   publisher: z.string().trim().max(200).optional().default(''),
   publishYear: z.coerce.number().int().min(1800).max(2100).optional(),
+  faculty: z.string().trim().max(140).optional().default(''),
   category: z.string().trim().min(1, 'Thể loại không được để trống').max(120),
+  bookType: z
+    .enum([
+      'TEXTBOOK',
+      'LECTURE_NOTES',
+      'LAB_MANUAL',
+      'THESIS',
+      'RESEARCH_PAPER',
+      'STANDARD',
+      'REFERENCE',
+    ])
+    .optional()
+    .default('TEXTBOOK'),
   keywords: z
     .union([z.array(z.string().trim().min(1)), z.string().trim()])
     .optional()

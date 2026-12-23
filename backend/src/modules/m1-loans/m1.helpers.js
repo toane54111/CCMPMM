@@ -59,7 +59,7 @@ async function evaluateUserLoanEligibility(user, policy, now = new Date()) {
     borrowerId: user._id,
     status: { $in: ['BORROWED', 'OVERDUE'] },
   })
-    .populate('bookTitleId', 'title isbn category defaultShelfLocation')
+    .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
     .populate('bookCopyId', 'copyCode price condition borrowType status')
     .populate('ticketId', 'ticketCode borrowedAt')
     .sort({ dueDate: 1 })
