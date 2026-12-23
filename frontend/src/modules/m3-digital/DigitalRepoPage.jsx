@@ -496,7 +496,7 @@ export default function DigitalRepoPage() {
 
   const handleRunCompare = async () => {
     if (compareDocIds.length < 2 || compareDocIds.length > 4) {
-      message.warning('Vui lòng chọn từ 2 đến 4 tài liệu AI Sẵn sàng để đối chiếu');
+      message.warning('Vui lòng chọn từ 2 đến 4 tài liệu đã xử lý xong để đối chiếu');
       return;
     }
     const cleanTopic = compareTopic.trim();
@@ -806,12 +806,7 @@ export default function DigitalRepoPage() {
                       <div className="flex-1 min-w-0">
                         <div className="flex flex-wrap items-center gap-1.5 mb-2">
                           <span className="sl-category-pill">{typeMeta.label}</span>
-                          {doc.ingestionStatus === 'READY' ? (
-                            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-medium bg-indigo-50 dark:bg-indigo-950/60 text-indigo-700 dark:text-indigo-200 border border-indigo-200 dark:border-indigo-700/70">
-                              <RobotOutlined />
-                              <span>AI Sẵn sàng</span>
-                            </span>
-                          ) : (
+                          {doc.ingestionStatus !== 'READY' && (
                             <Tag color={ingestMeta.color} icon={ingestMeta.icon} className="m-0!">
                               {ingestMeta.label}
                             </Tag>
@@ -1516,7 +1511,7 @@ export default function DigitalRepoPage() {
           <div className="space-y-3">
             <div>
               <div className="text-xs font-medium text-slate-700 dark:text-slate-200 mb-1.5">
-                Chọn 2 – 4 tài liệu đã sẵn sàng AI (READY)
+                Chọn 2 – 4 tài liệu đã xử lý xong
               </div>
               <Select
                 mode="multiple"
@@ -1537,7 +1532,7 @@ export default function DigitalRepoPage() {
                 }))}
               />
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Đã chọn {compareDocIds.length}/4 tài liệu (tối thiểu 2 tài liệu có trạng thái AI Sẵn sàng).
+                Đã chọn {compareDocIds.length}/4 tài liệu (tối thiểu 2 tài liệu đã xử lý xong).
               </div>
             </div>
 
