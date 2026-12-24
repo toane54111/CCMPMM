@@ -324,28 +324,36 @@ export default function AnalyticsDashboardPage() {
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               Kho sách
             </div>
-            <div className="mt-1.5 flex items-baseline gap-1.5">
-              <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
-                {(kpis.totalBookTitles || 0).toLocaleString('vi-VN')}
-              </span>
-              <span className="text-xs text-slate-500">
-                đầu sách · {(kpis.totalBookCopies || 0).toLocaleString('vi-VN')} bản
-              </span>
-            </div>
-            <div className="mt-2 text-xs text-slate-500">
-              Còn trên kệ: <span className="font-medium text-slate-700 dark:text-slate-200">{(kpis.availableCopies || 0).toLocaleString('vi-VN')}</span> bản
+            <div className="mt-2 space-y-1 text-xs text-slate-600 dark:text-slate-300">
+              <div className="flex items-center justify-between gap-2">
+                <span>Đầu sách</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {(kpis.totalBookTitles || 0).toLocaleString('vi-VN')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>Tổng bản sao</span>
+                <span className="font-semibold text-slate-900 dark:text-slate-100">
+                  {(kpis.totalBookCopies || 0).toLocaleString('vi-VN')}
+                </span>
+              </div>
+              <div className="flex items-center justify-between gap-2">
+                <span>Còn trên kệ</span>
+                <span className="font-semibold text-emerald-700 dark:text-emerald-300">
+                  {(kpis.availableCopies || 0).toLocaleString('vi-VN')}
+                </span>
+              </div>
               {(kpis.totalBookCopies || 0) - (kpis.availableCopies || 0) - (kpis.borrowedCopies || 0) > 0 && (
-                <>
-                  {' · '}Không sẵn sàng:{' '}
-                  <span className="font-medium text-amber-700 dark:text-amber-300">
+                <div className="flex items-center justify-between gap-2">
+                  <span>Không sẵn sàng</span>
+                  <span className="font-semibold text-amber-700 dark:text-amber-300">
                     {(
                       (kpis.totalBookCopies || 0) -
                       (kpis.availableCopies || 0) -
                       (kpis.borrowedCopies || 0)
                     ).toLocaleString('vi-VN')}
-                  </span>{' '}
-                  bản
-                </>
+                  </span>
+                </div>
               )}
             </div>
           </Card>
