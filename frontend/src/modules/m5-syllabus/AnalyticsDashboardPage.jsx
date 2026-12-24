@@ -76,7 +76,7 @@ const AI_ISSUE_COLORS = {
 
 const CSV_EXPORT_LABELS = {
   restock: 'Dự toán mua bổ sung sách',
-  fines: 'Sổ phạt & công nợ',
+  fines: 'Sổ phạt',
   overdue: 'Danh sách sách quá hạn',
   audit: 'Nhật ký kiểm toán hệ thống',
 };
@@ -241,7 +241,7 @@ export default function AnalyticsDashboardPage() {
     },
     {
       key: 'fines',
-      label: 'Sổ phạt & công nợ (.xlsx)',
+      label: 'Sổ phạt (.xlsx)',
       icon: <WalletOutlined />,
     },
     {
@@ -406,7 +406,7 @@ export default function AnalyticsDashboardPage() {
         <Col xs={24} sm={12} xl={6}>
           <Card className={cardClass}>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
-              Phạt & công nợ
+              Tiền phạt
             </div>
             <div className="mt-1.5 flex items-baseline gap-1.5">
               <span className="text-2xl font-semibold text-slate-900 dark:text-slate-100">
@@ -415,7 +415,7 @@ export default function AnalyticsDashboardPage() {
               <span className="text-xs text-slate-500">đ đã thu</span>
             </div>
             <div className="mt-2 text-xs text-slate-500">
-              Chưa thu:{' '}
+              Còn phải thu:{' '}
               <span className={(kpis.unpaidFineTotal || 0) > 0 ? 'font-medium text-red-600 dark:text-red-400' : 'font-medium text-slate-700 dark:text-slate-200'}>
                 {(kpis.unpaidFineTotal || 0).toLocaleString('vi-VN')} đ
               </span>
