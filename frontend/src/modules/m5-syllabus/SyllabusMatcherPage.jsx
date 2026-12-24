@@ -25,7 +25,6 @@ import {
   BookOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
-  ExperimentOutlined,
   FilePdfOutlined,
   FileSearchOutlined,
   HistoryOutlined,
@@ -41,49 +40,6 @@ import BookCoverArt from '../../shared/components/BookCoverArt';
 const { Title, Text, Paragraph } = Typography;
 const { TextArea } = Input;
 const { Dragger } = Upload;
-
-const SAMPLE_SYLLABI = [
-  {
-    key: 'os',
-    label: 'IT301 - Hệ điều hành & Cấu trúc dữ liệu',
-    courseCode: 'IT301',
-    courseName: 'Hệ điều hành & Cấu trúc dữ liệu',
-    text: `ĐỀ CƯƠNG HỌC PHẦN: IT301 - Hệ điều hành & Cấu trúc dữ liệu
-Tài liệu tham khảo:
-- Think OS: A Brief Introduction to Operating Systems (ISBN: 9781491952856)
-- Open Data Structures (C++ Edition)
-
-Nội dung theo tuần:
-Tuần 1: Tiến trình, bộ nhớ ảo và cấp phát bộ nhớ
-Tuần 2: Đồng bộ hóa tiến trình với Semaphore & Mutex
-Tuần 3: Cây tìm kiếm, bảng băm và đồ thị`,
-  },
-  {
-    key: 'se_ai',
-    label: 'SE402 - Công nghệ Phần mềm & AI RAG',
-    courseCode: 'SE402',
-    courseName: 'Công nghệ Phần mềm & AI RAG',
-    text: `ĐỀ CƯƠNG HỌC PHẦN: SE402 - Công nghệ Phần mềm & AI RAG
-Tài liệu tham khảo:
-- Pro Git (2nd Edition) (ISBN: 9781484200773)
-- Retrieval-Augmented Generation for Large Language Models
-
-Nội dung theo tuần:
-Tuần 1: Quản lý mã nguồn Git & quy trình phát triển nhóm
-Tuần 2: Kiến trúc Microservices & kiểm thử tự động
-Tuần 3: Vector Database và hệ thống AI RAG trích dẫn trang`,
-  },
-  {
-    key: 'gap',
-    label: 'MK205 - Chủ đề chưa có trong kho',
-    courseCode: 'MK205',
-    courseName: 'Nghệ thuật Thủ công & Công nghệ Sinh học',
-    text: `ĐỀ CƯƠNG HỌC PHẦN: MK205
-Tuần 1: Giao thức mạng TCP/IP cơ bản
-Tuần 2: Nghệ thuật gốm sứ Raku truyền thống Kyoto
-Tuần 3: Phẫu thuật vi mô robot ứng dụng vật liệu nano lượng tử`,
-  },
-];
 
 export default function SyllabusMatcherPage() {
   const navigate = useNavigate();
@@ -135,15 +91,6 @@ export default function SyllabusMatcherPage() {
     },
   });
 
-  const handleLoadSample = (sample) => {
-    setCourseCode(sample.courseCode);
-    setCourseName(sample.courseName);
-    setSyllabusText(sample.text);
-    setFileList([]);
-    setInputMode('text');
-    message.info(`Đã nạp đề cương mẫu: ${sample.courseCode}`);
-  };
-
   const handleSelectHistory = async (item) => {
     try {
       const res = await axiosClient.get(`/syllabus/${item._id}`);
@@ -176,36 +123,6 @@ export default function SyllabusMatcherPage() {
               title="Nhập Đề cương"
             >
               <div className="space-y-4">
-                <div>
-                  <Text strong className="text-xs text-slate-600 block mb-2">
-                    Đề cương mẫu:
-                  </Text>
-                  <div className="flex flex-col gap-2">
-                    {SAMPLE_SYLLABI.map((s) => {
-                      const isPicked = courseCode === s.courseCode && syllabusText === s.text;
-                      return (
-                        <button
-                          key={s.key}
-                          type="button"
-                          onClick={() => handleLoadSample(s)}
-                          className={`w-full text-left px-3 py-2 rounded-lg border transition cursor-pointer flex items-center gap-2 ${
-                            isPicked
-                              ? 'border-indigo-400 bg-indigo-50/60 text-indigo-950'
-                              : 'border-slate-200 bg-white hover:border-indigo-300 hover:bg-slate-50 text-slate-700'
-                          }`}
-                        >
-                          <ExperimentOutlined className="text-indigo-600 shrink-0" />
-                          <span className="text-xs leading-snug font-medium whitespace-normal">
-                            {s.label}
-                          </span>
-                        </button>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                <Divider className="my-2!" />
-
                 <Row gutter={10}>
                   <Col span={9}>
                     <Text className="text-xs text-slate-600 block mb-1">Mã môn</Text>
@@ -404,17 +321,10 @@ export default function SyllabusMatcherPage() {
                       </div>
                     </div>
                   ) : (
-                    <div className="w-full pt-2 border-t border-slate-100 flex flex-wrap items-center justify-between gap-3">
+                    <div className="w-full pt-2 border-t border-slate-100">
                       <Text type="secondary" className="text-xs">
-                        Chưa có kết quả nào — thử nạp nhanh mẫu IT301 rồi bấm Phân tích Đề cương.
+                        Chưa có kết quả nào — hãy nhập đề cương rồi bấm Phân tích Đề cương.
                       </Text>
-                      <Button
-                        type="primary"
-                        icon={<ExperimentOutlined />}
-                        onClick={() => handleLoadSample(SAMPLE_SYLLABI[0])}
-                      >
-                        Nạp mẫu IT301
-                      </Button>
                     </div>
                   )}
                 </div>
