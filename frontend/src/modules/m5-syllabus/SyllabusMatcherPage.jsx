@@ -46,6 +46,7 @@ const { Dragger } = Upload;
 export default function SyllabusMatcherPage() {
   const navigate = useNavigate();
   const [guideOpen, setGuideOpen] = useState(false);
+  const [resultOpen, setResultOpen] = useState(false);
   const queryClient = useQueryClient();
 
   const [courseCode, setCourseCode] = useState('');
@@ -86,6 +87,7 @@ export default function SyllabusMatcherPage() {
     },
     onSuccess: (data) => {
       setActiveAnalysis(data);
+      setResultOpen(true);
       message.success('Phân tích đề cương và đối chiếu kho sách hoàn tất!');
       queryClient.invalidateQueries({ queryKey: ['syllabus-history'] });
     },
@@ -101,6 +103,7 @@ export default function SyllabusMatcherPage() {
     } catch (err) {
       setActiveAnalysis(item);
     }
+    setResultOpen(true);
   };
 
   const recs = activeAnalysis?.matchedRecommendations || [];
@@ -128,9 +131,8 @@ export default function SyllabusMatcherPage() {
         </div>
       </div>
 
-      <Row gutter={[20, 20]}>
-        <Col xs={24} lg={7}>
-          <div className="space-y-4">
+      <div className="w-full">
+          <div className="space-y-6">
             <Card
               className="shadow-sm border-slate-200 rounded-xl"
               title="Nhập Đề cương"
@@ -188,7 +190,7 @@ export default function SyllabusMatcherPage() {
                     </Dragger>
                   ) : (
                     <TextArea
-                      rows={5}
+                      rows={8}
                       placeholder="Dán nội dung đề cương hoặc chủ đề các tuần học..."
                       value={syllabusText}
                       onChange={(e) => setSyllabusText(e.target.value)}
@@ -263,9 +265,17 @@ export default function SyllabusMatcherPage() {
               )}
             </Card>
           </div>
-        </Col>
+      </div>
 
-        <Col xs={24} lg={17}>
+      <Modal
+        open={resultOpen}
+        onCancel={() => setResultOpen(false)}
+        footer={null}
+        width={1120}
+        centered
+        title="Gợi ý theo đề cương"
+        styles={{ body: { maxHeight: '76vh', overflowY: 'auto' } }}
+      >
           {analyzeMutation.isPending ? (
             <Card className="shadow-sm border-slate-200 rounded-xl py-16 text-center">
               <Spin size="large" />
@@ -571,8 +581,7 @@ export default function SyllabusMatcherPage() {
               </Card>
             </div>
           )}
-        </Col>
-      </Row>
+      </Modal>
 
       <Modal
         open={guideOpen}
