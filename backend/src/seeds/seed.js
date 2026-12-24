@@ -2128,7 +2128,7 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
           userId: sv1._id,
           type: 'LOAN_DUE_SOON',
           title: 'Sách sắp đến hạn hoàn trả',
-          message: ' bạn đang có phiếu mượn sắp đến hạn trả trong 2 ngày tới. Có thể gia hạn trực tuyến tại mục Mượn sách.',
+          message: 'Bạn đang có phiếu mượn sắp đến hạn trả trong 2 ngày tới. Có thể gia hạn trực tuyến tại mục Mượn sách.',
           link: '/my-loans',
           isRead: false,
           createdAt: new Date(now - 3 * HOUR),
