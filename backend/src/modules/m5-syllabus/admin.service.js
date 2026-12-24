@@ -402,6 +402,7 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     unmatchedTopicsAgg,
     fineStatusAgg,
     fineReasonAgg,
+    unpaidFineRecords,
     purchaseRecommendations,
     aiQualityStats,
   ] = await Promise.all([
@@ -471,6 +472,19 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
         },
       },
     ]),
+    FineLedger.find({ status: 'UNPAID' })
+      .populate('userId', 'fullName studentCode email department status')
+      .populate({
+        path: 'loanItemId',
+        select: 'bookTitleId bookCopyId dueDate returnedAt overdueDays',
+        populate: [
+          { path: 'bookTitleId', select: 'title' },
+          { path: 'bookCopyId', select: 'copyCode' },
+        ],
+      })
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean(),
     computePurchaseRecommendations({ limit: 12 }),
     computeAiQualityStats(),
   ]);
@@ -510,7 +524,52 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
       totalAmount: r.totalAmount,
       count: r.count,
     })),
+    unpaidRecords: [],
+    debtors: [],
   };
+  const debtorMap = new Map();
+  for (const fine of unpaidFineRecords) {
+    const user = fine.userId && typeof fine.userId === 'object' ? fine.userId : null;
+    const record = {
+      _id: fine._id,
+      amount: Number(fine.amount) || 0,
+      reason: fine.reason || 'OTHER',
+      overdueDays: Number(fine.overdueDays) || 0,
+      notes: fine.notes || '',
+      createdAt: fine.createdAt,
+      user: user
+        ? {
+            _id: user._id,
+            fullName: user.fullName || 'Không rõ',
+            studentCode: user.studentCode || '',
+            email: user.email || '',
+            department: user.department || '',
+            status: user.status || '',
+          }
+        : null,
+      bookTitle: fine.loanItemId?.bookTitleId?.title || fine.notes || '—',
+      copyCode: fine.loanItemId?.bookCopyId?.copyCode || '',
+    };
+    fineSummary.unpaidRecords.push(record);
+    const key = user?._id ? String(user._id) : 'unknown';
+    if (!debtorMap.has(key)) {
+      debtorMap.set(key, {
+        userId: key,
+        fullName: record.user?.fullName || 'Không rõ',
+        studentCode: record.user?.studentCode || '',
+        email: record.user?.email || '',
+        department: record.user?.department || '',
+        count: 0,
+        totalAmount: 0,
+      });
+    }
+    const debtor = debtorMap.get(key);
+    debtor.count += 1;
+    debtor.totalAmount += record.amount;
+  }
+  fineSummary.debtors = Array.from(debtorMap.values()).sort(
+    (a, b) => b.totalAmount - a.totalAmount
+  );
   for (const row of fineStatusAgg) {
     if (row._id === 'UNPAID') {
       fineSummary.unpaidAmount = row.totalAmount;

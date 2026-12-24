@@ -767,7 +767,7 @@ export default function AnalyticsDashboardPage() {
         <Col xs={24}>
           <Card
             className={cardClass}
-            title="Tổng hợp sổ nợ & doanh thu phí phạt"
+            title="Sổ phạt"
           >
             <Row gutter={12} className="mb-4">
               <Col span={12}>
@@ -808,6 +808,116 @@ export default function AnalyticsDashboardPage() {
               </Col>
             </Row>
 
+            <div className="mb-4 text-xs text-slate-500">
+              Reader thanh toán trực tuyến tại mục Mượn sách; Thủ thư thu tiền mặt tại Quầy POS.
+            </div>
+
+            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mb-5">
+              <div>
+                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+                  Người đang nợ phạt ({(fineSummary.debtors || []).length})
+                </div>
+                <Table
+                  rowKey="userId"
+                  size="small"
+                  pagination={false}
+                  dataSource={fineSummary.debtors || []}
+                  locale={{ emptyText: 'Không có ai đang nợ phạt' }}
+                  columns={[
+                    {
+                      title: 'Người đọc',
+                      render: (_, rec) => (
+                        <div>
+                          <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
+                            {rec.fullName}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {rec.studentCode || rec.email || '—'}
+                          </div>
+                        </div>
+                      ),
+                    },
+                    { title: 'Số khoản', dataIndex: 'count', width: 80, align: 'center' },
+                    {
+                      title: 'Còn nợ',
+                      dataIndex: 'totalAmount',
+                      width: 120,
+                      align: 'right',
+                      render: (val) => (
+                        <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+                          {(val || 0).toLocaleString('vi-VN')} đ
+                        </span>
+                      ),
+                    },
+                  ]}
+                />
+              </div>
+
+              <div>
+                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+                  Khoản phạt chưa thu ({(fineSummary.unpaidRecords || []).length})
+                </div>
+                <Table
+                  rowKey="_id"
+                  size="small"
+                  pagination={{ pageSize: 5, hideOnSinglePage: true }}
+                  dataSource={fineSummary.unpaidRecords || []}
+                  locale={{ emptyText: 'Không có khoản phạt chưa thu' }}
+                  columns={[
+                    {
+                      title: 'Người nộp',
+                      width: 150,
+                      render: (_, rec) => (
+                        <div>
+                          <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
+                            {rec.user?.fullName || '—'}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {rec.user?.studentCode || rec.user?.email || ''}
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      title: 'Sách / Lý do',
+                      render: (_, rec) => (
+                        <div>
+                          <div className="text-xs text-slate-700 dark:text-slate-200 line-clamp-1">
+                            {rec.bookTitle}
+                            {rec.copyCode ? ` (${rec.copyCode})` : ''}
+                          </div>
+                          <div className="text-[11px] text-slate-500">
+                            {REASON_LABELS[rec.reason] || rec.reason}
+                          </div>
+                        </div>
+                      ),
+                    },
+                    {
+                      title: 'Số tiền',
+                      dataIndex: 'amount',
+                      width: 100,
+                      align: 'right',
+                      render: (val) => (
+                        <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+                          {(val || 0).toLocaleString('vi-VN')} đ
+                        </span>
+                      ),
+                    },
+                    {
+                      title: 'Ngày tạo',
+                      dataIndex: 'createdAt',
+                      width: 95,
+                      render: (val) =>
+                        val ? new Date(val).toLocaleDateString('vi-VN') : '—',
+                    },
+                  ]}
+                />
+              </div>
+            </div>
+
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+              Tổng hợp theo loại vi phạm
+            </div>
             <Table
               rowKey="reason"
               size="small"
