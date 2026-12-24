@@ -140,6 +140,16 @@ router.patch(
 );
 
 router.get(
+  '/admin/users/:id/profile',
+  authenticate,
+  authorize('ADMIN', 'LIBRARIAN'),
+  asyncHandler(async (req, res) => {
+    const data = await adminService.getStaffUserProfile(req.params.id);
+    return sendSuccess(res, data, 'Lấy hồ sơ người dùng thành công');
+  })
+);
+
+router.get(
   '/admin/analytics/dashboard',
   authenticate,
   authorize('ADMIN', 'LIBRARIAN'),

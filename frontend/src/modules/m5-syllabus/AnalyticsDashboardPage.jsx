@@ -6,8 +6,10 @@ import {
   Button,
   Card,
   Col,
+  Descriptions,
   Dropdown,
   Empty,
+  Modal,
   Input,
   Progress,
   Row,
@@ -117,6 +119,25 @@ function formatDynamicCell(value) {
 
 export default function AnalyticsDashboardPage() {
   const [activeTab, setActiveTab] = useState('circulation');
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileData, setProfileData] = useState(null);
+
+  const handleOpenProfile = async (userId) => {
+    if (!userId || userId === 'unknown') return;
+    setProfileOpen(true);
+    setProfileLoading(true);
+    setProfileData(null);
+    try {
+      const res = await axiosClient.get(`/admin/users/${userId}/profile`);
+      setProfileData(res?.data || null);
+    } catch (err) {
+      message.error(err.message || 'Không tải được hồ sơ người dùng');
+      setProfileOpen(false);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
   const { user } = useAuth();
   const { isDark } = useThemeMode();
   const [days, setDays] = useState(14);
@@ -827,14 +848,18 @@ export default function AnalyticsDashboardPage() {
                     {
                       title: 'Người đọc',
                       render: (_, rec) => (
-                        <div>
+                        <button
+                          type="button"
+                          className="text-left hover:text-indigo-600 cursor-pointer bg-transparent border-0 p-0"
+                          onClick={() => handleOpenProfile(rec.userId)}
+                        >
                           <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
                             {rec.fullName}
                           </div>
                           <div className="text-[11px] text-slate-500">
                             {rec.studentCode || rec.email || '—'}
                           </div>
-                        </div>
+                        </button>
                       ),
                     },
                     { title: 'Số khoản', dataIndex: 'count', width: 80, align: 'center' },
@@ -847,6 +872,21 @@ export default function AnalyticsDashboardPage() {
                         <span className="text-xs font-semibold text-red-600 dark:text-red-400">
                           {(val || 0).toLocaleString('vi-VN')} đ
                         </span>
+                      ),
+                    },
+                    {
+                      title: '',
+                      width: 90,
+                      align: 'center',
+                      render: (_, rec) => (
+                        <Button
+                          size="small"
+                          type="link"
+                          className="p-0!"
+                          onClick={() => handleOpenProfile(rec.userId)}
+                        >
+                          Hồ sơ
+                        </Button>
                       ),
                     },
                   ]}
@@ -946,6 +986,166 @@ export default function AnalyticsDashboardPage() {
           </Card>
         </Col>
       </Row>
+
+      <Modal
+        open={profileOpen}
+        onCancel={() => setProfileOpen(false)}
+        footer={null}
+        width={880}
+        title="Hồ sơ người đọc"
+      >
+        {profileLoading ? (
+          <div className="py-10 flex justify-center">
+            <Spin />
+          </div>
+        ) : profileData?.user ? (
+          <div className="space-y-4">
+            <div className="flex items-start justify-between gap-3 flex-wrap">
+              <div>
+                <div className="text-base font-semibold text-slate-900 dark:text-slate-100">
+                  {profileData.user.fullName}
+                </div>
+                <div className="text-xs text-slate-500 mt-0.5">
+                  {profileData.user.studentCode || '—'} · {profileData.user.email || '—'}
+                </div>
+              </div>
+              <Space>
+                <Tag color={profileData.user.role === 'ADMIN' ? 'red' : profileData.user.role === 'LIBRARIAN' ? 'cyan' : 'green'}>
+                  {profileData.user.role === 'ADMIN' ? 'Quản trị viên' : profileData.user.role === 'LIBRARIAN' ? 'Thủ thư' : 'Reader'}
+                </Tag>
+                <Tag color={profileData.user.status === 'ACTIVE' ? 'green' : 'red'}>
+                  {profileData.user.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm khóa'}
+                </Tag>
+              </Space>
+            </div>
+
+            <Descriptions
+              size="small"
+              bordered
+              column={2}
+              items={[
+                { key: 'code', label: 'Mã thư viện', children: profileData.user.studentCode || '—' },
+                { key: 'dept', label: 'Khoa / Đơn vị', children: profileData.user.department || '—' },
+                { key: 'email', label: 'Email', children: profileData.user.email || '—' },
+                {
+                  key: 'card',
+                  label: 'Hạn thẻ bạn đọc',
+                  children: profileData.user.cardExpiryDate
+                    ? dayjs(profileData.user.cardExpiryDate).format('DD/MM/YYYY')
+                    : 'Không giới hạn',
+                },
+                {
+                  key: 'fine',
+                  label: 'Nợ phạt hiện tại',
+                  children: `${(profileData.user.unpaidFineTotal || 0).toLocaleString('vi-VN')} đ`,
+                },
+                {
+                  key: 'created',
+                  label: 'Ngày tạo tài khoản',
+                  children: profileData.user.createdAt
+                    ? dayjs(profileData.user.createdAt).format('DD/MM/YYYY')
+                    : '—',
+                },
+              ]}
+            />
+
+            <div>
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+                Sách đang mượn ({profileData.activeLoans?.length || 0})
+              </div>
+              <Table
+                rowKey="_id"
+                size="small"
+                pagination={false}
+                dataSource={profileData.activeLoans || []}
+                locale={{ emptyText: 'Không có sách đang mượn' }}
+                columns={[
+                  {
+                    title: 'Đầu sách',
+                    render: (_, rec) => (
+                      <div className="flex items-center gap-2">
+                        <BookCoverArt variant="mini" title={rec.title} category={rec.category} coverUrl={rec.coverUrl} />
+                        <div>
+                          <div className="text-xs font-medium">{rec.title}</div>
+                          <div className="text-[11px] text-slate-500">{rec.copyCode || '—'}</div>
+                        </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Hạn trả',
+                    dataIndex: 'dueDate',
+                    width: 110,
+                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : '—'),
+                  },
+                  {
+                    title: 'Trạng thái',
+                    dataIndex: 'status',
+                    width: 120,
+                    render: (val, rec) => (
+                      <Tag color={val === 'OVERDUE' || rec.daysOverdue > 0 ? 'red' : 'blue'}>
+                        {val === 'OVERDUE' || rec.daysOverdue > 0
+                          ? `Quá hạn ${rec.daysOverdue || 0} ngày`
+                          : 'Đang mượn'}
+                      </Tag>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+
+            <div>
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+                Lịch sử phạt ({profileData.fines?.length || 0})
+              </div>
+              <Table
+                rowKey="_id"
+                size="small"
+                pagination={{ pageSize: 5, hideOnSinglePage: true }}
+                dataSource={profileData.fines || []}
+                locale={{ emptyText: 'Chưa có khoản phạt nào' }}
+                columns={[
+                  {
+                    title: 'Sách',
+                    render: (_, rec) => `${rec.title}${rec.copyCode ? ` (${rec.copyCode})` : ''}`,
+                  },
+                  {
+                    title: 'Lý do',
+                    dataIndex: 'reason',
+                    width: 110,
+                    render: (val) => REASON_LABELS[val] || val,
+                  },
+                  {
+                    title: 'Số tiền',
+                    dataIndex: 'amount',
+                    width: 110,
+                    align: 'right',
+                    render: (val) => `${(val || 0).toLocaleString('vi-VN')} đ`,
+                  },
+                  {
+                    title: 'Trạng thái',
+                    dataIndex: 'status',
+                    width: 110,
+                    render: (val) => (
+                      <Tag color={val === 'PAID' ? 'green' : val === 'UNPAID' ? 'red' : 'default'}>
+                        {val === 'PAID' ? 'Đã thu' : val === 'UNPAID' ? 'Chưa thu' : 'Miễn giảm'}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: 'Ngày',
+                    dataIndex: 'createdAt',
+                    width: 95,
+                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : '—'),
+                  },
+                ]}
+              />
+            </div>
+          </div>
+        ) : (
+          <Empty description="Không có dữ liệu hồ sơ" />
+        )}
+      </Modal>
     </div>
   );
 }

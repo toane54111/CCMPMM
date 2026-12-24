@@ -375,6 +375,79 @@ async function updateAdminUserStatus(userId, { status, reason = '', cardExpiryDa
   return user.toObject();
 }
 
+async function getStaffUserProfile(userId) {
+  if (!/^[a-f0-9]{24}$/i.test(String(userId || ''))) {
+    throw new AppError('Mã người dùng không hợp lệ', 400, 'INVALID_USER_ID');
+  }
+  const user = await User.findById(userId).select('-passwordHash -qrSecretSeed').lean();
+  if (!user) {
+    throw new AppError('Không tìm thấy người dùng', 404, 'USER_NOT_FOUND');
+  }
+
+  const [activeLoansRaw, finesRaw] = await Promise.all([
+    LoanItem.find({ borrowerId: user._id, status: { $in: ['BORROWED', 'OVERDUE'] } })
+      .populate('bookTitleId', 'title authors category coverUrl')
+      .populate('bookCopyId', 'copyCode')
+      .sort({ dueDate: 1 })
+      .lean(),
+    FineLedger.find({ userId: user._id })
+      .populate({
+        path: 'loanItemId',
+        select: 'bookTitleId bookCopyId',
+        populate: [
+          { path: 'bookTitleId', select: 'title' },
+          { path: 'bookCopyId', select: 'copyCode' },
+        ],
+      })
+      .sort({ createdAt: -1 })
+      .limit(50)
+      .lean(),
+  ]);
+
+  const now = Date.now();
+  return {
+    user: {
+      _id: user._id,
+      fullName: user.fullName || '',
+      studentCode: user.studentCode || '',
+      email: user.email || '',
+      role: user.role || 'READER',
+      department: user.department || '',
+      status: user.status || 'ACTIVE',
+      cardExpiryDate: user.cardExpiryDate || null,
+      unpaidFineTotal: Number(user.unpaidFineTotal) || 0,
+      createdAt: user.createdAt || null,
+    },
+    activeLoans: activeLoansRaw.map((item) => ({
+      _id: item._id,
+      title: item.bookTitleId?.title || '—',
+      authors: item.bookTitleId?.authors || [],
+      category: item.bookTitleId?.category || '',
+      coverUrl: item.bookTitleId?.coverUrl || '',
+      copyCode: item.bookCopyId?.copyCode || '',
+      borrowedAt: item.borrowedAt,
+      dueDate: item.dueDate,
+      status: item.status,
+      daysOverdue:
+        item.dueDate && new Date(item.dueDate).getTime() < now
+          ? Math.max(0, Math.floor((now - new Date(item.dueDate).getTime()) / 86400000))
+          : 0,
+    })),
+    fines: finesRaw.map((fine) => ({
+      _id: fine._id,
+      amount: Number(fine.amount) || 0,
+      reason: fine.reason || 'OTHER',
+      overdueDays: Number(fine.overdueDays) || 0,
+      status: fine.status,
+      paymentMethod: fine.paymentMethod || null,
+      paidAt: fine.paidAt || null,
+      createdAt: fine.createdAt,
+      title: fine.loanItemId?.bookTitleId?.title || fine.notes || '—',
+      copyCode: fine.loanItemId?.bookCopyId?.copyCode || '',
+    })),
+  };
+}
+
 async function getAnalyticsDashboard({ days = 14 } = {}) {
   const safeDays = Math.min(Math.max(Number(days) || 14, 7), 60);
   const now = new Date();
@@ -1281,6 +1354,7 @@ module.exports = {
   updateAdminPolicies,
   listAdminUsers,
   updateAdminUserStatus,
+  getStaffUserProfile,
   getAnalyticsDashboard,
   runNaturalLanguageAnalyticsQuery,
   exportAnalyticsCsv,
