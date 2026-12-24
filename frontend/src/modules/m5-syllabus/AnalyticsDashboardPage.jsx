@@ -16,6 +16,7 @@ import {
   Spin,
   Statistic,
   Table,
+  Tabs,
   Tag,
   Tooltip,
   Typography,
@@ -115,6 +116,7 @@ function formatDynamicCell(value) {
 }
 
 export default function AnalyticsDashboardPage() {
+  const [activeTab, setActiveTab] = useState('overview');
   const { user } = useAuth();
   const { isDark } = useThemeMode();
   const [days, setDays] = useState(14);
@@ -315,8 +317,19 @@ export default function AnalyticsDashboardPage() {
         </Space>
       </div>
 
+      <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { key: 'overview', label: 'Tổng quan' },
+          { key: 'circulation', label: 'Mượn / trả' },
+          { key: 'inventory', label: 'Kho & đề xuất mua' },
+          { key: 'fines', label: 'Sổ phạt' },
+        ]}
+      />
+
       {/* Summary metrics */}
-      <Row gutter={[16, 16]}>
+      <Row gutter={[16, 16]} style={{ display: activeTab === 'overview' ? undefined : 'none' }}>
         <Col xs={24} sm={12} xl={6}>
           <Card className={cardClass}>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -415,7 +428,7 @@ export default function AnalyticsDashboardPage() {
       </Row>
 
       {/* Quantitative Restock Forecast */}
-      <Row gutter={[16, 16]}>
+      <Row gutter={[16, 16]} style={{ display: activeTab === 'inventory' ? undefined : 'none' }}>
         <Col xs={24}>
           <Card
             className={cardClass}
@@ -550,7 +563,7 @@ export default function AnalyticsDashboardPage() {
       </Row>
 
       {/* Loan Circulation Trend & Top Borrowed Books */}
-      <Row gutter={[16, 16]}>
+      <Row gutter={[16, 16]} style={{ display: activeTab === 'circulation' ? undefined : 'none' }}>
         <Col xs={24} lg={13}>
           <Card
             className={cardClass}
@@ -642,7 +655,7 @@ export default function AnalyticsDashboardPage() {
       </Row>
 
       {/* Top Missing/High-Demand Syllabus Topics & Out-of-Stock Gap */}
-      <Row gutter={[16, 16]}>
+      <Row gutter={[16, 16]} style={{ display: activeTab === 'inventory' ? undefined : 'none' }}>
         <Col xs={24} lg={12}>
           <Card
             className={cardClass}
@@ -742,7 +755,7 @@ export default function AnalyticsDashboardPage() {
         </Col>
 </Row>
 
-      <Row gutter={[16, 16]}>
+      <Row gutter={[16, 16]} style={{ display: activeTab === 'fines' ? undefined : 'none' }}>
         <Col xs={24}>
           <Card
             className={cardClass}
