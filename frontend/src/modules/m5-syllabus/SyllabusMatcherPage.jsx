@@ -185,13 +185,13 @@ export default function SyllabusMatcherPage() {
                         Kéo thả hoặc bấm chọn tệp đề cương (.pdf, .docx, .txt)
                       </p>
                       <p className="ant-upload-hint text-xs!">
-                        AI sẽ tự bóc tách ISBN tham khảo và danh sách chủ đề tuần học
+                        AI sẽ tự bóc tách tài liệu tham khảo và các chủ đề học phần
                       </p>
                     </Dragger>
                   ) : (
                     <TextArea
                       rows={8}
-                      placeholder="Dán nội dung đề cương hoặc chủ đề các tuần học..."
+                      placeholder="Dán nội dung đề cương hoặc các chủ đề học phần..."
                       value={syllabusText}
                       onChange={(e) => setSyllabusText(e.target.value)}
                     />
@@ -333,8 +333,8 @@ export default function SyllabusMatcherPage() {
                             key={`${t.weekLabel}-${idx}`}
                             className="text-xs p-2 rounded bg-slate-50 border border-slate-100"
                           >
-                            <Text strong className="text-indigo-700!">
-                              {t.weekLabel}:
+                            <Text strong className="text-indigo-700! dark:text-indigo-300!">
+                              Chủ đề {idx + 1}:
                             </Text>{' '}
                             <span>{t.topicTitle}</span>
                           </div>
@@ -601,7 +601,7 @@ export default function SyllabusMatcherPage() {
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
               <div className="font-semibold text-xs text-indigo-700 dark:text-indigo-300">2. AI đối chiếu</div>
               <div className="text-xs text-slate-600 dark:text-slate-300">
-                Bóc tách sách tham khảo và chủ đề từng tuần, khớp kho sách.
+                Bóc tách sách tham khảo và chủ đề học phần, khớp kho sách.
               </div>
             </div>
             <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
