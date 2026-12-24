@@ -6,10 +6,17 @@ const {
   User,
   BookTitle,
   BookCopy,
+  LoanTicket,
+  LoanItem,
+  FineLedger,
   DigitalDocument,
   DocumentChunk,
 } = require('../models');
 const { buildDeterministicEmbedding } = require('../shared/services/aiProvider.service');
+const {
+  syncBookTitleCounts,
+  recalculateUserUnpaidFines,
+} = require('../modules/m1-loans/m1.helpers');
 const {
   inferFacultyFromCategory,
   inferBookTypeFromTitle,
@@ -866,6 +873,187 @@ async function seedUteExpansion() {
 
   console.log(
     `[Seed UTE] Backfilled ${backfilledBooks} existing books, added ${createdBooks} UTE BookTitles & ${createdDocs} UTE DigitalDocuments`
+  );
+
+  await seedRealisticViolations();
+}
+
+async function seedRealisticViolations() {
+  const markerPrefix = 'LT-SEED-VIOLATION-';
+  const existingViolationTickets = await LoanTicket.countDocuments({
+    ticketCode: { $regex: `^${markerPrefix}` },
+  });
+  if (existingViolationTickets >= 4) return;
+
+  const [librarian, sv1, sv2, sv3, user4] = await Promise.all([
+    User.findOne({ email: 'librarian@smartlib.edu.vn' }).lean(),
+    User.findOne({ email: 'sv1@smartlib.edu.vn' }).lean(),
+    User.findOne({ email: 'sv2@smartlib.edu.vn' }).lean(),
+    User.findOne({ email: 'sv3@smartlib.edu.vn' }).lean(),
+    User.findOne({ email: 'user4@smartlib.edu.vn' }).lean(),
+  ]);
+  if (!librarian || !sv1 || !sv2 || !sv3) return;
+
+  const DAY = 86400000;
+  const now = Date.now();
+
+  // Fix earlier inconsistent DAMAGED/LOST fines whose LoanItem was still GOOD/RETURNED on borrowed copies
+  await FineLedger.deleteMany({
+    notes: {
+      $in: [
+        'Bìa sách bị rách nhẹ khi hoàn trả (50% giá bìa)',
+        'Đền bù mất sách bản in (100% giá bìa)',
+      ],
+    },
+  });
+
+  const cases = [
+    // 1) sv3: UNPAID LOST book (appears in Debtors, AdminUsers, POS, and BookCopy status=LOST)
+    {
+      ticketCode: `${markerPrefix}LOST-SV3`,
+      user: sv3,
+      isbn: '9786040007018', // PLC Siemens S7-1200/1500
+      kind: 'LOST',
+      fineStatus: 'UNPAID',
+      paymentMethod: null,
+      daysAgo: 6,
+      notes: 'Sinh viên báo làm mất sách bản in — chờ đền bù 100% giá bìa',
+    },
+    // 2) sv2: UNPAID DAMAGED book (appears in Debtors, AdminUsers, POS, and BookCopy status=MAINTENANCE)
+    {
+      ticketCode: `${markerPrefix}DMG-SV2`,
+      user: sv2,
+      isbn: '9786040008046', // Gia công CNC Đa trục
+      kind: 'DAMAGED',
+      fineStatus: 'UNPAID',
+      paymentMethod: null,
+      daysAgo: 4,
+      notes: 'Sách bị ướt và hư gáy khi hoàn trả — phạt 50% giá bìa',
+    },
+    // 3) sv1 (Demo Reader): PAID LOST book so Reader demo sees LOST in MyLoans without exceeding 50k unpaid cap
+    {
+      ticketCode: `${markerPrefix}LOST-SV1`,
+      user: sv1,
+      isbn: '9786040012012', // Giải tích Kỹ thuật & Biến đổi Laplace
+      kind: 'LOST',
+      fineStatus: 'PAID',
+      paymentMethod: 'VIETQR_MOCK',
+      daysAgo: 11,
+      notes: 'Báo mất sách bản in — đã đền bù 100% giá bìa qua VietQR',
+    },
+    // 4) sv1 (Demo Reader): PAID DAMAGED book so Reader demo sees all 3 violation types in MyLoans
+    {
+      ticketCode: `${markerPrefix}DMG-SV1`,
+      user: sv1,
+      isbn: '9786040007025', // Thí nghiệm Tự động hóa Profinet
+      kind: 'DAMAGED',
+      fineStatus: 'PAID',
+      paymentMethod: 'CASH',
+      daysAgo: 15,
+      notes: 'Rách trang phụ lục sơ đồ đấu dây — đã nộp phạt 50% giá bìa tại quầy',
+    },
+    // 5) user4: PAID LOST book
+    ...(user4
+      ? [
+          {
+            ticketCode: `${markerPrefix}LOST-U4`,
+            user: user4,
+            isbn: '9786040011015', // Supply Chain & Logistics
+            kind: 'LOST',
+            fineStatus: 'PAID',
+            paymentMethod: 'VIETQR_MOCK',
+            daysAgo: 9,
+            notes: 'Đền bù mất sách bản in (100% giá bìa)',
+          },
+        ]
+      : []),
+  ];
+
+  const touchedBookIds = new Set();
+  const touchedUserIds = new Set();
+
+  for (const c of cases) {
+    const exists = await LoanTicket.findOne({ ticketCode: c.ticketCode }).lean();
+    if (exists) continue;
+
+    const book = await BookTitle.findOne({ isbn: c.isbn }).lean();
+    if (!book) continue;
+
+    const availCopy = await BookCopy.findOne({
+      bookTitleId: book._id,
+      status: 'AVAILABLE',
+      borrowType: 'CIRCULATING',
+    }).lean();
+    if (!availCopy) continue;
+
+    const borrowedAt = new Date(now - (c.daysAgo + 8) * DAY);
+    const dueDate = new Date(borrowedAt.getTime() + 14 * DAY);
+    const returnedAt = new Date(now - c.daysAgo * DAY);
+    const isLost = c.kind === 'LOST';
+    const price = Number(availCopy.price) || 160000;
+    const fineAmount = isLost ? price : Math.round(price * 0.5);
+
+    const ticket = await LoanTicket.create({
+      ticketCode: c.ticketCode,
+      borrowerId: c.user._id,
+      issuedByLibrarianId: librarian._id,
+      borrowedAt,
+      totalItems: 1,
+      notes: c.notes,
+    });
+
+    const loanItem = await LoanItem.create({
+      ticketId: ticket._id,
+      borrowerId: c.user._id,
+      bookTitleId: book._id,
+      bookCopyId: availCopy._id,
+      borrowedAt,
+      dueDate,
+      returnedAt,
+      returnedByLibrarianId: librarian._id,
+      status: isLost ? 'LOST' : 'RETURNED',
+      conditionOut: 'GOOD',
+      conditionIn: isLost ? 'LOST' : 'DAMAGED',
+    });
+
+    await BookCopy.updateOne(
+      { _id: availCopy._id },
+      {
+        $set: {
+          status: isLost ? 'LOST' : 'MAINTENANCE',
+          condition: isLost ? 'LOST' : 'DAMAGED',
+          notes: c.notes,
+        },
+      }
+    );
+
+    await FineLedger.create({
+      userId: c.user._id,
+      loanItemId: loanItem._id,
+      reason: c.kind,
+      overdueDays: 0,
+      amount: fineAmount,
+      status: c.fineStatus,
+      paymentMethod: c.paymentMethod,
+      paidAt: c.fineStatus === 'PAID' ? returnedAt : null,
+      processedById: librarian._id,
+      notes: c.notes,
+      createdAt: returnedAt,
+    });
+
+    touchedBookIds.add(String(book._id));
+    touchedUserIds.add(String(c.user._id));
+  }
+
+  for (const bId of touchedBookIds) {
+    await syncBookTitleCounts(bId);
+  }
+  const allReaders = [sv1, sv2, sv3, user4].filter(Boolean);
+  for (const u of allReaders) {
+    await recalculateUserUnpaidFines(u._id);
+  }
+  console.log(
+    `[Seed UTE] Synced realistic LOST & DAMAGED violations across ${touchedBookIds.size} copies and ${touchedUserIds.size} users`
   );
 }
 

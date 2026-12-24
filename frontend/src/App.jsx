@@ -146,10 +146,10 @@ function NotFoundOrPendingFallback() {
       <Result
         status="info"
         title="Trang chưa khả dụng hoặc đang được tích hợp"
-        subTitle="Hãy kiểm tra lại đường dẫn hoặc truy cập Hồ sơ & Thẻ QR 60s."
+        subTitle="Hãy kiểm tra lại đường dẫn hoặc truy cập Hồ sơ cá nhân."
         extra={
           <Button type="primary" href="/profile">
-            Mở Hồ sơ & Thẻ QR
+            Mở Hồ sơ cá nhân
           </Button>
         }
       />

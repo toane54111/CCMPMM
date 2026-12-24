@@ -66,21 +66,42 @@ router.post(
 router.get(
   '/syllabus/history',
   authenticate,
+  authorize('READER'),
   asyncHandler(async (req, res) => {
     const items = await syllabusService.getSyllabusHistory(req.user, {
-      scope: req.query.scope,
       limit: req.query.limit,
     });
     return sendSuccess(res, items, 'Lấy lịch sử phân tích đề cương thành công');
   })
 );
 
+router.delete(
+  '/syllabus/history',
+  authenticate,
+  authorize('READER'),
+  asyncHandler(async (req, res) => {
+    const result = await syllabusService.clearMySyllabusHistory(req.user);
+    return sendSuccess(res, result, 'Đã xóa toàn bộ lịch sử gợi ý đề cương');
+  })
+);
+
 router.get(
   '/syllabus/:id',
   authenticate,
+  authorize('READER'),
   asyncHandler(async (req, res) => {
     const item = await syllabusService.getSyllabusById(req.params.id, req.user);
     return sendSuccess(res, item, 'Lấy chi tiết phân tích đề cương thành công');
+  })
+);
+
+router.delete(
+  '/syllabus/:id',
+  authenticate,
+  authorize('READER'),
+  asyncHandler(async (req, res) => {
+    const result = await syllabusService.deleteSyllabusById(req.params.id, req.user);
+    return sendSuccess(res, result, 'Đã xóa lịch sử gợi ý đề cương');
   })
 );
 

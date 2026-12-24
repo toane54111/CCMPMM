@@ -469,7 +469,7 @@ export default function SplitPdfReaderPage() {
 
   const watermarkText = useMemo(() => {
     const fullName = user?.fullName || 'Độc giả SmartLib';
-    const studentCode = user?.studentCode || user?.email || 'AUTH';
+    const studentCode = user?.studentCode || user?.email || 'Khách';
     return `${fullName} - ${studentCode} - ${watermarkTime}`;
   }, [user, watermarkTime]);
 
@@ -686,20 +686,6 @@ export default function SplitPdfReaderPage() {
               </Button>
             )}
 
-            {!isGuest && doc.accessLevel === 'PUBLIC_PREVIEW' && (
-              <Button
-                size="small"
-                type={previewOnlyMode ? 'primary' : 'default'}
-                onClick={() => {
-                  setPreviewOnlyMode((prev) => !prev);
-                  setCurrentPage(1);
-                }}
-              >
-                {previewOnlyMode
-                  ? `Xem thử (${doc.previewPageLimit || 10} tr.)`
-                  : 'Xem thử khách'}
-              </Button>
-            )}
 
             {saveState === 'saving' && (
               <Tag color="blue" className="m-0!">

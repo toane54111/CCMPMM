@@ -13,6 +13,7 @@ const reindexBodySchema = z
 
 const summarizeChapterSchema = z.object({
   chapterIndex: z.coerce.number().int().min(0),
+  force: z.boolean().optional().default(false),
 });
 
 const explanationLevelEnum = z.enum(['BASIC', 'INTERMEDIATE', 'ADVANCED']);
@@ -41,7 +42,7 @@ const feedbackSchema = z
     comment: z.string().trim().max(500).optional().default(''),
   })
   .refine((v) => Boolean(v.messageId) || v.messageIndex !== undefined, {
-    message: 'Cần cung cấp messageId hoặc messageIndex',
+    message: 'Thiếu thông tin tin nhắn cần phản hồi',
   });
 
 const flashcardsSchema = z.object({
@@ -60,6 +61,7 @@ const compareDocsSchema = z.object({
 const generateQuizSchema = z.object({
   chapterIndex: z.coerce.number().int().min(0).nullable().optional(),
   count: z.coerce.number().int().min(1).max(15).default(5),
+  basedOnChat: z.boolean().optional().default(false),
 });
 
 const submitQuizSchema = z.object({

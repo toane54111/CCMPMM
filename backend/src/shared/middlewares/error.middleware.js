@@ -68,10 +68,20 @@ function formatDuplicateKeyMessage(err) {
     };
   }
 
-  const fieldLabel = keys.length > 0 ? keys.join(', ') : 'dữ liệu';
+  const FIELD_LABELS = {
+    isbn: 'ISBN',
+    copyCode: 'mã bản sao',
+    ticketCode: 'mã phiếu mượn',
+    email: 'email',
+    studentCode: 'mã thư viện',
+  };
+  const mappedFields = keys.map((k) => FIELD_LABELS[k]).filter(Boolean);
   return {
     errorCode: 'DUPLICATE_KEY',
-    message: `Giá trị của ${fieldLabel} đã tồn tại (trùng lặp dữ liệu)`,
+    message:
+      mappedFields.length > 0
+        ? `Thông tin ${mappedFields.join(', ')} đã tồn tại trong hệ thống`
+        : 'Dữ liệu đã tồn tại trong hệ thống (trùng lặp)',
   };
 }
 
@@ -126,7 +136,7 @@ function errorHandler(err, req, res, next) {
     return sendError(res, {
       statusCode: 400,
       errorCode: 'INVALID_ID',
-      message: `Định dạng mã định danh không hợp lệ (${err.path})`,
+      message: 'Định dạng mã định danh không hợp lệ',
     });
   }
 
@@ -150,7 +160,7 @@ function notFoundHandler(req, res) {
   return sendError(res, {
     statusCode: 404,
     errorCode: 'NOT_FOUND',
-    message: `Không tìm thấy đường dẫn ${req.method} ${req.originalUrl}`,
+    message: 'Không tìm thấy đường dẫn hoặc tính năng yêu cầu',
   });
 }
 

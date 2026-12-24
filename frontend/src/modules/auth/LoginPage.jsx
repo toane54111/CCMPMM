@@ -9,7 +9,7 @@ const { Title, Text, Paragraph } = Typography;
 
 const DEMO_ACCOUNTS = [
   {
-    label: 'Admin',
+    label: 'Quản trị viên',
     code: 'ADM001',
     email: 'admin@smartlib.edu.vn',
     password: 'Admin@123',
@@ -23,7 +23,7 @@ const DEMO_ACCOUNTS = [
     color: 'cyan',
   },
   {
-    label: 'Reader',
+    label: 'Bạn đọc',
     code: '23110001',
     email: 'sv1@smartlib.edu.vn',
     password: 'User@123',
@@ -69,7 +69,7 @@ export default function LoginPage() {
       message.success(`Đăng nhập nhanh vai trò ${account.label}: ${user?.fullName}`);
       navigate(resolveLanding(user), { replace: true });
     } catch (err) {
-      message.error(err.message || 'Tài khoản demo chưa được seed hoặc sai mật khẩu');
+      message.error(err.message || 'Tài khoản dùng thử chưa được khởi tạo hoặc sai mật khẩu');
     } finally {
       setSubmitting(false);
     }
@@ -102,7 +102,7 @@ export default function LoginPage() {
               <Space className="mb-2">
                 <ThunderboltOutlined className="text-amber-500" />
                 <Text strong className="text-slate-800! text-sm">
-                  Tài khoản Demo
+                  Tài khoản Dùng thử
                 </Text>
               </Space>
               <div className="grid grid-cols-2 gap-2">
@@ -120,16 +120,16 @@ export default function LoginPage() {
                     </Tag>
                   </Button>
                 ))}
-              </div>
-              <div className="mt-3">
                 <Button
-                  block
-                  icon={<EyeOutlined />}
+                  size="small"
                   disabled={submitting}
                   onClick={() => navigate('/catalog')}
-                  className="bg-white! border-indigo-300! text-indigo-700! hover:border-indigo-500! font-medium"
+                  className="flex items-center justify-between text-left h-auto! py-1.5! px-2.5! bg-white! border-slate-200! text-slate-800! hover:border-indigo-400!"
                 >
-                  Xem kho sách không cần đăng nhập
+                  <span className="truncate font-medium text-xs inline-flex items-center gap-1">
+                    <EyeOutlined /> Khách
+                  </span>
+                  <Tag className="m-0! text-[10px]!">Không đăng nhập</Tag>
                 </Button>
               </div>
             </div>

@@ -40,9 +40,9 @@ async function previewStudentQr(studentQrToken) {
   }
   if (user.role !== 'READER') {
     throw new AppError(
-      'Chỉ thẻ bạn đọc (Reader) mới được sử dụng tại quầy mượn/trả',
-      403,
-      'NOT_A_READER'
+      'Mã QR không hợp lệ',
+      400,
+      'INVALID_QR'
     );
   }
 
@@ -105,9 +105,9 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
   }
   if (borrower.role !== 'READER') {
     throw new AppError(
-      'Chỉ tài khoản Reader mới được tạo phiếu mượn sách',
-      403,
-      'NOT_A_READER'
+      'Mã QR không hợp lệ',
+      400,
+      'INVALID_QR'
     );
   }
 
@@ -178,7 +178,7 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
   for (const copy of orderedCopies) {
     if (copy.borrowType !== 'CIRCULATING') {
       throw new AppError(
-        `Cuốn ${copy.copyCode} là tài liệu đọc tại chỗ (REFERENCE_ONLY), không được phép mượn về`,
+        `Cuốn ${copy.copyCode} là tài liệu đọc tại chỗ, không được phép mượn về`,
         400,
         'REFERENCE_ONLY_BOOK'
       );
@@ -186,7 +186,15 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
 
     if (copy.status !== 'AVAILABLE') {
       throw new AppError(
-        `Cuốn ${copy.copyCode} hiện không khả dụng (trạng thái: ${copy.status})`,
+        `Cuốn ${copy.copyCode} hiện không khả dụng (${
+          {
+            BORROWED: 'đang được mượn',
+            RESERVED: 'đang xử lý',
+            MAINTENANCE: 'đang bảo trì',
+            LOST: 'đã báo mất',
+            DAMAGED: 'đang hư hỏng',
+          }[copy.status] || 'không sẵn sàng'
+        })`,
         409,
         'COPY_NOT_AVAILABLE'
       );
@@ -402,22 +410,43 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
 
     const finesCreated = [];
     if (overdueFine > 0) {
-      const [fine] = await FineLedger.create(
-        [
-          {
-            userId: loanItem.borrowerId,
-            loanItemId: loanItem._id,
-            reason: 'OVERDUE',
-            overdueDays,
-            amount: overdueFine,
-            status: 'UNPAID',
-            processedById: librarianUser._id,
-            notes: notes || `Trễ hạn ${overdueDays} ngày mở cửa thư viện`,
-          },
-        ],
-        { session }
-      );
-      finesCreated.push(fine.toObject());
+      const existingAccrued = await FineLedger.findOne({
+        loanItemId: loanItem._id,
+        reason: 'OVERDUE',
+        status: 'UNPAID',
+      }).session(session);
+
+      if (existingAccrued) {
+        existingAccrued.overdueDays = overdueDays;
+        existingAccrued.amount = overdueFine;
+        existingAccrued.processedById = librarianUser._id;
+        existingAccrued.notes = notes || `Trễ hạn ${overdueDays} ngày mở cửa thư viện`;
+        await existingAccrued.save({ session });
+        finesCreated.push(existingAccrued.toObject());
+      } else {
+        const [fine] = await FineLedger.create(
+          [
+            {
+              userId: loanItem.borrowerId,
+              loanItemId: loanItem._id,
+              reason: 'OVERDUE',
+              overdueDays,
+              amount: overdueFine,
+              status: 'UNPAID',
+              processedById: librarianUser._id,
+              notes: notes || `Trễ hạn ${overdueDays} ngày mở cửa thư viện`,
+            },
+          ],
+          { session }
+        );
+        finesCreated.push(fine.toObject());
+      }
+    } else {
+      await FineLedger.deleteMany({
+        loanItemId: loanItem._id,
+        reason: 'OVERDUE',
+        status: 'UNPAID',
+      }).session(session);
     }
 
     if (conditionFine > 0) {
@@ -650,10 +679,10 @@ async function getMyFines(userId) {
     FineLedger.find({ userId })
       .populate({
         path: 'loanItemId',
-        select: 'borrowedAt dueDate returnedAt bookTitleId bookCopyId',
+        select: 'status conditionIn borrowedAt dueDate returnedAt bookTitleId bookCopyId',
         populate: [
           { path: 'bookTitleId', select: 'title authors isbn category coverUrl' },
-          { path: 'bookCopyId', select: 'copyCode price' },
+          { path: 'bookCopyId', select: 'copyCode price status condition' },
         ],
       })
       .sort({ createdAt: -1 })
@@ -668,17 +697,20 @@ async function getMyFines(userId) {
 }
 
 async function getAllFines(query = {}) {
-  const { status, search } = query;
+  const { status, reason, search } = query;
   const filter = {};
   if (status && status !== 'ALL') {
     filter.status = status;
+  }
+  if (reason && reason !== 'ALL') {
+    filter.reason = reason;
   }
 
   let fines = await FineLedger.find(filter)
     .populate('userId', 'studentCode fullName email role unpaidFineTotal')
     .populate({
       path: 'loanItemId',
-      select: 'borrowedAt dueDate returnedAt bookTitleId bookCopyId',
+      select: 'status borrowedAt dueDate returnedAt bookTitleId bookCopyId',
       populate: [
         { path: 'bookTitleId', select: 'title authors isbn category coverUrl' },
         { path: 'bookCopyId', select: 'copyCode' },
@@ -724,6 +756,21 @@ async function settleFine(fineId, currentUser, method, notes = '') {
 
   if (existing.status !== 'UNPAID') {
     throw new AppError('Khoản phạt này đã được xử lý trước đó', 400, 'FINE_ALREADY_SETTLED');
+  }
+
+  const relatedLoan = await LoanItem.findById(existing.loanItemId)
+    .select('status returnedAt')
+    .lean();
+  if (
+    relatedLoan &&
+    ['BORROWED', 'OVERDUE'].includes(relatedLoan.status) &&
+    !relatedLoan.returnedAt
+  ) {
+    throw new AppError(
+      'Sách vẫn chưa được hoàn trả tại quầy. Vui lòng hoàn trả sách để chốt số ngày trễ hạn trước khi thanh toán phạt.',
+      400,
+      'LOAN_NOT_RETURNED_YET'
+    );
   }
 
   const now = new Date();
@@ -778,6 +825,61 @@ async function settleFine(fineId, currentUser, method, notes = '') {
   return result;
 }
 
+async function revertFineToUnpaid(fineId, currentUser, notes = '') {
+  if (!mongoose.Types.ObjectId.isValid(fineId)) {
+    throw new AppError('ID khoản phạt không hợp lệ', 400, 'INVALID_FINE_ID');
+  }
+
+  const existing = await FineLedger.findById(fineId).lean();
+  if (!existing) {
+    throw new AppError('Không tìm thấy khoản phạt', 404, 'FINE_NOT_FOUND');
+  }
+
+  if (existing.status !== 'PAID') {
+    throw new AppError('Khoản phạt này chưa được đánh dấu đã thu', 400, 'FINE_NOT_PAID');
+  }
+
+  const result = await withSafeTransaction(async (session) => {
+    const updated = await FineLedger.findOneAndUpdate(
+      { _id: existing._id, status: 'PAID' },
+      {
+        $set: {
+          status: 'UNPAID',
+          paymentMethod: null,
+          paidAt: null,
+          processedById: currentUser._id,
+          notes: notes || existing.notes,
+        },
+      },
+      { new: true, session }
+    );
+
+    if (!updated) {
+      throw new AppError('Không thể hoàn tác trạng thái khoản phạt', 409, 'FINE_CONFLICT');
+    }
+
+    const unpaidFineTotal = await recalculateUserUnpaidFines(existing.userId, session);
+    return {
+      fine: updated.toObject(),
+      unpaidFineTotal,
+    };
+  });
+
+  await logAudit({
+    actorId: currentUser._id,
+    action: 'FINE_REVERT_UNPAID',
+    targetType: 'FineLedger',
+    targetId: existing._id,
+    metadata: {
+      borrowerId: String(existing.userId),
+      amount: existing.amount,
+      notes: notes || 'Thủ thư hoàn tác về chưa thu tiền',
+    },
+  });
+
+  return result;
+}
+
 module.exports = {
   previewStudentQr,
   checkoutLoans,
@@ -788,4 +890,5 @@ module.exports = {
   getMyFines,
   getAllFines,
   settleFine,
+  revertFineToUnpaid,
 };

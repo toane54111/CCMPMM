@@ -103,9 +103,15 @@ router.post(
 router.get(
   '/ai-reader/:docId/history',
   authenticate,
-  authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   asyncHandler(controller.getHistory)
+);
+
+router.delete(
+  '/ai-reader/:docId/history',
+  authenticate,
+  validate(validator.docIdParamsSchema, 'params'),
+  asyncHandler(controller.clearHistory)
 );
 
 module.exports = {

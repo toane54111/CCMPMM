@@ -39,7 +39,7 @@ const uploadBookCover = asyncHandler(async (req, res) => {
     originalname: req.file.originalname,
     mimetype: req.file.mimetype,
   });
-  return sendSuccess(res, uploaded, 'Tải ảnh bìa lên ImageKit thành công', 201);
+  return sendSuccess(res, uploaded, 'Tải ảnh bìa thành công', 201);
 });
 
 const updateBook = asyncHandler(async (req, res) => {
@@ -60,6 +60,11 @@ const updateBookCopy = asyncHandler(async (req, res) => {
 const getBookCopiesQrSheet = asyncHandler(async (req, res) => {
   const data = await booksService.getBookCopiesQrSheet(req.params.id);
   return sendSuccess(res, data, 'Lấy bảng tem QR bản sao thành công');
+});
+
+const listCopiesPicker = asyncHandler(async (req, res) => {
+  const data = await booksService.listCopiesForPicker(req.query);
+  return sendSuccess(res, data, 'Lấy danh sách bản sao sách thành công');
 });
 
 const lookupCopyByCode = asyncHandler(async (req, res) => {
@@ -132,7 +137,12 @@ const payFineVietQrMock = asyncHandler(async (req, res) => {
 
 const payFineCash = asyncHandler(async (req, res) => {
   const data = await loansService.settleFine(req.params.id, req.user, 'CASH', req.body?.notes);
-  return sendSuccess(res, data, 'Thu tiền mặt thanh toán phạt thành công');
+  return sendSuccess(res, data, 'Đã xác nhận thu tiền phạt thành công');
+});
+
+const revertFineUnpaid = asyncHandler(async (req, res) => {
+  const data = await loansService.revertFineToUnpaid(req.params.id, req.user, req.body?.notes);
+  return sendSuccess(res, data, 'Đã chuyển khoản phạt về chưa thu tiền');
 });
 
 module.exports = {
@@ -146,6 +156,7 @@ module.exports = {
   createBookCopies,
   updateBookCopy,
   getBookCopiesQrSheet,
+  listCopiesPicker,
   lookupCopyByCode,
   importBooksCsv,
   stocktakeInventory,
@@ -159,4 +170,5 @@ module.exports = {
   getAllFines,
   payFineVietQrMock,
   payFineCash,
+  revertFineUnpaid,
 };

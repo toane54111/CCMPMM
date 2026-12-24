@@ -10,6 +10,7 @@ const { embedText, generateStructuredJson, isGeminiConfigured } = require('../..
 const {
   hybridRankChunks,
   computeKeywordScore,
+  normalizeText,
   tokenize,
 } = require('../../shared/services/vectorSearch.service');
 
@@ -50,12 +51,184 @@ function computeContentOverlap(contentTokens = [], text = '') {
   };
 }
 
+function isSummaryOrOverviewIntent(question = '') {
+  const norm = normalizeText(question);
+  if (!norm) return false;
+  return /\b(tom tat|noi dung chinh|noi dung trong tam|trong tam|tong quan|khai niem quan trong|khai niem cot loi|muc tieu|gioi thieu|muc luc|chuong nay noi ve|sach nay noi ve|tai lieu nay noi ve|overview|summary|summarize|main points|key concepts)\b/.test(
+    norm
+  );
+}
+
+function isLikelyCrossLingualQuery(question = '', chunks = []) {
+  const hasViQuery =
+    /[àáạảãâầấậẩẫăằắặẳẵèéẹẻẽêềếệểễìíịỉĩòóọỏõôồốộổỗơờớợởỡùúụủũưừứựửữỳýỵỷỹđ]/i.test(
+      question
+    ) ||
+    /\b(la gi|nhu the nao|tai sao|khai niem|muc tieu|trong tam|giai thich|tom tat|hoat dong)\b/i.test(
+      normalizeText(question)
+    );
+  if (!hasViQuery || !Array.isArray(chunks) || chunks.length === 0) {
+    return false;
+  }
+  const sample = chunks
+    .slice(0, 6)
+    .map((c) => c.content || '')
+    .join(' ');
+  // Use Vietnamese-unique diacritics (ă, đ, ơ, ư, tone hooks/dots) so European names (José, François, naïve) in English books don't falsely count as Vietnamese
+  const viUniqueMatches =
+    sample.match(/[ăắằẳẵặđơớờởỡợưứừửữựảẩẳẻểỉỏổởủửỷạậặẹệịọộợụựỵ]/gi) || [];
+  return viUniqueMatches.length < 5;
+}
+
+function selectOverviewChunks(chunks = [], maxCount = 8) {
+  if (!Array.isArray(chunks) || chunks.length <= maxCount) {
+    return chunks || [];
+  }
+  const picked = [];
+  const seenIds = new Set();
+  const add = (c) => {
+    if (c && !seenIds.has(String(c._id))) {
+      seenIds.add(String(c._id));
+      picked.push(c);
+    }
+  };
+  add(chunks[0]);
+  add(chunks[1]);
+  const step = Math.max(1, Math.floor(chunks.length / (maxCount - 2)));
+  for (let i = step; i < chunks.length && picked.length < maxCount; i += step) {
+    add(chunks[i]);
+  }
+  return picked.slice(0, maxCount);
+}
+
 function splitSentences(text = '') {
   return String(text || '')
     .replace(/\r?\n+/g, '. ')
     .split(/(?<=[.!?])\s+/)
     .map((s) => s.replace(/\s+/g, ' ').trim())
-    .filter((s) => s.length >= 20 && !/\.{3,}/.test(s));
+    .filter(
+      (s) =>
+        s.length >= 20 &&
+        !/\.{3,}/.test(s) &&
+        (s.match(/\b\d{1,3},\s*\d{1,3}\b/g) || []).length < 3
+    );
+}
+
+function isBackOfBookIndexChunk(chunk, pageCount = 0, chapters = []) {
+  if (!chunk) return false;
+  const content = String(chunk.content || '');
+  const matchedChap = Array.isArray(chapters)
+    ? chapters.find((c) => Number(c.chapterIndex) === Number(chunk.chapterIndex))
+    : null;
+  if (matchedChap && /^(index|chi muc|muc tu)$/i.test(normalizeText(matchedChap.title))) {
+    return true;
+  }
+  const nearEnd = Number(pageCount) >= 30 && Number(chunk.pdfPageStart) > Number(pageCount) - 20;
+  const pageNumberPairs = (content.match(/\b\d{1,3},\s*\d{1,3}\b/g) || []).length;
+  const termPageRefs = (content.match(/[A-Za-z]{3,}\s*,\s*\d{1,3}\b/g) || []).length;
+  if (nearEnd && (pageNumberPairs >= 5 || termPageRefs >= 8)) {
+    return true;
+  }
+  return pageNumberPairs >= 10 && termPageRefs >= 12;
+}
+
+function hasWholeNormalizedPhrase(haystackNorm = '', needleNorm = '') {
+  if (!haystackNorm || !needleNorm) return false;
+  const paddedHaystack = ` ${haystackNorm} `;
+  const paddedNeedle = ` ${needleNorm} `;
+  return paddedHaystack.includes(paddedNeedle);
+}
+
+function detectMentionedChapter(question = '', chapters = []) {
+  if (!question || !Array.isArray(chapters) || chapters.length === 0) {
+    return null;
+  }
+  const normQ = normalizeText(question);
+  if (!normQ) return null;
+
+  // 1. Match explicit chapter title (prefer longest title match first)
+  const candidates = chapters
+    .map((ch) => {
+      const fullNorm = normalizeText(ch.title || '');
+      const strippedNorm = normalizeText(
+        String(ch.title || '').replace(
+          /^(chuong|chapter|phan|part|appendix|phu luc)\s+[0-9ivxlcdm]+\s*[:.\-–]?\s*/i,
+          ''
+        )
+      );
+      return { ch, fullNorm, strippedNorm };
+    })
+    .sort((a, b) => b.fullNorm.length - a.fullNorm.length);
+
+  for (const { ch, fullNorm, strippedNorm } of candidates) {
+    if (fullNorm.length >= 4 && hasWholeNormalizedPhrase(normQ, fullNorm)) {
+      return ch;
+    }
+    if (strippedNorm.length >= 5 && hasWholeNormalizedPhrase(normQ, strippedNorm)) {
+      return ch;
+    }
+  }
+
+  // 2. Match "chuong <num>" or "chapter <num>"
+  const chapNumMatch = normQ.match(/\b(?:chuong|chapter)\s+(\d{1,2})\b/);
+  if (chapNumMatch) {
+    const numStr = chapNumMatch[1];
+    const numVal = Number(numStr);
+    const byTitleNum = chapters.find((ch) => {
+      const tNorm = normalizeText(ch.title || '');
+      return new RegExp(`^(?:chuong|chapter)\\s+0*${numStr}\\b`).test(tNorm);
+    });
+    if (byTitleNum) return byTitleNum;
+    const byIdx = chapters.find((ch) => Number(ch.chapterIndex) === numVal);
+    if (byIdx) return byIdx;
+  }
+
+  return null;
+}
+
+async function expandCrossLingualQuery(question = '', doc = null) {
+  if (!isGeminiConfigured()) return null;
+  const chapters = Array.isArray(doc?.chapters) ? doc.chapters : [];
+  const chapterListText = chapters
+    .slice(0, 30)
+    .map((c) => `${c.chapterIndex}: ${c.title} (p.${c.pdfPageStart}-${c.pdfPageEnd})`)
+    .join('\n');
+
+  const schema = {
+    type: 'OBJECT',
+    properties: {
+      englishKeywords: {
+        type: 'ARRAY',
+        items: { type: 'STRING' },
+      },
+      matchedChapterIndex: { type: 'INTEGER' },
+    },
+    required: ['englishKeywords', 'matchedChapterIndex'],
+  };
+
+  try {
+    const res = await generateStructuredJson({
+      systemPrompt:
+        'Translate the student question into 5-10 concise English academic search keywords/phrases matching the textbook terminology. If the question clearly targets a specific chapter in the provided chapter list, return its chapterIndex; otherwise return -1.',
+      userPrompt: `Book: "${doc?.title || ''}"\nChapters:\n${chapterListText || '(none)'}\n\nStudent question: "${question}"`,
+      schema,
+      preferredModel: 'gemini-3.1-flash-lite',
+      timeoutMs: 6500,
+      fallbackFn: () => null,
+    });
+    if (!res || !res._aiModel) return null;
+    const keywords = (Array.isArray(res.englishKeywords) ? res.englishKeywords : [])
+      .map((k) => String(k || '').trim())
+      .filter(Boolean)
+      .slice(0, 12);
+    const matchedIdx = Number.isInteger(res.matchedChapterIndex) ? res.matchedChapterIndex : -1;
+    return {
+      englishKeywords: keywords,
+      matchedChapterIndex: matchedIdx >= 0 ? matchedIdx : null,
+    };
+  } catch (err) {
+    return null;
+  }
 }
 
 function clampPage(pageNum, minPage, maxPage) {
@@ -261,7 +434,7 @@ function enforceAiDocumentAccess(doc, user) {
   m3Service.enforceDocumentAccess(doc, user);
 }
 
-async function summarizeChapter({ docId, chapterIndex, user = null }) {
+async function summarizeChapter({ docId, chapterIndex, force = false, user = null }) {
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
@@ -278,12 +451,20 @@ async function summarizeChapter({ docId, chapterIndex, user = null }) {
   }
 
   const startMs = Date.now();
-  const cached = await AiChapterCache.findOne({
-    documentId: doc._id,
-    chapterIndex: targetChapter.chapterIndex,
-  }).lean();
+  const cached = !force
+    ? await AiChapterCache.findOne({
+        documentId: doc._id,
+        chapterIndex: targetChapter.chapterIndex,
+      }).lean()
+    : null;
 
-  if (cached) {
+  const isStaleFallbackCache =
+    cached &&
+    isGeminiConfigured() &&
+    (cached.generatedByModel === 'local-deterministic-fallback' ||
+      /trình bày các nội dung cốt lõi:\s*[A-Z][a-z]+\s+[a-z]+/.test(String(cached.overview || '')));
+
+  if (cached && !isStaleFallbackCache) {
     return {
       ...cached,
       fromCache: true,
@@ -310,7 +491,7 @@ async function summarizeChapter({ docId, chapterIndex, user = null }) {
 
   if (chunks.length === 0) {
     throw new AppError(
-      'Chưa có dữ liệu đoạn văn bản cho chương này. Hãy chạy Reindex trước.',
+      'Chưa có dữ liệu văn bản cho chương này. Vui lòng lập chỉ mục lại tài liệu.',
       400,
       'CHUNKS_NOT_READY'
     );
@@ -401,23 +582,41 @@ async function summarizeChapter({ docId, chapterIndex, user = null }) {
     String(generated?.overview || '').trim() ||
     `Tóm tắt chương "${targetChapter.title}" (Trang PDF ${minPage}–${maxPage}).`;
 
-  const saved = await AiChapterCache.findOneAndUpdate(
-    { documentId: doc._id, chapterIndex: targetChapter.chapterIndex },
-    {
-      $set: {
-        chapterTitle: targetChapter.title,
-        overview,
-        keyPoints,
-        keyTerms,
-        selfCheckQuestions,
-        generatedByModel: isGeminiConfigured() ? 'gemini-2.5-flash' : 'local-deterministic-fallback',
+  const actualModel = generated?._aiModel || null;
+
+  // Only persist genuine AI summaries into AiChapterCache so transient network/API issues never poison the cache
+  if (actualModel || !isGeminiConfigured()) {
+    const saved = await AiChapterCache.findOneAndUpdate(
+      { documentId: doc._id, chapterIndex: targetChapter.chapterIndex },
+      {
+        $set: {
+          chapterTitle: targetChapter.title,
+          overview,
+          keyPoints,
+          keyTerms,
+          selfCheckQuestions,
+          generatedByModel: actualModel || 'local-deterministic-fallback',
+        },
       },
-    },
-    { upsert: true, new: true }
-  ).lean();
+      { upsert: true, new: true }
+    ).lean();
+
+    return {
+      ...saved,
+      fromCache: false,
+      latencyMs: Date.now() - startMs,
+    };
+  }
 
   return {
-    ...saved,
+    documentId: doc._id,
+    chapterIndex: targetChapter.chapterIndex,
+    chapterTitle: targetChapter.title,
+    overview,
+    keyPoints,
+    keyTerms,
+    selfCheckQuestions,
+    generatedByModel: 'local-deterministic-fallback',
     fromCache: false,
     latencyMs: Date.now() - startMs,
   };
@@ -437,7 +636,14 @@ function buildOnTopicFollowUps(doc, chunks = []) {
   return [];
 }
 
-function buildDeterministicRagAnswer({ doc, question, ranked, level = 'INTERMEDIATE' }) {
+function buildDeterministicRagAnswer({
+  doc,
+  question,
+  ranked,
+  level = 'INTERMEDIATE',
+  isCrossLingual = false,
+  scopedChapter = null,
+}) {
   const safeLevel = normalizeExplanationLevel(level);
   const contentTokens = extractContentTokens(question);
   const topChunks = ranked.map((r) => r.item);
@@ -464,12 +670,39 @@ function buildDeterministicRagAnswer({ doc, question, ranked, level = 'INTERMEDI
   const best = scoredSentences[0];
   const bestChunkOverlap = computeContentOverlap(contentTokens, ranked[0]?.item?.content || '');
   const bestSentenceOverlap = computeContentOverlap(contentTokens, best?.sentence || '');
+  const isOverview = isSummaryOrOverviewIntent(question);
+
+  if (isOverview && !scopedChapter && Array.isArray(doc?.chapters) && doc.chapters.length > 0) {
+    const visibleChaps = doc.chapters
+      .filter((ch) => !/^(index|chi muc|muc tu)$/i.test(normalizeText(ch.title)))
+      .slice(0, 12);
+    const chapterLines = visibleChaps.map(
+      (ch) => `- **${ch.title}** *(Trang PDF ${ch.pdfPageStart}–${ch.pdfPageEnd})*`
+    );
+    const firstChap = visibleChaps[0] || doc.chapters[0];
+    return {
+      isAnsweredInBook: true,
+      answerMarkdown: `${formatDeterministicLevelPrefix(safeLevel)}Tài liệu **"${doc.title}"** gồm **${doc.chapters.length} phần/chương chính**:\n\n${chapterLines.join('\n')}`,
+      citations: [
+        {
+          pdfPageNumber: firstChap.pdfPageStart || 1,
+          printedPageLabel: '',
+          quoteSnippet: firstChap.title,
+        },
+      ],
+      suggestedFollowUps: buildOnTopicFollowUps(doc, topChunks),
+    };
+  }
+
+  const allowCrossLingualFallback = (isCrossLingual || Boolean(scopedChapter)) && scoredSentences.length > 0;
 
   if (
-    !best ||
-    best.kwScore < 0.28 ||
-    (contentTokens.length >= 3 &&
-      (bestSentenceOverlap.hits < 2 || (bestChunkOverlap.hits < 2 && bestChunkOverlap.coverage < 0.42)))
+    !isOverview &&
+    !allowCrossLingualFallback &&
+    (!best ||
+      best.kwScore < 0.28 ||
+      (contentTokens.length >= 3 &&
+        (bestSentenceOverlap.hits < 2 || (bestChunkOverlap.hits < 2 && bestChunkOverlap.coverage < 0.42))))
   ) {
     return {
       isAnsweredInBook: false,
@@ -479,7 +712,9 @@ function buildDeterministicRagAnswer({ doc, question, ranked, level = 'INTERMEDI
     };
   }
 
-  const chosen = scoredSentences.slice(0, 3).filter((s) => s.combined > 0.15);
+  const chosen = allowCrossLingualFallback
+    ? scoredSentences.slice(0, 3)
+    : scoredSentences.slice(0, 3).filter((s) => s.combined > 0.15);
   const bullets = chosen.map((item) => {
     const label = item.chunk.printedPageLabel
       ? `Trang PDF ${item.chunk.pdfPageStart} (trang in ${item.chunk.printedPageLabel})`
@@ -550,14 +785,38 @@ async function askDocumentQuestion({
   }
   enforceAiDocumentAccess(doc, user);
 
+  const chapters = Array.isArray(doc.chapters) ? doc.chapters : [];
+  const hasExplicitChapter =
+    chapterIndex !== null && chapterIndex !== undefined && chapterIndex !== '';
+  const detectedChapter = !hasExplicitChapter
+    ? detectMentionedChapter(question, chapters)
+    : chapters.find((c) => Number(c.chapterIndex) === Number(chapterIndex)) || null;
+
+  const effectiveChapterIndex = hasExplicitChapter
+    ? Number(chapterIndex)
+    : detectedChapter
+    ? Number(detectedChapter.chapterIndex)
+    : null;
+
   const queryFilter = { documentId: doc._id };
-  if (chapterIndex !== null && chapterIndex !== undefined && chapterIndex !== '') {
-    queryFilter.chapterIndex = Number(chapterIndex);
+  if (effectiveChapterIndex !== null && Number.isFinite(effectiveChapterIndex)) {
+    queryFilter.chapterIndex = effectiveChapterIndex;
   }
 
   let chunks = await DocumentChunk.find(queryFilter).sort({ chunkIndex: 1 }).lean();
   if (chunks.length === 0 && queryFilter.chapterIndex !== undefined) {
-    chunks = await DocumentChunk.find({ documentId: doc._id }).sort({ chunkIndex: 1 }).lean();
+    if (detectedChapter) {
+      chunks = await DocumentChunk.find({
+        documentId: doc._id,
+        pdfPageStart: { $lte: detectedChapter.pdfPageEnd },
+        pdfPageEnd: { $gte: detectedChapter.pdfPageStart },
+      })
+        .sort({ chunkIndex: 1 })
+        .lean();
+    }
+    if (chunks.length === 0) {
+      chunks = await DocumentChunk.find({ documentId: doc._id }).sort({ chunkIndex: 1 }).lean();
+    }
   }
 
   if (chunks.length === 0) {
@@ -574,9 +833,52 @@ async function askDocumentQuestion({
     };
   }
 
-  const queryEmbedding = await embedText(question);
+  const normQuestion = normalizeText(question);
+  const asksForIndex = /\b(index|chi muc|muc tu)\b/.test(normQuestion);
+  if (!asksForIndex && effectiveChapterIndex === null) {
+    const nonIndexChunks = chunks.filter(
+      (c) => !isBackOfBookIndexChunk(c, doc.pageCount, chapters)
+    );
+    if (nonIndexChunks.length > 0) {
+      chunks = nonIndexChunks;
+    }
+  }
+
+  const isOverviewIntent = isSummaryOrOverviewIntent(question);
+  const isCrossLingual = isLikelyCrossLingualQuery(question, chunks);
+
+  let effectiveSearchQuery = question;
+  let scopedChapter = detectedChapter;
+
+  if (isCrossLingual && !isOverviewIntent && chunks.length > 10) {
+    const expansion = await expandCrossLingualQuery(question, doc);
+    if (expansion) {
+      if (expansion.englishKeywords.length > 0) {
+        effectiveSearchQuery = `${question} ${expansion.englishKeywords.join(' ')}`;
+      }
+      if (
+        effectiveChapterIndex === null &&
+        expansion.matchedChapterIndex !== null
+      ) {
+        const aiChap = chapters.find(
+          (c) => Number(c.chapterIndex) === Number(expansion.matchedChapterIndex)
+        );
+        if (aiChap) {
+          const chapChunks = chunks.filter(
+            (c) => Number(c.chapterIndex) === Number(aiChap.chapterIndex)
+          );
+          if (chapChunks.length > 0) {
+            scopedChapter = aiChap;
+            chunks = chapChunks;
+          }
+        }
+      }
+    }
+  }
+
+  const queryEmbedding = await embedText(effectiveSearchQuery);
   const ranked = hybridRankChunks({
-    queryText: question,
+    queryText: effectiveSearchQuery,
     queryEmbedding,
     items: chunks,
     getText: (c) => c.content,
@@ -584,12 +886,22 @@ async function askDocumentQuestion({
     topK: 8,
   });
 
-  const retrievedChunks = ranked.map((r) => r.item);
+  const retrievedChunks =
+    isOverviewIntent || (scopedChapter && chunks.length <= 8)
+      ? selectOverviewChunks(
+          effectiveChapterIndex === null
+            ? chunks.filter((c) => (c.chapterIndex || 0) >= 1).length > 0
+              ? chunks.filter((c) => (c.chapterIndex || 0) >= 1)
+              : chunks
+            : chunks,
+          8
+        )
+      : ranked.map((r) => r.item);
   const bestKeyword = Math.max(...ranked.map((r) => r.keywordScore));
   const bestCosine = Math.max(...ranked.map((r) => r.cosineScore));
 
   // Check meaningful non-stopword overlap to block clearly out-of-scope queries early
-  const contentTokens = extractContentTokens(question);
+  const contentTokens = extractContentTokens(effectiveSearchQuery);
   const contentKeywordScore = contentTokens.length > 0
     ? Math.max(
         ...retrievedChunks.map((c) => computeKeywordScore(contentTokens.join(' '), c.content))
@@ -606,9 +918,13 @@ async function askDocumentQuestion({
     : { hits: 1, coverage: 1 };
 
   const isClearlyOutOfScope =
-    (contentTokens.length >= 3 && maxOverlap.coverage < 0.42 && bestCosine < 0.72) ||
-    (contentTokens.length >= 2 && maxOverlap.hits < 2 && maxOverlap.coverage < 0.35 && bestCosine < 0.72) ||
-    (bestKeyword < 0.22 && contentKeywordScore < 0.25 && bestCosine < 0.35);
+    !isGeminiConfigured() &&
+    !isOverviewIntent &&
+    !isCrossLingual &&
+    !scopedChapter &&
+    ((contentTokens.length >= 3 && maxOverlap.coverage < 0.42 && bestCosine < 0.72) ||
+      (contentTokens.length >= 2 && maxOverlap.hits < 2 && maxOverlap.coverage < 0.35 && bestCosine < 0.72) ||
+      (bestKeyword < 0.22 && contentKeywordScore < 0.25 && bestCosine < 0.35));
 
   let finalResult;
 
@@ -668,7 +984,14 @@ async function askDocumentQuestion({
       userPrompt: `Tài liệu: "${doc.title}"\nMức độ giải thích: ${safeLevel}\nCâu hỏi của sinh viên: "${question}"\n\nCác đoạn ngữ cảnh truy xuất:\n${labeledContext}`,
       schema,
       fallbackFn: () =>
-        buildDeterministicRagAnswer({ doc, question, ranked, level: safeLevel }),
+        buildDeterministicRagAnswer({
+          doc,
+          question,
+          ranked,
+          level: safeLevel,
+          isCrossLingual,
+          scopedChapter,
+        }),
     });
 
     const isAnsweredInBook = Boolean(aiResult?.isAnsweredInBook);
@@ -1264,7 +1587,14 @@ function buildDeterministicQuiz({ doc, chunks, count }) {
 /**
  * Generate MCQs anchored to exact sourcePdfPage & quoteSnippet and store attempt in AiReadingSession.
  */
-async function generateQuiz({ userId, docId, chapterIndex = null, count = 5, user = null }) {
+async function generateQuiz({
+  userId,
+  docId,
+  chapterIndex = null,
+  count = 5,
+  basedOnChat = false,
+  user = null,
+}) {
   const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
@@ -1272,30 +1602,150 @@ async function generateQuiz({ userId, docId, chapterIndex = null, count = 5, use
   enforceAiDocumentAccess(doc, user);
 
   const safeCount = Math.min(15, Math.max(1, Number(count) || 5));
-  const queryFilter = { documentId: doc._id };
-  if (chapterIndex !== null && chapterIndex !== undefined && chapterIndex !== '') {
-    queryFilter.chapterIndex = Number(chapterIndex);
+  const chapters = Array.isArray(doc.chapters) ? doc.chapters : [];
+  const hasExplicitChapter =
+    !basedOnChat && chapterIndex !== null && chapterIndex !== undefined && chapterIndex !== '';
+
+  let sampledChunks = [];
+  let usedChatContext = false;
+  let discussedTopics = [];
+
+  if (basedOnChat && userId) {
+    const existingSession = await AiReadingSession.findOne({
+      userId,
+      documentId: doc._id,
+    }).lean();
+    const rawMsgs = Array.isArray(existingSession?.messages) ? existingSession.messages : [];
+
+    const validExchanges = [];
+    for (let i = 0; i < rawMsgs.length; i += 1) {
+      const m = rawMsgs[i];
+      if (m?.role === 'ASSISTANT' && m.isAnsweredInBook !== false) {
+        let prevUserText = '';
+        for (let j = i - 1; j >= 0; j -= 1) {
+          if (rawMsgs[j]?.role === 'USER') {
+            prevUserText = String(rawMsgs[j].content || '').trim();
+            break;
+          }
+        }
+        validExchanges.push({
+          userQuestion: prevUserText,
+          assistantContent: String(m.content || '').trim(),
+          citations: Array.isArray(m.citations) ? m.citations : [],
+        });
+      }
+    }
+
+    const recentExchanges = validExchanges.slice(-6);
+    if (recentExchanges.length > 0) {
+      discussedTopics = recentExchanges
+        .map((ex) => ex.userQuestion)
+        .filter(Boolean)
+        .map((q) => q.slice(0, 220));
+
+      const citedPageSet = new Set();
+      for (const ex of recentExchanges) {
+        for (const cit of ex.citations) {
+          const p = Number(cit?.pdfPageNumber);
+          if (Number.isInteger(p) && p >= 1) {
+            citedPageSet.add(p);
+          }
+        }
+      }
+
+      const allDocChunks = (
+        await DocumentChunk.find({ documentId: doc._id }).sort({ chunkIndex: 1 }).lean()
+      ).filter((c) => !isBackOfBookIndexChunk(c, doc.pageCount, chapters));
+
+      const pickedMap = new Map();
+      const addChunk = (c) => {
+        if (c && !pickedMap.has(String(c._id)) && pickedMap.size < 10) {
+          pickedMap.set(String(c._id), c);
+        }
+      };
+
+      if (citedPageSet.size > 0) {
+        // 1. Exact cited page chunks first
+        for (const c of allDocChunks) {
+          for (const p of citedPageSet) {
+            if (p >= c.pdfPageStart && p <= c.pdfPageEnd) {
+              addChunk(c);
+              break;
+            }
+          }
+        }
+        // 2. Neighboring +-1 page chunks so quiz has sufficient surrounding textbook context
+        if (pickedMap.size < Math.min(8, Math.max(4, safeCount))) {
+          for (const c of allDocChunks) {
+            for (const p of citedPageSet) {
+              if (c.pdfPageStart <= p + 1 && c.pdfPageEnd >= p - 1) {
+                addChunk(c);
+                break;
+              }
+            }
+          }
+        }
+      }
+
+      if (pickedMap.size < 3 && allDocChunks.length > 0) {
+        const combinedChatQuery = recentExchanges
+          .map((ex) => `${ex.userQuestion} ${ex.assistantContent.slice(0, 260)}`)
+          .join(' ')
+          .slice(0, 1500);
+        if (combinedChatQuery.trim()) {
+          const qEmbed = await embedText(combinedChatQuery);
+          const ranked = hybridRankChunks({
+            queryText: combinedChatQuery,
+            queryEmbedding: qEmbed,
+            items: allDocChunks,
+            getText: (c) => c.content,
+            getEmbedding: (c) => c.embedding,
+            topK: 8,
+          });
+          for (const r of ranked) {
+            addChunk(r.item);
+          }
+        }
+      }
+
+      if (pickedMap.size > 0) {
+        sampledChunks = Array.from(pickedMap.values());
+        usedChatContext = true;
+      }
+    }
   }
 
-  let chunks = await DocumentChunk.find(queryFilter).sort({ chunkIndex: 1 }).lean();
-  if (chunks.length === 0 && queryFilter.chapterIndex !== undefined) {
-    chunks = await DocumentChunk.find({ documentId: doc._id }).sort({ chunkIndex: 1 }).lean();
-  }
-  if (chunks.length === 0) {
-    throw new AppError('Tài liệu chưa có dữ liệu để tạo quiz', 400, 'CHUNKS_NOT_READY');
-  }
+  if (sampledChunks.length === 0) {
+    const queryFilter = { documentId: doc._id };
+    if (hasExplicitChapter) {
+      queryFilter.chapterIndex = Number(chapterIndex);
+    }
 
-  // Prefer actual body chapter chunks over front-matter (chapterIndex === 0) when available
-  const bodyChunks = chunks.filter((c) => (c.chapterIndex || 0) >= 1);
-  if (bodyChunks.length > 0) {
-    chunks = bodyChunks;
-  }
+    let chunks = await DocumentChunk.find(queryFilter).sort({ chunkIndex: 1 }).lean();
+    if (chunks.length === 0 && queryFilter.chapterIndex !== undefined) {
+      chunks = await DocumentChunk.find({ documentId: doc._id }).sort({ chunkIndex: 1 }).lean();
+    }
+    if (chunks.length === 0) {
+      throw new AppError('Tài liệu chưa có dữ liệu để tạo bài trắc nghiệm', 400, 'CHUNKS_NOT_READY');
+    }
 
-  // Sample up to 10 representative chunks across selection
-  const step = Math.max(1, Math.floor(chunks.length / 10));
-  const sampledChunks = [];
-  for (let i = 0; i < chunks.length && sampledChunks.length < 10; i += step) {
-    sampledChunks.push(chunks[i]);
+    if (!hasExplicitChapter) {
+      const nonIndex = chunks.filter((c) => !isBackOfBookIndexChunk(c, doc.pageCount, chapters));
+      if (nonIndex.length > 0) {
+        chunks = nonIndex;
+      }
+      // Prefer actual body chapter chunks over front-matter (chapterIndex === 0) when available
+      const bodyChunks = chunks.filter((c) => (c.chapterIndex || 0) >= 1);
+      if (bodyChunks.length > 0) {
+        chunks = bodyChunks;
+      }
+    }
+
+    // Sample up to 10 representative chunks across selection
+    const step = Math.max(1, Math.floor(chunks.length / 10));
+    for (let i = 0; i < chunks.length && sampledChunks.length < 10; i += step) {
+      sampledChunks.push(chunks[i]);
+    }
   }
 
   const contextText = sampledChunks
@@ -1335,9 +1785,16 @@ async function generateQuiz({ userId, docId, chapterIndex = null, count = 5, use
     required: ['questions'],
   };
 
+  const chatFocusPrompt =
+    usedChatContext && discussedTopics.length > 0
+      ? `\nCác vấn đề người đọc vừa hỏi đáp với AI:\n${discussedTopics
+          .map((t, idx) => `${idx + 1}. ${t}`)
+          .join('\n')}\nHãy ưu tiên đặt câu hỏi kiểm tra mức độ hiểu sâu xoay quanh các khái niệm/nội dung vừa trao đổi ở trên dựa trên văn bản gốc bên dưới.\n`
+      : '';
+
   const generated = await generateStructuredJson({
     systemPrompt: `Bạn là giảng viên ra đề trắc nghiệm. Hãy tạo chính xác ${safeCount} câu hỏi trắc nghiệm (mỗi câu 4 phương án A/B/C/D bằng tiếng Việt) bám sát tài liệu được cung cấp. Mỗi câu phải có sourcePdfPage nằm đúng trong phạm vi [pdfPageStart..pdfPageEnd] của đoạn chứa đáp án và quoteSnippet trích nguyên văn.`,
-    userPrompt: `Tài liệu: "${doc.title}"\nSố câu hỏi: ${safeCount}\n\nNội dung:\n${contextText}`,
+    userPrompt: `Tài liệu: "${doc.title}"\nSố câu hỏi: ${safeCount}${chatFocusPrompt}\nNội dung tài liệu gốc:\n${contextText}`,
     schema,
     fallbackFn: () => buildDeterministicQuiz({ doc, chunks: sampledChunks, count: safeCount }),
   });
@@ -1383,10 +1840,7 @@ async function generateQuiz({ userId, docId, chapterIndex = null, count = 5, use
     {
       $push: {
         quizAttempts: {
-          chapterIndex:
-            chapterIndex !== null && chapterIndex !== undefined && chapterIndex !== ''
-              ? Number(chapterIndex)
-              : null,
+          chapterIndex: hasExplicitChapter ? Number(chapterIndex) : null,
           questions: normalizedQuestions,
           score: null,
           totalQuestions: normalizedQuestions.length,
@@ -1403,6 +1857,7 @@ async function generateQuiz({ userId, docId, chapterIndex = null, count = 5, use
   return {
     attemptId: String(createdAttempt._id),
     chapterIndex: createdAttempt.chapterIndex,
+    basedOnChat: usedChatContext,
     totalQuestions: createdAttempt.totalQuestions,
     questions: createdAttempt.questions.map((q) => ({
       questionId: q.questionId,
@@ -1424,12 +1879,12 @@ async function submitQuiz({ userId, docId, attemptId, answers = [], user = null 
   enforceAiDocumentAccess(doc, user);
   const session = await AiReadingSession.findOne({ userId, documentId: docId });
   if (!session) {
-    throw new AppError('Không tìm thấy phiên làm bài quiz', 404, 'SESSION_NOT_FOUND');
+    throw new AppError('Không tìm thấy phiên làm bài trắc nghiệm', 404, 'SESSION_NOT_FOUND');
   }
 
   const attempt = session.quizAttempts.id(attemptId);
   if (!attempt) {
-    throw new AppError('Không tìm thấy lượt làm bài quiz', 404, 'ATTEMPT_NOT_FOUND');
+    throw new AppError('Không tìm thấy lượt làm bài trắc nghiệm', 404, 'ATTEMPT_NOT_FOUND');
   }
 
   const answerMap = new Map();
@@ -1643,7 +2098,7 @@ async function generateFlashcards({ docId, chapterIndex = null, count = 6, user 
     chunks = await DocumentChunk.find({ documentId: doc._id }).sort({ chunkIndex: 1 }).lean();
   }
   if (chunks.length === 0) {
-    throw new AppError('Tài liệu chưa có dữ liệu để tạo flashcard', 400, 'CHUNKS_NOT_READY');
+    throw new AppError('Tài liệu chưa có dữ liệu để tạo thẻ ghi nhớ', 400, 'CHUNKS_NOT_READY');
   }
 
   if (!hasChapterFilter) {
@@ -2092,6 +2547,24 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   };
 }
 
+async function clearSessionHistory({ userId, docId, user = null }) {
+  const doc = await DigitalDocument.findById(docId).lean();
+  if (!doc) {
+    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
+  }
+  enforceAiDocumentAccess(doc, user);
+
+  await AiReadingSession.findOneAndUpdate(
+    { userId, documentId: doc._id },
+    { $set: { messages: [] } }
+  );
+
+  return {
+    cleared: true,
+    documentId: String(doc._id),
+  };
+}
+
 module.exports = {
   summarizeChapter,
   summarizeWholeBook,
@@ -2103,6 +2576,7 @@ module.exports = {
   generateFlashcards,
   compareDocuments,
   getSessionHistory,
+  clearSessionHistory,
   validateCitationsAgainstChunks,
   computeGroundingConfidence,
   getLevelPromptInstruction,

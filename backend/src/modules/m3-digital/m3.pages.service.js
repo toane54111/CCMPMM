@@ -203,40 +203,14 @@ function buildWatermarkContent(user, isPreviewOnly) {
   };
 }
 
-function drawWatermark(ctx, width, height, { primary, secondary }, isPreviewOnly) {
-  const fontSize = Math.max(13, Math.round(width / 48));
-  const lineGap = Math.round(fontSize * 1.35);
-  const stepX = Math.max(260, Math.round(width * 0.56));
-  const stepY = Math.max(150, Math.round(fontSize * 2.2 + height * 0.12));
-  const reach = Math.ceil(Math.hypot(width, height) / 2);
-
+function drawWatermark(ctx, width, height, { primary, secondary }) {
   ctx.save();
-  ctx.globalAlpha = isPreviewOnly ? 0.16 : 0.13;
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `600 ${fontSize}px "Segoe UI", "Noto Sans", Arial, sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.translate(width / 2, height / 2);
-  ctx.rotate(-Math.PI / 6);
-
-  let rowIndex = 0;
-  for (let y = -reach; y <= reach; y += stepY) {
-    const offsetX = rowIndex % 2 === 0 ? 0 : Math.round(stepX / 2);
-    for (let x = -reach - stepX + offsetX; x <= reach + stepX; x += stepX) {
-      ctx.fillText(primary, x, y);
-      ctx.fillText(secondary, x, y + lineGap);
-    }
-    rowIndex += 1;
-  }
-  ctx.restore();
-
-  ctx.save();
-  ctx.globalAlpha = 0.5;
-  ctx.fillStyle = '#0f172a';
-  ctx.font = `500 ${Math.max(11, Math.round(width / 92))}px "Segoe UI", Arial, sans-serif`;
-  ctx.textAlign = 'right';
+  ctx.globalAlpha = 0.35;
+  ctx.fillStyle = '#475569';
+  ctx.font = `500 ${Math.max(10, Math.round(width / 96))}px "Segoe UI", Arial, sans-serif`;
+  ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
-  ctx.fillText(`${primary} | ${secondary}`, width - 14, height - 10);
+  ctx.fillText(`${primary} | ${secondary}`, 14, height - 10);
   ctx.restore();
 }
 

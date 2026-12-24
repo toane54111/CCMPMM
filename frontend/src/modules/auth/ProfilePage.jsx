@@ -25,15 +25,15 @@ import {
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
 import { useAuth } from '../../shared/context/AuthContext';
-import DynamicStudentQrCard from '../../shared/components/DynamicStudentQrCard';
 
 const { Title, Text } = Typography;
 
 const ROLE_LABELS = {
   ADMIN: 'Quản trị viên',
   LIBRARIAN: 'Thủ thư',
-
-  READER: 'Reader',
+  READER: 'Bạn đọc',
+  STUDENT: 'Sinh viên',
+  LECTURER: 'Giảng viên',
 };
 
 const STATUS_LABELS = {
@@ -115,22 +115,14 @@ export default function ProfilePage() {
   };
 
   return (
-    <div className="max-w-5xl mx-auto space-y-6">
+    <div className="max-w-3xl mx-auto space-y-6">
       <div>
         <Title level={3} className="m-0!">
-          {user?.role === 'READER' ? 'Hồ sơ & Thẻ QR' : 'Hồ sơ'}
+          Hồ sơ cá nhân
         </Title>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {user?.role === 'READER' && (
-          <div className="lg:col-span-5">
-            <DynamicStudentQrCard />
-          </div>
-        )}
-
-        <div className="lg:col-span-7 space-y-6">
-          <Card
+      <Card
             className="shadow-sm border-slate-200 rounded-xl"
             title={
               <Space>
@@ -163,7 +155,7 @@ export default function ProfilePage() {
                   <div className="font-semibold text-base text-slate-900">{user.fullName}</div>
                   <div className="flex items-center gap-2 mt-1">
                     <span className="sl-category-pill">
-                      {ROLE_LABELS[user.role] || user.role}
+                      {ROLE_LABELS[user.role] || 'Thành viên'}
                     </span>
                     <span className="text-xs text-slate-500 font-mono">{user.studentCode}</span>
                   </div>
@@ -183,10 +175,10 @@ export default function ProfilePage() {
 
             <Descriptions column={1} bordered size="small">
               <Descriptions.Item label="Email">{user.email}</Descriptions.Item>
-              <Descriptions.Item label="Khoa / Đơn vị">{user.department || '—'}</Descriptions.Item>
+              <Descriptions.Item label="Khoa / Đơn vị">{user.department || 'Chưa cập nhật'}</Descriptions.Item>
               <Descriptions.Item label="Trạng thái">
                 <Tag color={user.status === 'ACTIVE' ? 'success' : 'error'} className="m-0!">
-                  {STATUS_LABELS[user.status] || user.status}
+                  {STATUS_LABELS[user.status] || 'Khác'}
                 </Tag>
               </Descriptions.Item>
               <Descriptions.Item label="Tổng nợ phạt chưa thanh toán">
@@ -199,9 +191,6 @@ export default function ProfilePage() {
               </Descriptions.Item>
             </Descriptions>
           </Card>
-
-        </div>
-      </div>
 
       <Modal
         open={editOpen}

@@ -13,8 +13,11 @@ import {
   List,
   message,
   Modal,
+  Pagination,
+  Popconfirm,
   Row,
   Segmented,
+  Select,
   Space,
   Spin,
   Tag,
@@ -26,12 +29,14 @@ import {
   BookOutlined,
   CheckCircleOutlined,
   ClockCircleOutlined,
+  DeleteOutlined,
   FilePdfOutlined,
   FileSearchOutlined,
   HistoryOutlined,
   InboxOutlined,
   QuestionCircleOutlined,
   ReadOutlined,
+  SearchOutlined,
   SwapOutlined,
   WarningOutlined,
 } from '@ant-design/icons';
@@ -55,11 +60,15 @@ export default function SyllabusMatcherPage() {
   const [fileList, setFileList] = useState([]);
   const [inputMode, setInputMode] = useState('text');
   const [activeAnalysis, setActiveAnalysis] = useState(null);
+  const [historySearch, setHistorySearch] = useState('');
+  const [recSearch, setRecSearch] = useState('');
+  const [recStatusFilter, setRecStatusFilter] = useState('ALL');
+  const [recPage, setRecPage] = useState(1);
 
   const historyQuery = useQuery({
     queryKey: ['syllabus-history'],
     queryFn: async () => {
-      const res = await axiosClient.get('/syllabus/history?limit=15');
+      const res = await axiosClient.get('/syllabus/history?limit=50');
       return res?.data || [];
     },
   });
@@ -87,6 +96,9 @@ export default function SyllabusMatcherPage() {
     },
     onSuccess: (data) => {
       setActiveAnalysis(data);
+      setRecSearch('');
+      setRecStatusFilter('ALL');
+      setRecPage(1);
       setResultOpen(true);
       message.success('Phân tích đề cương và đối chiếu kho sách hoàn tất!');
       queryClient.invalidateQueries({ queryKey: ['syllabus-history'] });
@@ -103,14 +115,78 @@ export default function SyllabusMatcherPage() {
     } catch (err) {
       setActiveAnalysis(item);
     }
+    setRecSearch('');
+    setRecStatusFilter('ALL');
+    setRecPage(1);
     setResultOpen(true);
   };
 
+  const deleteHistoryMutation = useMutation({
+    mutationFn: async (id) => {
+      await axiosClient.delete(`/syllabus/${id}`);
+      return id;
+    },
+    onSuccess: (deletedId) => {
+      message.success('Đã xóa mục lịch sử đề cương');
+      if (activeAnalysis?._id === deletedId) {
+        setActiveAnalysis(null);
+        setResultOpen(false);
+      }
+      queryClient.invalidateQueries({ queryKey: ['syllabus-history'] });
+    },
+    onError: (err) => {
+      message.error(err.message || 'Không thể xóa mục lịch sử này');
+    },
+  });
+
+  const clearHistoryMutation = useMutation({
+    mutationFn: async () => {
+      await axiosClient.delete('/syllabus/history');
+    },
+    onSuccess: () => {
+      message.success('Đã xóa toàn bộ lịch sử gợi ý đề cương');
+      setActiveAnalysis(null);
+      setResultOpen(false);
+      queryClient.invalidateQueries({ queryKey: ['syllabus-history'] });
+    },
+    onError: (err) => {
+      message.error(err.message || 'Không thể xóa lịch sử đề cương');
+    },
+  });
+
   const recs = activeAnalysis?.matchedRecommendations || [];
+  const filteredRecs = recs.filter((rec) => {
+    if (recStatusFilter !== 'ALL' && rec.availabilityStatus !== recStatusFilter) return false;
+    const q = recSearch.trim().toLowerCase();
+    if (!q) return true;
+    return [
+      rec.matchedTitle,
+      rec.matchedCategory,
+      ...(rec.relevantWeeks || []),
+      rec.shelfLocationLabel,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
+  const REC_PAGE_SIZE = 5;
+  const pagedRecs = filteredRecs.slice(
+    (recPage - 1) * REC_PAGE_SIZE,
+    recPage * REC_PAGE_SIZE
+  );
+  const filteredHistory = (historyQuery.data || []).filter((item) => {
+    const q = historySearch.trim().toLowerCase();
+    if (!q) return true;
+    return [item.courseCode, item.courseName, item.sourceFileName]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase()
+      .includes(q);
+  });
   const inStockCount = recs.filter((r) => r.availabilityStatus === 'IN_STOCK').length;
   const outStockCount = recs.filter((r) => r.availabilityStatus === 'OUT_OF_STOCK').length;
   const digitalOnlyCount = recs.filter((r) => r.availabilityStatus === 'DIGITAL_ONLY').length;
-  const unmatchedTopics = activeAnalysis?.unmatchedTopics || [];
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -217,7 +293,39 @@ export default function SyllabusMatcherPage() {
               title={
                 <Space>
                   <HistoryOutlined className="text-indigo-600" />
-                  <span>Lịch sử Phân tích gần đây</span>
+                  <span>Lịch sử gần đây</span>
+                </Space>
+              }
+              extra={
+                <Space size={8} wrap>
+                  <Input
+                    allowClear
+                    size="small"
+                    prefix={<SearchOutlined className="text-slate-400" />}
+                    placeholder="Tìm môn học..."
+                    className="w-44"
+                    value={historySearch}
+                    onChange={(e) => setHistorySearch(e.target.value)}
+                  />
+                  {(historyQuery.data || []).length > 0 && (
+                    <Popconfirm
+                      title="Xóa toàn bộ lịch sử?"
+                      description="Tất cả lịch sử gợi ý đề cương của bạn sẽ bị xóa vĩnh viễn."
+                      okText="Xóa tất cả"
+                      cancelText="Hủy"
+                      okButtonProps={{ danger: true }}
+                      onConfirm={() => clearHistoryMutation.mutate()}
+                    >
+                      <Button
+                        size="small"
+                        danger
+                        icon={<DeleteOutlined />}
+                        loading={clearHistoryMutation.isPending}
+                      >
+                        Xóa tất cả
+                      </Button>
+                    </Popconfirm>
+                  )}
                 </Space>
               }
             >
@@ -228,8 +336,9 @@ export default function SyllabusMatcherPage() {
               ) : (
                 <List
                   size="small"
-                  dataSource={historyQuery.data || []}
-                  locale={{ emptyText: 'Chưa có lịch sử phân tích nào' }}
+                  dataSource={filteredHistory}
+                  pagination={{ pageSize: 5, hideOnSinglePage: true, size: 'small' }}
+                  locale={{ emptyText: 'Không tìm thấy lịch sử phân tích nào' }}
                   renderItem={(item) => {
                     const isSelected = activeAnalysis?._id === item._id;
                     return (
@@ -238,6 +347,28 @@ export default function SyllabusMatcherPage() {
                         className={`cursor-pointer rounded-lg px-2.5 transition ${
                           isSelected ? 'bg-indigo-50 border border-indigo-200' : 'hover:bg-slate-50'
                         }`}
+                        actions={[
+                          <div key="del" onClick={(e) => e.stopPropagation()}>
+                            <Popconfirm
+                              title="Xóa mục lịch sử này?"
+                              okText="Xóa"
+                              cancelText="Hủy"
+                              okButtonProps={{ danger: true }}
+                              onConfirm={() => deleteHistoryMutation.mutate(item._id)}
+                            >
+                              <Button
+                                type="text"
+                                size="small"
+                                danger
+                                icon={<DeleteOutlined />}
+                                loading={
+                                  deleteHistoryMutation.isPending &&
+                                  deleteHistoryMutation.variables === item._id
+                                }
+                              />
+                            </Popconfirm>
+                          </div>,
+                        ]}
                       >
                         <List.Item.Meta
                           title={
@@ -253,8 +384,7 @@ export default function SyllabusMatcherPage() {
                           }
                           description={
                             <Text type="secondary" className="text-[11px]">
-                              {dayjs(item.createdAt).format('DD/MM/YYYY HH:mm')} •{' '}
-                              {item.unmatchedTopics?.length || 0} chủ đề chưa có sách
+                              {dayjs(item.createdAt).format('DD/MM/YYYY HH:mm')}
                             </Text>
                           }
                         />
@@ -314,9 +444,6 @@ export default function SyllabusMatcherPage() {
                     {inStockCount > 0 && <Tag color="green">Còn sách: {inStockCount}</Tag>}
                     {outStockCount > 0 && <Tag color="orange">Hết bản in: {outStockCount}</Tag>}
                     {digitalOnlyCount > 0 && <Tag color="blue">Bản PDF: {digitalOnlyCount}</Tag>}
-                    {unmatchedTopics.length > 0 && (
-                      <Tag color="red">Thiếu sách: {unmatchedTopics.length}</Tag>
-                    )}
                   </Space>
                 </div>
 
@@ -382,56 +509,55 @@ export default function SyllabusMatcherPage() {
                 )}
               </Card>
 
-              {unmatchedTopics.length > 0 && (
-                <Alert
-                  type="warning"
-                  showIcon
-                  icon={<WarningOutlined />}
-                  className="rounded-xl!"
-                  message={
-                    <Text strong>
-                      {unmatchedTopics.length} chủ đề chưa có sách trong thư viện
-                    </Text>
-                  }
-                  description={
-                    <div className="mt-2 space-y-2">
-                      <Text className="text-xs text-slate-600 block">
-                        Đã ghi nhận để Thủ thư bổ sung.
-                      </Text>
-                      {unmatchedTopics.map((ut, idx) => (
-                        <div
-                          key={`${ut.topicTitle}-${idx}`}
-                          className="p-2.5 bg-white rounded-lg border border-amber-200"
-                        >
-                          <Text strong className="text-xs">
-                            {ut.topicTitle}
-                          </Text>
-                          {ut.suggestedPurchaseTitle && (
-                            <div className="text-[11px] text-slate-500 mt-0.5">
-                              Gợi ý bổ sung: {ut.suggestedPurchaseTitle}
-                            </div>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  }
-                />
-              )}
-
               <Card
                 className="shadow-sm border-slate-200 rounded-xl"
                 title={
                   <Space>
                     <BookOutlined className="text-indigo-600" />
-                    <span>Sách trong thư viện ({recs.length})</span>
+                    <span>Sách gợi ý ({recs.length})</span>
                   </Space>
+                }
+                extra={
+                  recs.length > 0 ? (
+                    <Space wrap size={8}>
+                      <Input
+                        allowClear
+                        size="small"
+                        prefix={<SearchOutlined className="text-slate-400" />}
+                        placeholder="Tìm sách..."
+                        className="w-44"
+                        value={recSearch}
+                        onChange={(e) => {
+                          setRecSearch(e.target.value);
+                          setRecPage(1);
+                        }}
+                      />
+                      <Select
+                        size="small"
+                        className="w-36"
+                        value={recStatusFilter}
+                        onChange={(v) => {
+                          setRecStatusFilter(v);
+                          setRecPage(1);
+                        }}
+                        options={[
+                          { value: 'ALL', label: 'Tất cả' },
+                          { value: 'IN_STOCK', label: 'Còn sách' },
+                          { value: 'OUT_OF_STOCK', label: 'Hết sách' },
+                          { value: 'DIGITAL_ONLY', label: 'Bản PDF' },
+                        ]}
+                      />
+                    </Space>
+                  ) : null
                 }
               >
                 {recs.length === 0 ? (
                   <Empty description="Không tìm thấy tài liệu phù hợp trong kho thư viện" />
+                ) : filteredRecs.length === 0 ? (
+                  <Empty description="Không có sách gợi ý nào khớp bộ lọc tìm kiếm" />
                 ) : (
                   <div className="space-y-4">
-                    {recs.map((rec, idx) => {
+                    {pagedRecs.map((rec, idx) => {
                       const isInStock = rec.availabilityStatus === 'IN_STOCK';
                       const isOutOfStock = rec.availabilityStatus === 'OUT_OF_STOCK';
                       const isDigitalOnly = rec.availabilityStatus === 'DIGITAL_ONLY';
@@ -522,9 +648,10 @@ export default function SyllabusMatcherPage() {
 
                                 {rec.digitalDocumentId && (
                                   <Button
-                                    type={isOutOfStock || isDigitalOnly ? 'primary' : 'default'}
+                                    type="primary"
                                     size="small"
                                     icon={<FilePdfOutlined />}
+                                    className="bg-teal-600! hover:bg-teal-500! border-teal-600! text-white!"
                                     onClick={() => navigate(`/digital/${rec.digitalDocumentId}`)}
                                   >
                                     Đọc trực tuyến
@@ -576,6 +703,16 @@ export default function SyllabusMatcherPage() {
                         </div>
                       );
                     })}
+                    <div className="flex justify-end pt-2">
+                      <Pagination
+                        current={recPage}
+                        pageSize={REC_PAGE_SIZE}
+                        total={filteredRecs.length}
+                        onChange={setRecPage}
+                        showSizeChanger={false}
+                        hideOnSinglePage
+                      />
+                    </div>
                   </div>
                 )}
               </Card>
@@ -617,10 +754,7 @@ export default function SyllabusMatcherPage() {
               <CheckCircleOutlined /> Còn trên kệ → Xem vị trí kệ
             </span>
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-              <SwapOutlined /> Hết bản in → PDF / Sách thay thế
-            </span>
-            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200">
-              <WarningOutlined /> Thiếu sách → Báo Thủ thư
+              <SwapOutlined /> Hết bản in → Đọc PDF / Sách thay thế có sẵn
             </span>
           </div>
         </div>

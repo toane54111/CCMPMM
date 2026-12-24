@@ -39,8 +39,13 @@ async function getIngestionStatus(req, res) {
 
 async function summarizeChapter(req, res) {
   const { docId } = req.params;
-  const { chapterIndex } = req.body;
-  const summary = await ragService.summarizeChapter({ docId, chapterIndex, user: req.user });
+  const { chapterIndex, force } = req.body;
+  const summary = await ragService.summarizeChapter({
+    docId,
+    chapterIndex,
+    force: Boolean(force),
+    user: req.user,
+  });
   return sendSuccess(
     res,
     summary,
@@ -122,12 +127,13 @@ async function compareDocs(req, res) {
 
 async function generateQuiz(req, res) {
   const { docId } = req.params;
-  const { chapterIndex, count } = req.body;
+  const { chapterIndex, count, basedOnChat } = req.body;
   const result = await ragService.generateQuiz({
     userId: req.user._id,
     docId,
     chapterIndex,
     count,
+    basedOnChat: Boolean(basedOnChat),
     user: req.user,
   });
   return sendSuccess(res, result, 'Đã tạo bộ câu hỏi ôn tập', 201);
@@ -156,6 +162,16 @@ async function getHistory(req, res) {
   return sendSuccess(res, result, 'Lịch sử học tập AI');
 }
 
+async function clearHistory(req, res) {
+  const { docId } = req.params;
+  const result = await ragService.clearSessionHistory({
+    userId: req.user._id,
+    docId,
+    user: req.user,
+  });
+  return sendSuccess(res, result, 'Đã xóa lịch sử trò chuyện AI');
+}
+
 module.exports = {
   reindexDocument,
   getIngestionStatus,
@@ -169,4 +185,5 @@ module.exports = {
   generateQuiz,
   submitQuiz,
   getHistory,
+  clearHistory,
 };

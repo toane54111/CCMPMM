@@ -7,6 +7,7 @@ import {
   Empty,
   Input,
   Modal,
+  Popconfirm,
   Progress,
   Radio,
   Segmented,
@@ -26,6 +27,7 @@ import {
   CloseCircleOutlined,
   CloseOutlined,
   CompassOutlined,
+  DeleteOutlined,
   DislikeFilled,
   DislikeOutlined,
   DownloadOutlined,
@@ -310,6 +312,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   const [explanationLevel, setExplanationLevel] = useState('INTERMEDIATE');
   const [asking, setAsking] = useState(false);
   const [explaining, setExplaining] = useState(false);
+  const [clearingHistory, setClearingHistory] = useState(false);
   const chatEndRef = useRef(null);
 
   // Feedback state
@@ -331,7 +334,8 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   const [loadingBookSummary, setLoadingBookSummary] = useState(false);
 
   // Quiz state
-  const [quizChapterIdx, setQuizChapterIdx] = useState(null);
+  const [quizScope, setQuizScope] = useState('BOOK');
+  const userPickedQuizScopeRef = useRef(false);
   const [quizCount, setQuizCount] = useState(5);
   const [currentQuiz, setCurrentQuiz] = useState(null);
   const [selectedAnswers, setSelectedAnswers] = useState({});
@@ -367,10 +371,29 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
 
   const canReindex = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
 
+  const validChatExchangeCount = useMemo(
+    () =>
+      messages.filter(
+        (m) => m.role === 'ASSISTANT' && m.isAnsweredInBook !== false && !m.isLocalError
+      ).length,
+    [messages]
+  );
+
+  useEffect(() => {
+    if (validChatExchangeCount > 0 && !userPickedQuizScopeRef.current) {
+      setQuizScope('CHAT');
+    } else if (validChatExchangeCount === 0 && quizScope === 'CHAT') {
+      setQuizScope('BOOK');
+      userPickedQuizScopeRef.current = false;
+    }
+  }, [validChatExchangeCount, quizScope]);
+
   useEffect(() => {
     setSummaryMap({});
     setBookSummary(null);
     setSelectedChapterIdx(null);
+    setQuizScope('BOOK');
+    userPickedQuizScopeRef.current = false;
     setCurrentQuiz(null);
     setQuizResult(null);
     setSelectedAnswers({});
@@ -468,10 +491,30 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     }
   };
 
-  const handleAsk = async (overrideQuestion) => {
+  const handleClearHistory = async () => {
+    if (!docId || clearingHistory) return;
+    setClearingHistory(true);
+    try {
+      await axiosClient.delete(`/ai-reader/${docId}/history`);
+      setMessages([]);
+      message.success('Đã xóa lịch sử trò chuyện');
+    } catch (err) {
+      message.error(err.message || 'Không thể xóa lịch sử trò chuyện');
+    } finally {
+      setClearingHistory(false);
+    }
+  };
+
+  const handleAsk = async (overrideQuestion, overrideChapterIdx = undefined) => {
     const q = String(overrideQuestion ?? questionInput).trim();
     if (!q || !docId) return;
     if (!overrideQuestion) setQuestionInput('');
+
+    const effectiveChapterIdx =
+      overrideChapterIdx !== undefined ? overrideChapterIdx : qaChapterFilter;
+    if (overrideChapterIdx !== undefined) {
+      setQaChapterFilter(overrideChapterIdx);
+    }
 
     const optimisticUserMsg = {
       role: 'USER',
@@ -485,7 +528,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     try {
       const res = await axiosClient.post(`/ai-reader/${docId}/ask`, {
         question: q,
-        chapterIndex: qaChapterFilter,
+        chapterIndex: effectiveChapterIdx,
         level: explanationLevel,
       });
       const data = res?.data;
@@ -662,6 +705,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       try {
         const res = await axiosClient.post(`/ai-reader/${docId}/summarize-chapter`, {
           chapterIndex: chapIdx,
+          force: Boolean(force),
         });
         if (res?.data) {
           setSummaryMap((prev) => ({ ...prev, [chapIdx]: res.data }));
@@ -712,13 +756,19 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     setQuizResult(null);
     setSelectedAnswers({});
     try {
+      const isChatScope = quizScope === 'CHAT' && validChatExchangeCount > 0;
+      const chapterIndex =
+        !isChatScope && quizScope !== 'BOOK' && quizScope !== null && quizScope !== undefined
+          ? Number(quizScope)
+          : null;
       const res = await axiosClient.post(`/ai-reader/${docId}/quiz/generate`, {
-        chapterIndex: quizChapterIdx,
+        chapterIndex,
+        basedOnChat: isChatScope,
         count: quizCount,
       });
       setCurrentQuiz(res?.data || null);
     } catch (err) {
-      message.error(err.message || 'Không thể tạo bài quiz ôn tập');
+      message.error(err.message || 'Không thể tạo bài trắc nghiệm ôn tập');
     } finally {
       setGeneratingQuiz(false);
     }
@@ -746,7 +796,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       setQuizResult(res?.data || null);
       message.success(`Hoàn thành! Điểm của bạn: ${res?.data?.score}/${res?.data?.totalQuestions}`);
     } catch (err) {
-      message.error(err.message || 'Không thể chấm điểm quiz');
+      message.error(err.message || 'Không thể chấm điểm bài trắc nghiệm');
     } finally {
       setSubmittingQuiz(false);
     }
@@ -770,12 +820,12 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       setShowHint(false);
       setCardStatuses({});
       if (cards.length > 0) {
-        message.success(`Đã tạo ${cards.length} thẻ Flashcard ôn tập!`);
+        message.success(`Đã tạo ${cards.length} thẻ ghi nhớ ôn tập!`);
       } else {
-        message.info('Chưa đủ dữ liệu để tạo Flashcard cho phạm vi đã chọn');
+        message.info('Chưa đủ dữ liệu để tạo thẻ ghi nhớ cho phạm vi đã chọn');
       }
     } catch (err) {
-      message.error(err.message || 'Không thể tạo bộ Flashcard');
+      message.error(err.message || 'Không thể tạo bộ thẻ ghi nhớ');
     } finally {
       setGeneratingFlashcards(false);
     }
@@ -858,7 +908,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           className="mb-2!"
           message={
             <span className="text-xs">
-              AI đang phân tích & lập chỉ mục từng trang PDF ({st})...
+              AI đang phân tích & lập chỉ mục từng trang PDF ({st === 'PROCESSING' ? 'Đang xử lý' : 'Đang chờ'})...
             </span>
           }
           action={
@@ -903,7 +953,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           Trợ lý AI Đọc hiểu SmartLib
         </Text>
         <Paragraph type="secondary" className="text-xs mb-3 text-slate-600 dark:text-slate-400">
-          Vui lòng đăng nhập để sử dụng Hỏi đáp trích dẫn trang, Tóm tắt chương/toàn sách, Quiz và Flashcard ôn tập.
+          Vui lòng đăng nhập để sử dụng Hỏi đáp trích dẫn trang, Tóm tắt chương/toàn sách, Trắc nghiệm và Thẻ ghi nhớ ôn tập.
         </Paragraph>
         <Button type="primary" href="/login">
           Đăng nhập ngay
@@ -958,19 +1008,41 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
         </Tooltip>
       </div>
 
-      <div className="mb-2.5 flex items-center gap-2">
+      <div className="mb-2.5 flex items-start gap-2">
         <Select
           size="small"
           allowClear
           placeholder="Phạm vi: Toàn bộ sách"
           value={qaChapterFilter}
           onChange={(val) => setQaChapterFilter(val ?? null)}
-          className="flex-1 min-w-0"
+          className="sl-multiline-select flex-1 min-w-0"
+          popupClassName="sl-multiline-select-popup"
+          placement="bottomRight"
           options={effectiveChapters.map((ch) => ({
             value: ch.chapterIndex,
             label: `${ch.title} (Tr. ${ch.pdfPageStart}-${ch.pdfPageEnd})`,
           }))}
         />
+        {messages.length > 0 && (
+          <Popconfirm
+            title="Xóa lịch sử trò chuyện?"
+            description="Toàn bộ tin nhắn hỏi đáp của tài liệu này sẽ bị xóa."
+            okText="Xóa"
+            cancelText="Hủy"
+            okButtonProps={{ danger: true }}
+            onConfirm={handleClearHistory}
+          >
+            <Tooltip title="Xóa lịch sử trò chuyện">
+              <Button
+                size="small"
+                danger
+                icon={<DeleteOutlined />}
+                loading={clearingHistory}
+                disabled={asking || explaining}
+              />
+            </Tooltip>
+          </Popconfirm>
+        )}
         {canReindex && (
           <Tooltip title="Lập chỉ mục AI lại cho tài liệu">
             <Button
@@ -1222,9 +1294,11 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
 
       {summaryMode === 'chapter' ? (
         <>
-          <div className="flex items-center gap-2 mb-3">
+          <div className="flex items-start gap-2 mb-3">
             <Select
-              className="flex-1 min-w-0"
+              className="sl-multiline-select flex-1 min-w-0"
+              popupClassName="sl-multiline-select-popup"
+              placement="bottomRight"
               size="small"
               placeholder="Chọn chương cần tóm tắt"
               value={selectedChapterIdx}
@@ -1352,7 +1426,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                               className="p-0! h-auto! text-xs!"
                               onClick={() => {
                                 setActiveTab('qa');
-                                handleAsk(q);
+                                handleAsk(q, selectedChapterIdx);
                               }}
                             >
                               Hỏi AI
@@ -1532,40 +1606,59 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     </div>
   );
 
+  const quizScopeOptions = [
+    ...(validChatExchangeCount > 0
+      ? [
+          {
+            value: 'CHAT',
+            label: 'Theo nội dung vừa hỏi đáp',
+          },
+        ]
+      : []),
+    { value: 'BOOK', label: 'Toàn bộ sách' },
+    ...effectiveChapters.map((ch) => ({
+      value: ch.chapterIndex,
+      label: ch.title,
+    })),
+  ];
+
   const quizTabContent = (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      <div className="flex flex-col gap-2 mb-3">
         <Select
           size="small"
-          allowClear
-          placeholder="Toàn bộ sách"
-          value={quizChapterIdx}
-          onChange={(val) => setQuizChapterIdx(val ?? null)}
-          className="flex-1 min-w-0"
-          options={effectiveChapters.map((ch) => ({
-            value: ch.chapterIndex,
-            label: ch.title,
-          }))}
+          value={quizScope}
+          onChange={(val) => {
+            userPickedQuizScopeRef.current = true;
+            setQuizScope(val ?? 'BOOK');
+          }}
+          className="sl-multiline-select w-full"
+          popupClassName="sl-multiline-select-popup"
+          placement="bottomRight"
+          options={quizScopeOptions}
         />
-        <Select
-          size="small"
-          value={quizCount}
-          onChange={setQuizCount}
-          style={{ width: 92 }}
-          options={[
-            { value: 5, label: '5 câu' },
-            { value: 10, label: '10 câu' },
-          ]}
-        />
-        <Button
-          size="small"
-          type="primary"
-          icon={<TrophyOutlined />}
-          loading={generatingQuiz}
-          onClick={handleGenerateQuiz}
-        >
-          Tạo Quiz
-        </Button>
+        <div className="flex items-center gap-2">
+          <Select
+            size="small"
+            value={quizCount}
+            onChange={setQuizCount}
+            style={{ width: 96 }}
+            options={[
+              { value: 5, label: '5 câu' },
+              { value: 10, label: '10 câu' },
+            ]}
+          />
+          <Button
+            size="small"
+            type="primary"
+            icon={<TrophyOutlined />}
+            loading={generatingQuiz}
+            onClick={handleGenerateQuiz}
+            className="flex-1"
+          >
+            Tạo trắc nghiệm
+          </Button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0">
@@ -1658,11 +1751,19 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             ))}
 
             <Button block onClick={handleGenerateQuiz} loading={generatingQuiz}>
-              Làm bộ Quiz mới
+              Làm bộ trắc nghiệm mới
             </Button>
           </div>
         ) : currentQuiz ? (
           <div className="space-y-3">
+            {currentQuiz.basedOnChat && (
+              <Alert
+                type="info"
+                showIcon
+                className="py-1.5! px-2.5! text-xs!"
+                message="Bộ câu hỏi được tạo bám sát các nội dung và trang tài liệu bạn vừa trao đổi với AI."
+              />
+            )}
             {(currentQuiz.questions || []).map((q, idx) => (
               <Card
                 key={q.questionId || idx}
@@ -1709,7 +1810,11 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
         ) : (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description='Chọn chương (hoặc toàn bộ sách) và bấm "Tạo Quiz" để ôn tập'
+            description={
+              validChatExchangeCount > 0
+                ? 'Tạo trắc nghiệm ôn lại nội dung bạn vừa hỏi đáp, hoặc đổi sang từng chương / toàn bộ sách'
+                : 'Chọn chương (hoặc toàn bộ sách) và bấm "Tạo trắc nghiệm" để ôn tập'
+            }
           />
         )}
       </div>
@@ -1718,38 +1823,43 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
 
   const flashcardTabContent = (
     <div className="flex flex-col h-full min-h-0">
-      <div className="flex flex-wrap items-center gap-2 mb-3">
+      <div className="flex flex-col gap-2 mb-3">
         <Select
           size="small"
           allowClear
-          placeholder="Toàn bộ sách"
+          placeholder="Phạm vi: Toàn bộ sách"
           value={flashcardChapterIdx}
           onChange={(val) => setFlashcardChapterIdx(val ?? null)}
-          className="flex-1 min-w-0"
+          className="sl-multiline-select w-full"
+          popupClassName="sl-multiline-select-popup"
+          placement="bottomRight"
           options={effectiveChapters.map((ch) => ({
             value: ch.chapterIndex,
-            label: ch.title,
+            label: `${ch.title} (Tr. ${ch.pdfPageStart}–${ch.pdfPageEnd})`,
           }))}
         />
-        <Select
-          size="small"
-          value={flashcardCount}
-          onChange={setFlashcardCount}
-          style={{ width: 88 }}
-          options={[
-            { value: 6, label: '6 thẻ' },
-            { value: 10, label: '10 thẻ' },
-          ]}
-        />
-        <Button
-          size="small"
-          type="primary"
-          icon={<BulbOutlined />}
-          loading={generatingFlashcards}
-          onClick={handleGenerateFlashcards}
-        >
-          Tạo Flashcard
-        </Button>
+        <div className="flex items-center gap-2">
+          <Select
+            size="small"
+            value={flashcardCount}
+            onChange={setFlashcardCount}
+            style={{ width: 96 }}
+            options={[
+              { value: 6, label: '6 thẻ' },
+              { value: 10, label: '10 thẻ' },
+            ]}
+          />
+          <Button
+            size="small"
+            type="primary"
+            icon={<BulbOutlined />}
+            loading={generatingFlashcards}
+            onClick={handleGenerateFlashcards}
+            className="flex-1"
+          >
+            Tạo thẻ ghi nhớ
+          </Button>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0">
@@ -1757,13 +1867,13 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           <div className="py-10 flex flex-col items-center justify-center gap-2">
             <Spin />
             <Text type="secondary" className="text-xs">
-              Đang sinh {flashcardCount} thẻ Flashcard ghi nhớ nhanh từ sách...
+              Đang sinh {flashcardCount} thẻ ghi nhớ nhanh từ sách...
             </Text>
           </div>
         ) : !currentFlashcard ? (
           <Empty
             image={Empty.PRESENTED_IMAGE_SIMPLE}
-            description='Chọn chương (hoặc toàn bộ sách) và bấm "Tạo Flashcard" để bắt đầu ôn tập'
+            description='Chọn chương (hoặc toàn bộ sách) và bấm "Tạo thẻ ghi nhớ" để bắt đầu ôn tập'
           />
         ) : (
           <div className="space-y-3">
@@ -1795,7 +1905,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                 type="success"
                 showIcon
                 className="text-xs!"
-                message={`Xuất sắc! Bạn đã thuộc toàn bộ ${flashcards.length} thẻ Flashcard.`}
+                message={`Xuất sắc! Bạn đã thuộc toàn bộ ${flashcards.length} thẻ ghi nhớ.`}
               />
             )}
 
@@ -1995,7 +2105,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             label: (
               <span className="text-xs inline-flex items-center gap-1">
                 <QuestionCircleOutlined />
-                Quiz
+                Trắc nghiệm
               </span>
             ),
             children: quizTabContent,
@@ -2005,7 +2115,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             label: (
               <span className="text-xs inline-flex items-center gap-1">
                 <IdcardOutlined />
-                Flashcard
+                Thẻ ghi nhớ
               </span>
             ),
             children: flashcardTabContent,
@@ -2033,7 +2143,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             color={statusInfo.ingestionStatus === 'FAILED' ? 'error' : 'processing'}
             className="m-0! text-[11px]!"
           >
-            {statusInfo.ingestionStatus}
+            {statusInfo.ingestionStatus === 'FAILED' ? 'Lỗi xử lý' : statusInfo.ingestionStatus === 'PROCESSING' ? 'Đang xử lý' : 'Đang chờ'}
           </Tag>
         )}
       </div>

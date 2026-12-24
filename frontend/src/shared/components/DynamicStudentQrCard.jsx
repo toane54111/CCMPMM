@@ -54,7 +54,7 @@ export default function DynamicStudentQrCard({ compact = false }) {
     if (!qrData?.token) return;
     try {
       await navigator.clipboard.writeText(qrData.token);
-      message.success('Đã sao chép token QR động');
+      message.success('Đã sao chép mã xác thực QR động');
     } catch (err) {
       message.warning('Không thể sao chép tự động, vui lòng thử lại');
     }
@@ -73,7 +73,7 @@ export default function DynamicStudentQrCard({ compact = false }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    message.success('Đã tải ảnh QR PNG (hết hạn sau 60 giây)');
+    message.success('Đã tải ảnh QR (hết hạn sau 60 giây)');
   };
 
   const ttl = Number(qrData?.ttlSeconds) || 60;
@@ -108,8 +108,8 @@ export default function DynamicStudentQrCard({ compact = false }) {
           {qrData?.token ? (
             <QRCodeCanvas
               value={qrData.token}
-              size={compact ? 168 : 208}
-              level="M"
+              size={compact ? 192 : 224}
+              level="L"
               includeMargin
             />
           ) : (
@@ -156,7 +156,7 @@ export default function DynamicStudentQrCard({ compact = false }) {
             onClick={handleCopyToken}
             disabled={!qrData?.token}
           >
-            Copy Token
+            Sao chép mã
           </Button>
           <Button
             size="small"
@@ -164,7 +164,7 @@ export default function DynamicStudentQrCard({ compact = false }) {
             onClick={handleDownloadPng}
             disabled={!qrData?.token}
           >
-            Tải PNG
+            Tải ảnh QR
           </Button>
         </div>
       </div>

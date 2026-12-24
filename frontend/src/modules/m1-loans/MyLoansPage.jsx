@@ -6,8 +6,11 @@ import {
   Card,
   Descriptions,
   Empty,
+  Input,
   Modal,
+  Pagination,
   Popconfirm,
+  Select,
   Space,
   Tabs,
   Tag,
@@ -23,6 +26,7 @@ import {
   HistoryOutlined,
   QrcodeOutlined,
   ReloadOutlined,
+  SearchOutlined,
   WalletOutlined,
 } from '@ant-design/icons';
 import { QRCodeCanvas } from 'qrcode.react';
@@ -37,7 +41,7 @@ const LOAN_STATUS_META = {
   BORROWED: { label: 'Đang mượn', color: 'processing' },
   OVERDUE: { label: 'Quá hạn', color: 'error' },
   RETURNED: { label: 'Đã trả', color: 'default' },
-  LOST: { label: 'Báo mất', color: 'volcano' },
+  LOST: { label: 'Mất sách', color: 'red' },
 };
 
 const PAYMENT_METHOD_LABELS = {
@@ -47,10 +51,18 @@ const PAYMENT_METHOD_LABELS = {
 };
 
 const FINE_REASON_LABEL = {
-  OVERDUE: 'Trả sách trễ hạn',
-  DAMAGED: 'Làm hư hỏng sách',
-  LOST: 'Làm mất sách',
+  OVERDUE: 'Trễ hạn',
+  DAMAGED: 'Hư hỏng',
+  LOST: 'Mất sách',
 };
+
+const FINE_REASON_COLOR = {
+  OVERDUE: 'orange',
+  DAMAGED: 'gold',
+  LOST: 'volcano',
+};
+
+const PAGE_SIZE = 6;
 
 export default function MyLoansPage() {
   const { refreshUser } = useAuth();
@@ -62,6 +74,12 @@ export default function MyLoansPage() {
   const [actionId, setActionId] = useState('');
   const [nowMs, setNowMs] = useState(Date.now());
   const [vietQrFine, setVietQrFine] = useState(null);
+  const [searchText, setSearchText] = useState('');
+  const [fineReasonFilter, setFineReasonFilter] = useState('ALL');
+  const [fineStatusFilter, setFineStatusFilter] = useState('ALL');
+  const [activePage, setActivePage] = useState(1);
+  const [returnedPage, setReturnedPage] = useState(1);
+  const [finesPage, setFinesPage] = useState(1);
   const didAutoPickTab = useRef(false);
 
   const loadAll = useCallback(async () => {
@@ -146,9 +164,59 @@ export default function MyLoansPage() {
   const unpaidCount = (finesData.items || []).filter((f) => f.status === 'UNPAID').length;
   const unpaidTotal = finesData.unpaidFineTotal || 0;
 
+  const q = searchText.trim().toLowerCase();
+  const matchLoanQuery = (item) => {
+    if (!q) return true;
+    const hay = [
+      item.bookTitleId?.title,
+      ...(item.bookTitleId?.authors || []),
+      item.bookTitleId?.category,
+      item.bookCopyId?.copyCode,
+      item.ticketId?.ticketCode,
+      LOAN_STATUS_META[item.status]?.label,
+      item.conditionIn === 'DAMAGED' ? 'hư hỏng' : '',
+      item.status === 'LOST' || item.conditionIn === 'LOST' ? 'mất sách báo mất' : '',
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  };
+
+  const filteredActiveLoans = activeLoans.filter(matchLoanQuery);
+  const filteredReturnedLoans = returnedLoans.filter(matchLoanQuery);
+  const filteredFines = (finesData.items || []).filter((fine) => {
+    if (fineReasonFilter !== 'ALL' && fine.reason !== fineReasonFilter) return false;
+    if (fineStatusFilter !== 'ALL' && fine.status !== fineStatusFilter) return false;
+    if (!q) return true;
+    const hay = [
+      fine.loanItemId?.bookTitleId?.title,
+      ...(fine.loanItemId?.bookTitleId?.authors || []),
+      fine.loanItemId?.bookCopyId?.copyCode,
+      FINE_REASON_LABEL[fine.reason],
+      fine.notes,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+    return hay.includes(q);
+  });
+
+  const pagedActiveLoans = filteredActiveLoans.slice(
+    (activePage - 1) * PAGE_SIZE,
+    activePage * PAGE_SIZE
+  );
+  const pagedReturnedLoans = filteredReturnedLoans.slice(
+    (returnedPage - 1) * PAGE_SIZE,
+    returnedPage * PAGE_SIZE
+  );
+  const pagedFines = filteredFines.slice((finesPage - 1) * PAGE_SIZE, finesPage * PAGE_SIZE);
+
   const renderLoanCard = (item) => {
     const statusMeta = LOAN_STATUS_META[item.status] || { label: item.status, color: 'default' };
     const isActive = ['BORROWED', 'OVERDUE'].includes(item.status);
+    const isLost = item.status === 'LOST' || item.conditionIn === 'LOST';
+    const isDamaged = item.conditionIn === 'DAMAGED';
     const isPastDue =
       item.status === 'OVERDUE' ||
       (item.status === 'BORROWED' && new Date(item.dueDate).getTime() < nowMs);
@@ -157,14 +225,17 @@ export default function MyLoansPage() {
     if (isPastDue) renewDisabledReason = 'Sách đã quá hạn không thể gia hạn';
     else if (item.renewalCount >= (item.maxRenewals ?? 2))
       renewDisabledReason = 'Đã đạt số lần gia hạn tối đa';
-    
 
     return (
       <Card
         key={item._id}
         size="small"
         className={`rounded-xl shadow-2xs ${
-          isPastDue ? 'border-rose-200 bg-rose-50/20' : 'border-slate-200'
+          isPastDue || isLost
+            ? 'border-rose-200 bg-rose-50/20'
+            : isDamaged
+              ? 'border-amber-200 bg-amber-50/20'
+              : 'border-slate-200'
         }`}
       >
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
@@ -173,6 +244,11 @@ export default function MyLoansPage() {
               <Tag color={statusMeta.color} className="m-0!">
                 {statusMeta.label}
               </Tag>
+              {isDamaged && (
+                <Tag color="gold" className="m-0!">
+                  Hư hỏng
+                </Tag>
+              )}
               <span className="sl-category-pill font-mono text-slate-700!">
                 {item.bookCopyId?.copyCode}
               </span>
@@ -269,8 +345,22 @@ export default function MyLoansPage() {
                 )}
               </Space>
             </Empty>
+          ) : filteredActiveLoans.length === 0 ? (
+            <Empty className="py-8" description="Không tìm thấy sách đang mượn khớp từ khóa" />
           ) : (
-            activeLoans.map(renderLoanCard)
+            <>
+              {pagedActiveLoans.map(renderLoanCard)}
+              <div className="flex justify-end pt-2">
+                <Pagination
+                  current={activePage}
+                  pageSize={PAGE_SIZE}
+                  total={filteredActiveLoans.length}
+                  onChange={setActivePage}
+                  showSizeChanger={false}
+                  hideOnSinglePage
+                />
+              </div>
+            </>
           )}
         </div>
       ),
@@ -287,8 +377,22 @@ export default function MyLoansPage() {
         <div className="space-y-3">
           {returnedLoans.length === 0 ? (
             <Empty className="py-8" description="Chưa có lịch sử sách đã hoàn trả" />
+          ) : filteredReturnedLoans.length === 0 ? (
+            <Empty className="py-8" description="Không tìm thấy lịch sử mượn trả khớp từ khóa" />
           ) : (
-            returnedLoans.map(renderLoanCard)
+            <>
+              {pagedReturnedLoans.map(renderLoanCard)}
+              <div className="flex justify-end pt-2">
+                <Pagination
+                  current={returnedPage}
+                  pageSize={PAGE_SIZE}
+                  total={filteredReturnedLoans.length}
+                  onChange={setReturnedPage}
+                  showSizeChanger={false}
+                  hideOnSinglePage
+                />
+              </div>
+            </>
           )}
         </div>
       ),
@@ -304,31 +408,82 @@ export default function MyLoansPage() {
       children: (
         <div className="space-y-4">
           <Alert
-            type={unpaidTotal > 0 ? 'warning' : 'info'}
+            type={unpaidTotal > 0 || overdueLoansCount > 0 ? 'warning' : 'info'}
             showIcon
             message={`Tổng dư nợ phí phạt chưa thanh toán: ${unpaidTotal.toLocaleString('vi-VN')} VNĐ`}
             description={
               unpaidTotal > 0
-                ? 'Bạn có thể thanh toán trực tuyến bằng mã VietQR bên dưới hoặc nộp tại quầy Thủ thư.'
-                : 'Tài khoản của bạn hoàn toàn sạch nợ phí phạt.'
+                ? 'Các khoản phạt của sách đã trả có thể thanh toán trực tuyến qua VietQR hoặc tại quầy. Riêng sách đang quá hạn chưa trả sẽ tiếp tục cộng dồn theo ngày cho đến khi hoàn trả sách tại quầy.'
+                : overdueLoansCount > 0
+                  ? `Bạn đang có ${overdueLoansCount} cuốn sách quá hạn chưa hoàn trả. Vui lòng mang sách đến quầy để hoàn trả sớm.`
+                  : 'Tài khoản của bạn hiện không có khoản nợ phí phạt nào.'
             }
           />
 
-          {(finesData.items || []).length === 0 ? (
-            <Empty className="py-6" description="Không có lịch sử phí phạt nào" />
+          <div className="flex flex-wrap gap-2.5">
+            <Select
+              className="w-40"
+              value={fineReasonFilter}
+              onChange={(v) => {
+                setFineReasonFilter(v);
+                setFinesPage(1);
+              }}
+              options={[
+                { value: 'ALL', label: 'Tất cả vi phạm' },
+                { value: 'OVERDUE', label: 'Trễ hạn' },
+                { value: 'DAMAGED', label: 'Hư hỏng' },
+                { value: 'LOST', label: 'Mất sách' },
+              ]}
+            />
+            <Select
+              className="w-40"
+              value={fineStatusFilter}
+              onChange={(v) => {
+                setFineStatusFilter(v);
+                setFinesPage(1);
+              }}
+              options={[
+                { value: 'ALL', label: 'Tất cả trạng thái' },
+                { value: 'UNPAID', label: 'Chưa đóng' },
+                { value: 'PAID', label: 'Đã đóng' },
+              ]}
+            />
+          </div>
+
+          {filteredFines.length === 0 ? (
+            <Empty className="py-6" description="Không có khoản phí phạt nào phù hợp bộ lọc" />
           ) : (
             <div className="space-y-3">
-              {finesData.items.map((fine) => (
+              {pagedFines.map((fine) => {
+                const isAccruing =
+                  fine.status === 'UNPAID' &&
+                  ['BORROWED', 'OVERDUE'].includes(fine.loanItemId?.status) &&
+                  !fine.loanItemId?.returnedAt;
+
+                return (
                 <Card key={fine._id} size="small" className="border-slate-200 rounded-xl">
                   <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                     <div className="space-y-1">
                       <Space wrap size={6}>
-                        <Tag color={fine.status === 'UNPAID' ? 'error' : 'default'} className="m-0!">
-                          {fine.status === 'UNPAID' ? 'Chưa thanh toán' : 'Đã thanh toán'}
+                        <Tag
+                          color={
+                            fine.status !== 'UNPAID'
+                              ? 'green'
+                              : isAccruing
+                                ? 'volcano'
+                                : 'error'
+                          }
+                          className="m-0!"
+                        >
+                          {fine.status !== 'UNPAID'
+                            ? 'Đã thanh toán'
+                            : isAccruing
+                              ? 'Đang cộng dồn (chưa trả sách)'
+                              : 'Chưa thanh toán'}
                         </Tag>
-                        <span className="sl-category-pill">
-                          {FINE_REASON_LABEL[fine.reason] || fine.reason}
-                        </span>
+                        <Tag color={FINE_REASON_COLOR[fine.reason] || 'default'} className="m-0!">
+                          {FINE_REASON_LABEL[fine.reason] || 'Vi phạm khác'}
+                        </Tag>
                         {fine.loanItemId?.bookCopyId?.copyCode && (
                           <span className="sl-category-pill font-mono">
                             {fine.loanItemId.bookCopyId.copyCode}
@@ -354,18 +509,36 @@ export default function MyLoansPage() {
                       </Text>
                     </div>
 
-                    {fine.status === 'UNPAID' && (
-                      <Button
-                        type="primary"
-                        icon={<QrcodeOutlined />}
-                        onClick={() => setVietQrFine(fine)}
-                      >
-                        Thanh toán VietQR
-                      </Button>
-                    )}
+                    {fine.status === 'UNPAID' &&
+                      (isAccruing ? (
+                        <Tooltip title="Khoản phạt đang tăng theo ngày mở cửa. Vui lòng mang sách đến quầy hoàn trả để chốt số tiền trước khi thanh toán.">
+                          <Button disabled icon={<ClockCircleOutlined />}>
+                            Trả sách để chốt phạt
+                          </Button>
+                        </Tooltip>
+                      ) : (
+                        <Button
+                          type="primary"
+                          icon={<QrcodeOutlined />}
+                          onClick={() => setVietQrFine(fine)}
+                        >
+                          Thanh toán VietQR
+                        </Button>
+                      ))}
                   </div>
                 </Card>
-              ))}
+              );
+              })}
+              <div className="flex justify-end pt-2">
+                <Pagination
+                  current={finesPage}
+                  pageSize={PAGE_SIZE}
+                  total={filteredFines.length}
+                  onChange={setFinesPage}
+                  showSizeChanger={false}
+                  hideOnSinglePage
+                />
+              </div>
             </div>
           )}
         </div>
@@ -472,12 +645,30 @@ export default function MyLoansPage() {
             {unpaidTotal.toLocaleString('vi-VN')}đ
           </div>
           <div className="mt-1 text-xs text-slate-500">
-            {unpaidCount > 0 ? `${unpaidCount} khoản chờ thanh toán` : 'Tài khoản không nợ phí phạt'}
+            {unpaidCount > 0
+              ? `${unpaidCount} khoản chưa thanh toán`
+              : overdueLoansCount > 0
+                ? 'Đang có sách trễ hạn chờ hoàn trả'
+                : 'Hiện không có nợ phí phạt'}
           </div>
         </button>
       </div>
 
       <Card className="shadow-xs border-slate-200 rounded-xl">
+        <div className="mb-3">
+          <Input
+            allowClear
+            prefix={<SearchOutlined className="text-slate-400" />}
+            placeholder="Tìm sách, mã sách, mã phiếu..."
+            value={searchText}
+            onChange={(e) => {
+              setSearchText(e.target.value);
+              setActivePage(1);
+              setReturnedPage(1);
+              setFinesPage(1);
+            }}
+          />
+        </div>
         <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
       </Card>
 

@@ -239,31 +239,6 @@ export default function PdfPageSlot({
         {pageNumber}
       </div>
 
-      {/* STREAM_ONLY Diagonal Live Watermark Overlay */}
-      {isStreamOnly && shouldRender && (
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none select-none overflow-hidden z-20 flex flex-col justify-around"
-        >
-          {Array.from({ length: 6 }).map((_, rowIdx) => (
-            <div
-              key={rowIdx}
-              className="flex justify-around items-center whitespace-nowrap"
-            >
-              {Array.from({ length: 3 }).map((__, colIdx) => (
-                <span
-                  key={colIdx}
-                  style={{ transform: 'rotate(-28deg)' }}
-                  className="text-slate-800/20 font-semibold text-sm tracking-wide px-6 py-4"
-                >
-                  {watermarkText}
-                </span>
-              ))}
-            </div>
-          ))}
-        </div>
-      )}
-
       {/* Floating Selection -> Explain with AI Button */}
       {showPopupOnThisPage && onExplainSelection && (
         <div

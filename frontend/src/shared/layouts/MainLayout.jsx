@@ -52,7 +52,7 @@ const { Text } = Typography;
 const ROLE_LABELS = {
   ADMIN: { label: 'Quản trị viên', className: 'bg-slate-800 text-white' },
   LIBRARIAN: { label: 'Thủ thư', className: 'bg-slate-200 text-slate-800' },
-  READER: { label: 'Reader', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
+  READER: { label: 'Bạn đọc', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
   GUEST: { label: 'Khách', className: 'bg-slate-100 text-slate-700 border border-slate-200' },
 };
 
@@ -112,12 +112,12 @@ export default function MainLayout({ children }) {
       {
         key: '/librarian/pos',
         icon: <ShopOutlined />,
-        label: <Link to="/librarian/pos">Quầy POS Mượn/Trả</Link>,
+        label: <Link to="/librarian/pos">Quầy Mượn / Trả</Link>,
       },
       {
         key: '/librarian/inventory',
         icon: <DatabaseOutlined />,
-        label: <Link to="/librarian/inventory">Đầu sách & Tem QR</Link>,
+        label: <Link to="/librarian/inventory">Quản lý kho sách</Link>,
       },
     ];
 
@@ -183,13 +183,14 @@ export default function MainLayout({ children }) {
             ]
           : [...readerItems];
 
-    if (!isGuest) {
+    if (!isGuest && !isStaff) {
       items.push(
         { type: 'divider' },
         {
-          key: '/profile',
-          icon: <UserOutlined />,
-          label: <Link to="/profile">{isStaff ? 'Hồ sơ' : 'Hồ sơ & QR'}</Link>,
+          key: 'sidebar-qr',
+          icon: <QrcodeOutlined />,
+          label: 'Thẻ QR',
+          onClick: () => setQrModalOpen(true),
         }
       );
     }
@@ -278,16 +279,6 @@ export default function MainLayout({ children }) {
       ),
     },
     { type: 'divider' },
-    ...(!isStaff
-      ? [
-          {
-            key: 'quick-qr',
-            icon: <QrcodeOutlined />,
-            label: 'Mở Thẻ QR',
-            onClick: () => setQrModalOpen(true),
-          },
-        ]
-      : []),
     {
       key: 'profile',
       icon: <UserOutlined />,
@@ -382,20 +373,6 @@ export default function MainLayout({ children }) {
               >
                 Nợ phạt: {unpaidFine.toLocaleString('vi-VN')}đ
               </Tag>
-            )}
-            {!isGuest && !isStaff && (
-              <Button
-                size="middle"
-                icon={<QrcodeOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />}
-                className={
-                  isDark
-                    ? 'border-slate-700! bg-slate-800! text-slate-200! hover:border-indigo-400!'
-                    : 'border-slate-200 text-slate-700 hover:border-indigo-400 hover:text-indigo-600'
-                }
-                onClick={() => setQrModalOpen(true)}
-              >
-                <span className="hidden md:inline" title="Mã QR tự làm mới mỗi 60 giây">Thẻ QR</span>
-              </Button>
             )}
 
             <Tooltip title={isDark ? 'Chuyển sang giao diện Sáng' : 'Chuyển sang giao diện Tối'}>

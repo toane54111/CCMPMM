@@ -4,6 +4,7 @@ const path = require('path');
 const { PDFDocument } = require('pdf-lib');
 const { BookTitle, DigitalDocument, ReadingProgress } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
+const { decodeUtf8FileName } = require('../../shared/utils/utf8FileName');
 const { getBookAvailabilityMap } = require('../../shared/services/availability.service');
 const { normalizeText } = require('../../shared/services/vectorSearch.service');
 const { inferFacultyFromCategory } = require('../../shared/utils/academicTaxonomy');
@@ -456,7 +457,7 @@ async function createDigitalDoc({ file, body, user, req = null }) {
       language: validated.language || 'vi',
       linkedBookTitleId,
       fileStorageKey: path.basename(file.path),
-      originalFileName: file.originalname || path.basename(file.path),
+      originalFileName: decodeUtf8FileName(file.originalname || path.basename(file.path)),
       fileSizeBytes: file.size || fileBuffer.length,
       fileHashSha256,
       pageCount,
@@ -697,7 +698,7 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
       language: prevDoc.language || 'vi',
       linkedBookTitleId: prevDoc.linkedBookTitleId || null,
       fileStorageKey: path.basename(file.path),
-      originalFileName: file.originalname || path.basename(file.path),
+      originalFileName: decodeUtf8FileName(file.originalname || path.basename(file.path)),
       fileSizeBytes: file.size || fileBuffer.length,
       fileHashSha256,
       pageCount,
@@ -815,7 +816,7 @@ async function resolvePageAccess(docId, pageNumberRaw, { user = null, isPreviewQ
     const guestCoverLimit = 1;
     if (pageNumber > guestCoverLimit) {
       throw new AppError(
-        'Khách (Guest) chỉ được xem trước Trang 1 (trang bìa). Vui lòng đăng nhập tài khoản Reader để đọc toàn văn.',
+        'Khách chỉ được xem trước Trang 1 (trang bìa). Vui lòng đăng nhập tài khoản bạn đọc để đọc toàn văn.',
         401,
         'GUEST_COVER_ONLY',
         { previewPageLimit: guestCoverLimit }

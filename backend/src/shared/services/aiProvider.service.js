@@ -4,9 +4,17 @@ const { normalizeText } = require('./vectorSearch.service');
 
 const LOCAL_EMBEDDING_DIM = 256;
 
+const FALLBACK_CHAT_MODELS = [
+  'gemini-3-flash-preview',
+  'gemini-3.5-flash-lite',
+  'gemini-3.1-flash-lite',
+  'gemini-flash-lite-latest',
+];
+
 let genaiClient = null;
-let geminiCircuitOpenUntil = 0;
-let geminiCircuitLogged = false;
+let embedCircuitOpenUntil = 0;
+const modelCooldownUntil = new Map();
+const unavailableModels = new Set();
 
 function isGeminiConfigured() {
   return Boolean(env.geminiApiKey && env.geminiApiKey.length > 0);
@@ -20,27 +28,53 @@ function getGenAIClient() {
   return genaiClient;
 }
 
-function isGeminiCircuitOpen() {
-  return Date.now() < geminiCircuitOpenUntil;
-}
+function getCandidateChatModels(preferredModel = '') {
+  const configured = (preferredModel || env.geminiChatModel || '').trim();
+  const rawList =
+    configured === 'gemini-3.8-flash'
+      ? [...FALLBACK_CHAT_MODELS, configured]
+      : [configured, ...FALLBACK_CHAT_MODELS];
 
-function openGeminiCircuit(reason) {
-  geminiCircuitOpenUntil = Date.now() + Math.max(1000, env.aiCircuitCooldownMs || 120000);
-  if (!geminiCircuitLogged) {
-    geminiCircuitLogged = true;
-    console.warn(
-      `[aiProvider] Gemini tạm ngưng ${Math.round((env.aiCircuitCooldownMs || 120000) / 1000)}s do lỗi: ${reason}`
-    );
+  const now = Date.now();
+  const unique = [];
+  const seen = new Set();
+  for (const m of rawList) {
+    if (!m || seen.has(m) || unavailableModels.has(m)) continue;
+    seen.add(m);
+    const cooldownEnd = modelCooldownUntil.get(m) || 0;
+    if (now >= cooldownEnd) {
+      unique.push(m);
+    }
   }
+
+  // If all models are temporarily in cooldown, still allow trying the fastest lite model
+  if (unique.length === 0) {
+    for (const m of FALLBACK_CHAT_MODELS) {
+      if (!unavailableModels.has(m)) {
+        unique.push(m);
+        break;
+      }
+    }
+  }
+  return unique;
 }
 
-function closeGeminiCircuit() {
-  geminiCircuitOpenUntil = 0;
-  geminiCircuitLogged = false;
+function markModelFailure(modelName, errMessage = '') {
+  const msg = String(errMessage || '');
+  if (msg.includes('"code":404') || /no longer available|not found/i.test(msg)) {
+    unavailableModels.add(modelName);
+    return;
+  }
+  if (msg.includes('"code":429') || /exceeded your current quota/i.test(msg)) {
+    modelCooldownUntil.set(modelName, Date.now() + 5 * 60 * 1000);
+    return;
+  }
+  const cooldownMs = Math.max(15000, Math.min(env.aiCircuitCooldownMs || 60000, 60000));
+  modelCooldownUntil.set(modelName, Date.now() + cooldownMs);
 }
 
 function withTimeout(promise, ms, label = 'Gemini request') {
-  const timeoutMs = Math.max(1000, Number(ms) || 8000);
+  const timeoutMs = Math.max(1000, Number(ms) || 20000);
   let timer = null;
   const timeoutPromise = new Promise((_, reject) => {
     timer = setTimeout(() => reject(new Error(`${label} timeout sau ${timeoutMs}ms`)), timeoutMs);
@@ -78,7 +112,7 @@ function buildDeterministicEmbedding(text = '') {
 
     if (word.length >= 3) {
       for (let i = 0; i <= word.length - 3; i += 1) {
-        const tri = word.slice(i, i + 3);
+        const tri = word.slice(i + 0, i + 3);
         const triIdx = hashStringToIndex(`g:${tri}`);
         vec[triIdx] += 1.0;
       }
@@ -107,14 +141,12 @@ async function embedText(text = '') {
     return new Array(LOCAL_EMBEDDING_DIM).fill(0);
   }
 
-  // Default: deterministic local embeddings keep vector dimensions consistent across
-  // ingestion and queries (no 256-dim vs Gemini-dim mismatch when falling back).
   if (env.aiEmbedMode !== 'gemini') {
     return buildDeterministicEmbedding(cleanText);
   }
 
   const client = getGenAIClient();
-  if (client && !isGeminiCircuitOpen()) {
+  if (client && Date.now() >= embedCircuitOpenUntil) {
     try {
       const response = await withTimeout(
         client.models.embedContent({
@@ -129,11 +161,11 @@ async function embedText(text = '') {
         response?.embedding?.values ||
         null;
       if (Array.isArray(values) && values.length > 0) {
-        closeGeminiCircuit();
+        embedCircuitOpenUntil = 0;
         return values;
       }
     } catch (err) {
-      openGeminiCircuit(err.message);
+      embedCircuitOpenUntil = Date.now() + 60000;
       if (env.aiFallbackMode === 'off') {
         throw err;
       }
@@ -163,56 +195,73 @@ function buildHeuristicFallbackJson(userPrompt = '') {
 }
 
 /**
- * Generate structured JSON via Gemini (`gemini-2.5-flash`) with deterministic fallback.
+ * Generate structured JSON via Gemini with automatic multi-model failover before local fallback.
  */
 async function generateStructuredJson({
   systemPrompt = '',
   userPrompt = '',
   schema = undefined,
   fallbackFn = null,
+  preferredModel = '',
+  timeoutMs = 0,
 } = {}) {
   const client = getGenAIClient();
+  const effectiveTimeout = Number(timeoutMs) > 0 ? Number(timeoutMs) : env.aiTimeoutMs;
 
-  if (client && !isGeminiCircuitOpen()) {
-    try {
-      const config = {
-        responseMimeType: 'application/json',
-      };
-      if (systemPrompt) {
-        config.systemInstruction = systemPrompt;
-      }
-      if (schema) {
-        config.responseSchema = schema;
-      }
+  if (client) {
+    const modelsToTry = getCandidateChatModels(preferredModel);
+    let lastError = null;
 
-      const response = await withTimeout(
-        client.models.generateContent({
-          model: env.geminiChatModel,
-          contents: userPrompt,
-          config,
-        }),
-        env.aiTimeoutMs,
-        'Gemini generateContent'
-      );
+    for (const modelName of modelsToTry) {
+      try {
+        const config = {
+          responseMimeType: 'application/json',
+        };
+        if (systemPrompt) {
+          config.systemInstruction = systemPrompt;
+        }
+        if (schema) {
+          config.responseSchema = schema;
+        }
 
-      const rawText =
-        typeof response?.text === 'function'
-          ? response.text()
-          : response?.text || response?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+        const response = await withTimeout(
+          client.models.generateContent({
+            model: modelName,
+            contents: userPrompt,
+            config,
+          }),
+          effectiveTimeout,
+          `Gemini (${modelName})`
+        );
 
-      const cleaned = stripJsonCodeFences(rawText);
-      if (cleaned) {
-        const parsed = JSON.parse(cleaned);
-        closeGeminiCircuit();
-        return parsed;
+        const rawText =
+          typeof response?.text === 'function'
+            ? response.text()
+            : response?.text || response?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+
+        const cleaned = stripJsonCodeFences(rawText);
+        if (cleaned) {
+          const parsed = JSON.parse(cleaned);
+          modelCooldownUntil.delete(modelName);
+          if (parsed && typeof parsed === 'object') {
+            Object.defineProperty(parsed, '_aiModel', {
+              value: modelName,
+              enumerable: false,
+              configurable: true,
+            });
+          }
+          return parsed;
+        }
+        throw new Error(`Gemini (${modelName}) trả về nội dung rỗng`);
+      } catch (err) {
+        lastError = err;
+        markModelFailure(modelName, err?.message);
+        console.warn(`[aiProvider] Model ${modelName} lỗi, thử model kế tiếp:`, err?.message?.slice(0, 140));
       }
-      throw new Error('Gemini trả về nội dung rỗng');
-    } catch (err) {
-      openGeminiCircuit(err.message);
-      if (env.aiFallbackMode === 'off') {
-        throw err;
-      }
-      console.warn('[aiProvider] Gemini generateContent failed, using local fallback:', err.message);
+    }
+
+    if (env.aiFallbackMode === 'off' && lastError) {
+      throw lastError;
     }
   }
 

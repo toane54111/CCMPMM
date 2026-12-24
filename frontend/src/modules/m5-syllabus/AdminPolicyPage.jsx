@@ -113,12 +113,12 @@ export default function AdminPolicyPage() {
           >
             <Row gutter={16}>
               <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số sách tối đa (Reader)" name="maxBorrowBooksStudent" rules={[{ required: true }]}>
+                <Form.Item label="Số sách tối đa (Bạn đọc)" name="maxBorrowBooksStudent" rules={[{ required: true }]}>
                   <InputNumber min={1} max={50} className="w-full!" addonAfter="cuốn" />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số ngày mượn (Reader)" name="loanDurationDaysStudent" rules={[{ required: true }]}>
+                <Form.Item label="Số ngày mượn (Bạn đọc)" name="loanDurationDaysStudent" rules={[{ required: true }]}>
                   <InputNumber min={1} max={180} className="w-full!" addonAfter="ngày" />
                 </Form.Item>
               </Col>
@@ -163,7 +163,7 @@ export default function AdminPolicyPage() {
             title={
               <Space>
                 <CalendarOutlined className="text-indigo-600" />
-                <span>2. Giờ Mở cửa & Danh sách Ngày Nghỉ lễ (Holidays)</span>
+                <span>2. Giờ Mở cửa & Danh sách Ngày nghỉ lễ</span>
               </Space>
             }
           >

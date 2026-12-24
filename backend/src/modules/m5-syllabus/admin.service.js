@@ -168,25 +168,30 @@ function matchesTopicKeyword(haystackText = '', topicKeyword = '') {
 
 async function computePurchaseRecommendations({ limit = 12, includeMeta = false } = {}) {
   const candidates = await BookTitle.find({
-    $or: [{ demandMissCount: { $gt: 0 } }, { availableCopies: 0 }],
+    $or: [{ availableCopies: 0 }, { availableCopies: { $lte: 1 }, borrowCount: { $gte: 15 } }],
   })
-    .select('title isbn category coverUrl authors keywords totalCopies availableCopies borrowCount demandMissCount')
+    .select('title isbn category coverUrl authors keywords totalCopies availableCopies borrowCount')
     .lean();
 
-  const computed = candidates.map((b) => {
-    const miss = Number(b.demandMissCount || 0);
+  const computed = [];
+  for (const b of candidates) {
     const totalCopies = Number(b.totalCopies || 0);
     const availableCopies = Number(b.availableCopies || 0);
     const borrowCount = Number(b.borrowCount || 0);
-    const usageGap = Math.max(0, Math.ceil(borrowCount / 15) - totalCopies);
-    const recommendedExtraCopies = Math.max(1, Math.ceil(0.5 * miss + usageGap));
-    const priority =
-      availableCopies === 0 && miss >= 2
-        ? 'CRITICAL'
-        : miss >= 1
-          ? 'HIGH'
-          : 'NORMAL';
-    const formulaBreakdown = `0.5×Miss(${miss}) + Cao tải(${usageGap})`;
+    const targetByUsage = Math.ceil(borrowCount / 10);
+    const usageGap = Math.max(0, targetByUsage - totalCopies);
+
+    if (availableCopies > 0 && usageGap <= 0) {
+      continue;
+    }
+
+    const recommendedExtraCopies =
+      availableCopies === 0 ? Math.max(1, usageGap) : usageGap;
+    const activeBorrowed = Math.max(0, totalCopies - availableCopies);
+    const formulaBreakdown =
+      availableCopies === 0
+        ? `Hết bản trên kệ (đang mượn ${activeBorrowed}/${totalCopies}) · ${borrowCount} lượt mượn`
+        : `Chỉ còn ${availableCopies}/${totalCopies} bản · Tải mượn cao (${borrowCount} lượt)`;
 
     const item = {
       _id: b._id,
@@ -197,9 +202,7 @@ async function computePurchaseRecommendations({ limit = 12, includeMeta = false 
       totalCopies,
       availableCopies,
       borrowCount,
-      demandMissCount: miss,
       recommendedExtraCopies,
-      priority,
       formulaBreakdown,
     };
 
@@ -208,13 +211,13 @@ async function computePurchaseRecommendations({ limit = 12, includeMeta = false 
       item._keywords = Array.isArray(b.keywords) ? b.keywords : [];
     }
 
-    return item;
-  });
+    computed.push(item);
+  }
 
   computed.sort(
     (a, b) =>
       b.recommendedExtraCopies - a.recommendedExtraCopies ||
-      b.demandMissCount - a.demandMissCount ||
+      a.availableCopies - b.availableCopies ||
       b.borrowCount - a.borrowCount
   );
 
@@ -296,7 +299,14 @@ async function updateAdminPolicies(payload, actor = null, req = null) {
   return updated;
 }
 
-async function listAdminUsers({ search = '', role = '', status = '', page = 1, limit = 20 } = {}) {
+async function listAdminUsers({
+  search = '',
+  role = '',
+  status = '',
+  violationReason = '',
+  page = 1,
+  limit = 20,
+} = {}) {
   const filter = {};
   if (role && ['READER', 'LIBRARIAN', 'ADMIN'].includes(role)) {
     filter.role = role;
@@ -304,17 +314,23 @@ async function listAdminUsers({ search = '', role = '', status = '', page = 1, l
   if (status && ['ACTIVE', 'SUSPENDED'].includes(status)) {
     filter.status = status;
   }
+  if (violationReason === 'UNPAID') {
+    filter.unpaidFineTotal = { $gt: 0 };
+  } else if (['OVERDUE', 'DAMAGED', 'LOST'].includes(violationReason)) {
+    const matchedUserIds = await FineLedger.distinct('userId', { reason: violationReason });
+    filter._id = { $in: matchedUserIds };
+  }
   const cleanSearch = String(search || '').trim();
   if (cleanSearch) {
     const regex = new RegExp(cleanSearch.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
-    filter.$or = [{ fullName: regex }, { email: regex }, { studentCode: regex }];
+    filter.$or = [{ fullName: regex }, { email: regex }, { studentCode: regex }, { department: regex }];
   }
 
   const safePage = Math.max(Number(page) || 1, 1);
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
   const skip = (safePage - 1) * safeLimit;
 
-  const [items, total] = await Promise.all([
+  const [rawItems, total] = await Promise.all([
     User.find(filter)
       .select('-passwordHash -qrSecretSeed')
       .sort({ createdAt: -1 })
@@ -323,6 +339,60 @@ async function listAdminUsers({ search = '', role = '', status = '', page = 1, l
       .lean(),
     User.countDocuments(filter),
   ]);
+
+  const userIds = rawItems.map((u) => u._id);
+  const fineStats =
+    userIds.length > 0
+      ? await FineLedger.find({ userId: { $in: userIds } })
+          .select('userId reason status amount')
+          .lean()
+      : [];
+
+  const summaryByUser = new Map();
+  for (const f of fineStats) {
+    const k = String(f.userId);
+    if (!summaryByUser.has(k)) {
+      summaryByUser.set(k, {
+        reasons: new Set(),
+        unpaidReasons: new Set(),
+        countsByReason: { OVERDUE: 0, DAMAGED: 0, LOST: 0 },
+        totalFinesCount: 0,
+        unpaidFinesCount: 0,
+      });
+    }
+    const s = summaryByUser.get(k);
+    if (f.reason) {
+      s.reasons.add(f.reason);
+      if (s.countsByReason[f.reason] !== undefined) s.countsByReason[f.reason] += 1;
+    }
+    s.totalFinesCount += 1;
+    if (f.status === 'UNPAID') {
+      s.unpaidFinesCount += 1;
+      if (f.reason) s.unpaidReasons.add(f.reason);
+    }
+  }
+
+  const items = rawItems.map((u) => {
+    const s = summaryByUser.get(String(u._id));
+    return {
+      ...u,
+      violationSummary: s
+        ? {
+            reasons: Array.from(s.reasons),
+            unpaidReasons: Array.from(s.unpaidReasons),
+            countsByReason: s.countsByReason,
+            totalFinesCount: s.totalFinesCount,
+            unpaidFinesCount: s.unpaidFinesCount,
+          }
+        : {
+            reasons: [],
+            unpaidReasons: [],
+            countsByReason: { OVERDUE: 0, DAMAGED: 0, LOST: 0 },
+            totalFinesCount: 0,
+            unpaidFinesCount: 0,
+          },
+    };
+  });
 
   return {
     items,
@@ -385,22 +455,28 @@ async function getStaffUserProfile(userId) {
   }
 
   const [activeLoansRaw, finesRaw] = await Promise.all([
-    LoanItem.find({ borrowerId: user._id, status: { $in: ['BORROWED', 'OVERDUE'] } })
+    LoanItem.find({
+      borrowerId: user._id,
+      $or: [
+        { status: { $in: ['BORROWED', 'OVERDUE', 'LOST'] } },
+        { conditionIn: { $in: ['DAMAGED', 'LOST'] } },
+      ],
+    })
       .populate('bookTitleId', 'title authors category coverUrl')
-      .populate('bookCopyId', 'copyCode')
-      .sort({ dueDate: 1 })
+      .populate('bookCopyId', 'copyCode status condition')
+      .sort({ updatedAt: -1 })
       .lean(),
     FineLedger.find({ userId: user._id })
       .populate({
         path: 'loanItemId',
-        select: 'bookTitleId bookCopyId',
+        select: 'status conditionIn bookTitleId bookCopyId',
         populate: [
           { path: 'bookTitleId', select: 'title' },
-          { path: 'bookCopyId', select: 'copyCode' },
+          { path: 'bookCopyId', select: 'copyCode status condition' },
         ],
       })
       .sort({ createdAt: -1 })
-      .limit(50)
+      .limit(100)
       .lean(),
   ]);
 
@@ -427,9 +503,13 @@ async function getStaffUserProfile(userId) {
       copyCode: item.bookCopyId?.copyCode || '',
       borrowedAt: item.borrowedAt,
       dueDate: item.dueDate,
+      returnedAt: item.returnedAt || null,
       status: item.status,
+      conditionIn: item.conditionIn || null,
       daysOverdue:
-        item.dueDate && new Date(item.dueDate).getTime() < now
+        ['BORROWED', 'OVERDUE'].includes(item.status) &&
+        item.dueDate &&
+        new Date(item.dueDate).getTime() < now
           ? Math.max(0, Math.floor((now - new Date(item.dueDate).getTime()) / 86400000))
           : 0,
     })),
@@ -474,17 +554,16 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     overdueLoans,
     totalDigitalDocs,
     readyDigitalDocs,
-    totalSyllabusAnalyses,
     loanTicketsInRange,
     returnedItemsInRange,
     topBorrowedBooks,
-    outOfStockDemandBooks,
-    unmatchedTopicsAgg,
+    outOfStockBooks,
     fineStatusAgg,
     fineReasonAgg,
     unpaidFineRecords,
     purchaseRecommendations,
     aiQualityStats,
+    facultyInventory,
   ] = await Promise.all([
     User.countDocuments({}),
     User.countDocuments({ status: 'ACTIVE' }),
@@ -497,7 +576,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     LoanItem.countDocuments({ status: 'OVERDUE' }),
     DigitalDocument.countDocuments({}),
     DigitalDocument.countDocuments({ ingestionStatus: 'READY' }),
-    SyllabusAnalysis.countDocuments({}),
     LoanTicket.find(isAllTime ? {} : { borrowedAt: { $gte: rangeStart } }).select('borrowedAt totalItems').lean(),
     LoanItem.find(isAllTime ? { status: 'RETURNED' } : { returnedAt: { $gte: rangeStart }, status: 'RETURNED' }).select('returnedAt').lean(),
     BookTitle.find({})
@@ -505,35 +583,11 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
       .limit(8)
       .select('title authors category coverUrl borrowCount totalCopies availableCopies defaultShelfLocation')
       .lean(),
-    BookTitle.find({ $or: [{ demandMissCount: { $gt: 0 } }, { availableCopies: 0 }] })
-      .sort({ demandMissCount: -1, borrowCount: -1 })
-      .limit(10)
-      .select('title authors category coverUrl demandMissCount borrowCount totalCopies availableCopies isbn')
+    BookTitle.find({ availableCopies: 0 })
+      .sort({ borrowCount: -1, totalCopies: -1 })
+      .limit(50)
+      .select('title authors category coverUrl borrowCount totalCopies availableCopies isbn')
       .lean(),
-    SyllabusAnalysis.aggregate([
-      { $unwind: '$unmatchedTopics' },
-      {
-        $group: {
-          _id: '$unmatchedTopics.topicTitle',
-          missCount: { $sum: 1 },
-          suggestedPurchaseTitle: { $first: '$unmatchedTopics.suggestedPurchaseTitle' },
-          latestCourse: { $last: '$courseName' },
-          lastRequestedAt: { $max: '$createdAt' },
-        },
-      },
-      { $sort: { missCount: -1, lastRequestedAt: -1 } },
-      { $limit: 10 },
-      {
-        $project: {
-          _id: 0,
-          topicTitle: '$_id',
-          missCount: 1,
-          suggestedPurchaseTitle: 1,
-          latestCourse: 1,
-          lastRequestedAt: 1,
-        },
-      },
-    ]),
     FineLedger.aggregate([
       {
         $group: {
@@ -565,8 +619,28 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
       .sort({ createdAt: -1 })
       .limit(200)
       .lean(),
-    computePurchaseRecommendations({ limit: 12 }),
+    computePurchaseRecommendations({ limit: 50 }),
     computeAiQualityStats(),
+    BookTitle.aggregate([
+      {
+        $group: {
+          _id: { $ifNull: ['$faculty', 'Khoa Công nghệ Thông tin'] },
+          titleCount: { $sum: 1 },
+          totalCopies: { $sum: { $ifNull: ['$totalCopies', 0] } },
+          availableCopies: { $sum: { $ifNull: ['$availableCopies', 0] } },
+        },
+      },
+      { $sort: { titleCount: -1, _id: 1 } },
+      {
+        $project: {
+          _id: 0,
+          faculty: '$_id',
+          titleCount: 1,
+          totalCopies: 1,
+          availableCopies: 1,
+        },
+      },
+    ]),
   ]);
 
   // Build loan circulation trend map for every day in range
@@ -663,15 +737,20 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
         department: record.user?.department || '',
         count: 0,
         totalAmount: 0,
+        reasonsSet: new Set(),
       });
     }
     const debtor = debtorMap.get(key);
     debtor.count += 1;
     debtor.totalAmount += record.amount;
+    if (record.reason) debtor.reasonsSet.add(record.reason);
   }
-  fineSummary.debtors = Array.from(debtorMap.values()).sort(
-    (a, b) => b.totalAmount - a.totalAmount
-  );
+  fineSummary.debtors = Array.from(debtorMap.values())
+    .map(({ reasonsSet, ...rest }) => ({
+      ...rest,
+      reasons: Array.from(reasonsSet),
+    }))
+    .sort((a, b) => b.totalAmount - a.totalAmount);
   for (const row of fineStatusAgg) {
     if (row._id === 'UNPAID') {
       fineSummary.unpaidAmount = row.totalAmount;
@@ -685,7 +764,7 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     }
   }
 
-  const totalDemandMisses = outOfStockDemandBooks.reduce((acc, b) => acc + (b.demandMissCount || 0), 0);
+  const outOfStockTitlesCount = outOfStockBooks.length;
 
   return {
     kpis: {
@@ -702,15 +781,12 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
       readyDigitalDocs,
       unpaidFineTotal: fineSummary.unpaidAmount,
       collectedFineTotal: fineSummary.collectedAmount,
-      totalSyllabusAnalyses,
-      totalDemandMisses,
+      outOfStockTitlesCount,
     },
     loanCirculationTrend,
     topBorrowedBooks,
-    syllabusDemandGaps: {
-      outOfStockDemandBooks,
-      topUnmatchedTopics: unmatchedTopicsAgg,
-    },
+    outOfStockBooks,
+    facultyInventory,
     fineSummary,
     purchaseRecommendations,
     aiQualityStats,
@@ -775,7 +851,7 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
     const allBooks = await BookTitle.find({})
       .sort({ borrowCount: -1, totalCopies: -1 })
       .limit(120)
-      .select('title isbn authors category keywords borrowCount totalCopies availableCopies demandMissCount')
+      .select('title isbn authors category keywords borrowCount totalCopies availableCopies')
       .lean();
 
     const matched = resolvedTopic
@@ -794,7 +870,6 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
       { key: 'borrowCount', label: 'Lượt mượn' },
       { key: 'availableCopies', label: 'Còn lại' },
       { key: 'totalCopies', label: 'Tổng bản' },
-      { key: 'demandMissCount', label: 'Thiếu đề cương' },
     ];
     rows = matched.slice(0, 15).map((b) => ({
       _id: String(b._id),
@@ -803,12 +878,11 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
       borrowCount: Number(b.borrowCount || 0),
       availableCopies: Number(b.availableCopies || 0),
       totalCopies: Number(b.totalCopies || 0),
-      demandMissCount: Number(b.demandMissCount || 0),
     }));
 
     if (rows.length === 0) {
       answerMarkdown = resolvedTopic
-        ? `Hiện chưa có đầu sách nào trong kho khớp với chủ đề **"${resolvedTopic}"**. Bạn có thể thử từ khóa ngắn hơn hoặc kiểm tra báo cáo thiếu hụt đề cương.`
+        ? `Hiện chưa có đầu sách nào trong kho khớp với chủ đề **"${resolvedTopic}"**. Bạn có thể thử từ khóa ngắn hơn.`
         : 'Hiện chưa có dữ liệu thống kê lượt mượn sách trong hệ thống.';
     } else {
       const top = rows[0];
@@ -839,34 +913,33 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
     columns = [
       { key: 'title', label: 'Đầu sách' },
       { key: 'category', label: 'Danh mục' },
-      { key: 'availableCopies', label: 'Còn lại' },
-      { key: 'demandMissCount', label: 'Thiếu đề cương' },
+      { key: 'availableCopies', label: 'Còn trên kệ' },
+      { key: 'totalCopies', label: 'Tổng bản' },
+      { key: 'borrowCount', label: 'Lượt mượn' },
       { key: 'recommendedExtraCopies', label: 'Đề xuất mua thêm' },
-      { key: 'priority', label: 'Mức ưu tiên' },
-      { key: 'formulaBreakdown', label: 'Công thức dự toán' },
+      { key: 'formulaBreakdown', label: 'Căn cứ' },
     ];
     rows = matched.slice(0, 15).map((item) => ({
       _id: String(item._id),
       title: item.title,
       category: item.category || '-',
       availableCopies: item.availableCopies,
-      demandMissCount: item.demandMissCount,
+      totalCopies: item.totalCopies,
+      borrowCount: item.borrowCount,
       recommendedExtraCopies: item.recommendedExtraCopies,
-      priority: item.priority,
       formulaBreakdown: item.formulaBreakdown,
     }));
 
     if (rows.length === 0) {
       answerMarkdown = resolvedTopic
         ? `Hiện chưa ghi nhận đầu sách nào thuộc chủ đề **"${resolvedTopic}"** rơi vào diện thiếu bản hoặc cần mua bổ sung.`
-        : 'Kho sách hiện đang đáp ứng tốt nhu cầu; chưa có đầu sách nào cần mua bổ sung khẩn cấp.';
+        : 'Kho sách hiện đang đáp ứng tốt nhu cầu; chưa có đầu sách nào cần mua bổ sung.';
     } else {
       const totalExtra = matched.reduce((sum, r) => sum + r.recommendedExtraCopies, 0);
-      const criticalCount = matched.filter((r) => r.priority === 'CRITICAL').length;
       const top = rows[0];
       answerMarkdown = [
-        `Hệ thống đề xuất mua bổ sung **${totalExtra} bản sao** cho **${totalMatched} đầu sách**${resolvedTopic ? ` thuộc chủ đề **"${resolvedTopic}"**` : ''} (trong đó có **${criticalCount}** đầu sách mức **CRITICAL**).`,
-        `- Ưu tiên cao nhất: **${top.title}** — đề xuất nhập thêm **+${top.recommendedExtraCopies} cuốn** (${top.formulaBreakdown}).`,
+        `Hệ thống đề xuất mua bổ sung **${totalExtra} bản sao** cho **${totalMatched} đầu sách**${resolvedTopic ? ` thuộc chủ đề **"${resolvedTopic}"**` : ''}.`,
+        `- Cần bổ sung nhiều nhất: **${top.title}** — đề xuất nhập thêm **+${top.recommendedExtraCopies} cuốn** (${top.formulaBreakdown}).`,
       ].join('\n');
     }
   } else if (resolvedIntent === 'OVERDUE_AND_FINES') {
@@ -1139,8 +1212,43 @@ const EXPORT_PRIORITY_VI = {
 const EXPORT_ROLE_VI = {
   ADMIN: 'Quản trị viên',
   LIBRARIAN: 'Thủ thư',
+  READER: 'Bạn đọc',
   LECTURER: 'Giảng viên',
   STUDENT: 'Sinh viên',
+};
+
+const EXPORT_AUDIT_ACTION_VI = {
+  POLICY_UPDATE: 'Cập nhật chính sách',
+  USER_STATUS_CHANGE: 'Cập nhật tài khoản / thẻ',
+  BOOK_CREATE: 'Thêm đầu sách mới',
+  BOOK_UPDATE: 'Chỉnh sửa đầu sách',
+  DOC_UPLOAD: 'Tải lên tài liệu số',
+  DOC_CREATE: 'Tải lên tài liệu số',
+  DOC_UPDATE: 'Cập nhật / phân quyền tài liệu',
+  DOC_NEW_VERSION: 'Cập nhật phiên bản PDF',
+  DOC_REVOKE: 'Thu hồi quyền tài liệu',
+  DOC_UNREVOKE: 'Khôi phục quyền tài liệu',
+  DOC_STREAM: 'Đọc trực tuyến tài liệu',
+  DOC_VIEW: 'Xem tài liệu số',
+  LOAN_CHECKOUT: 'Xuất phiếu mượn sách',
+  LOAN_RETURN: 'Nhận hoàn trả sách',
+  FINE_PAY_CASH: 'Thu phạt tiền mặt',
+  FINE_PAY_VIETQR: 'Thu phạt VietQR',
+  FINE_REVERT_UNPAID: 'Hoàn tác thu phạt',
+  ANALYTICS_NL_QUERY: 'Tra cứu dữ liệu điều hành',
+  ADMIN_NL_QUERY: 'Tra cứu dữ liệu điều hành',
+};
+
+const EXPORT_TARGET_TYPE_VI = {
+  SystemPolicy: 'Chính sách hệ thống',
+  User: 'Người dùng',
+  BookTitle: 'Đầu sách',
+  BookCopy: 'Bản sao sách',
+  DigitalDocument: 'Tài liệu số (PDF)',
+  LoanTicket: 'Phiếu mượn',
+  LoanItem: 'Chi tiết mượn',
+  FineLedger: 'Sổ phạt',
+  Analytics: 'Báo cáo thống kê',
 };
 
 const EXPORT_SHEET_NAMES = {
@@ -1155,7 +1263,7 @@ async function exportAnalyticsCsv({ type = 'restock', format = 'csv' } = {}) {
   const normalizedFormat = String(format || 'csv').trim().toLowerCase();
   if (!['restock', 'fines', 'overdue', 'audit'].includes(normalizedType)) {
     throw new AppError(
-      'Loại báo cáo không hợp lệ (chấp nhận: restock, fines, overdue, audit)',
+      'Loại báo cáo cần xuất không hợp lệ',
       400,
       'INVALID_EXPORT_TYPE'
     );
@@ -1171,12 +1279,10 @@ async function exportAnalyticsCsv({ type = 'restock', format = 'csv' } = {}) {
       'ISBN',
       'Danh mục',
       'Tổng bản',
-      'Còn lại',
+      'Còn trên kệ',
       'Lượt mượn',
-      'Thiếu đề cương',
       'Đề xuất mua thêm',
-      'Mức ưu tiên',
-      'Công thức',
+      'Căn cứ',
     ];
     dataRows = recommendations.map((item) => [
       item.title,
@@ -1185,9 +1291,7 @@ async function exportAnalyticsCsv({ type = 'restock', format = 'csv' } = {}) {
       Number(item.totalCopies || 0),
       Number(item.availableCopies || 0),
       Number(item.borrowCount || 0),
-      Number(item.demandMissCount || 0),
       Number(item.recommendedExtraCopies || 0),
-      EXPORT_PRIORITY_VI[item.priority] || item.priority || '',
       item.formulaBreakdown || '',
     ]);
   } else if (normalizedType === 'fines') {
@@ -1283,10 +1387,10 @@ async function exportAnalyticsCsv({ type = 'restock', format = 'csv' } = {}) {
     ];
     dataRows = logs.map((log) => [
       formatDateTime(log.createdAt),
-      log.action || '',
+      EXPORT_AUDIT_ACTION_VI[log.action] || 'Hoạt động hệ thống',
       log.actorId?.fullName || log.actorId?.email || 'Hệ thống',
-      EXPORT_ROLE_VI[log.actorId?.role] || log.actorId?.role || 'Hệ thống',
-      log.targetType || '',
+      EXPORT_ROLE_VI[log.actorId?.role] || 'Hệ thống',
+      EXPORT_TARGET_TYPE_VI[log.targetType] || 'Hệ thống',
       log.targetId ? String(log.targetId) : '',
       log.ipAddress || '',
     ]);

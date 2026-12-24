@@ -35,8 +35,14 @@ const { Title, Text } = Typography;
 
 export default function InventoryManagePage() {
   const [books, setBooks] = useState([]);
+  const [faculties, setFaculties] = useState([]);
+  const [totalBooks, setTotalBooks] = useState(0);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 10;
   const [loading, setLoading] = useState(false);
   const [search, setSearch] = useState('');
+  const [facultyFilter, setFacultyFilter] = useState('');
+  const [bookTypeFilter, setBookTypeFilter] = useState('');
   const [missingMetadataOnly, setMissingMetadataOnly] = useState(false);
 
   // Book modal
@@ -55,6 +61,8 @@ export default function InventoryManagePage() {
   const [copiesDrawerOpen, setCopiesDrawerOpen] = useState(false);
   const [selectedBookDetail, setSelectedBookDetail] = useState(null);
   const [addingCopy, setAddingCopy] = useState(false);
+  const [copySearch, setCopySearch] = useState('');
+  const [copyStatusFilter, setCopyStatusFilter] = useState('ALL');
   const [copyForm] = Form.useForm();
 
   // QR Sheet modal
@@ -92,17 +100,25 @@ export default function InventoryManagePage() {
       const res = await axiosClient.get('/books', {
         params: {
           search: search.trim() || undefined,
+          faculty: facultyFilter || undefined,
+          bookType: bookTypeFilter || undefined,
           missingMetadata: missingMetadataOnly ? 'true' : undefined,
-          limit: 60,
+          page,
+          limit: PAGE_SIZE,
         },
       });
-      setBooks(res?.data?.items || []);
+      const items = res?.data?.items || [];
+      setBooks(items);
+      setTotalBooks(Number(res?.data?.pagination?.total) || items.length);
+      if (Array.isArray(res?.data?.faculties)) {
+        setFaculties(res.data.faculties);
+      }
     } catch (err) {
       message.error(err.message || 'Không thể tải danh sách đầu sách');
     } finally {
       setLoading(false);
     }
-  }, [search, missingMetadataOnly]);
+  }, [search, facultyFilter, bookTypeFilter, missingMetadataOnly, page]);
 
   useEffect(() => {
     loadBooks();
@@ -208,7 +224,7 @@ export default function InventoryManagePage() {
       bookForm.setFieldsValue(patch);
       message.success('AI đã gợi ý lĩnh vực, từ khóa và mô tả!');
     } catch (err) {
-      message.error(err.message || 'Không thể gọi AI gợi ý metadata');
+      message.error(err.message || 'Không thể gọi AI gợi ý thông tin sách');
     } finally {
       setAiSuggesting(false);
     }
@@ -225,11 +241,11 @@ export default function InventoryManagePage() {
       const url = res?.data?.url;
       if (url) {
         bookForm.setFieldValue('coverUrl', url);
-        message.success('Đã tải ảnh bìa lên ImageKit (/CuoiKyCongNgheMoi)!');
+        message.success('Đã tải ảnh bìa lên thành công!');
       }
       onSuccess?.(res?.data);
     } catch (err) {
-      message.error(err.message || 'Không thể tải ảnh lên ImageKit');
+      message.error(err.message || 'Không thể tải ảnh bìa lên');
       onError?.(err);
     } finally {
       setUploadingCover(false);
@@ -238,6 +254,8 @@ export default function InventoryManagePage() {
 
   const openCopiesDrawer = async (bookId) => {
     setCopiesDrawerOpen(true);
+    setCopySearch('');
+    setCopyStatusFilter('ALL');
     copyForm.resetFields();
     copyForm.setFieldsValue({
       count: 1,
@@ -304,7 +322,7 @@ export default function InventoryManagePage() {
     <div className="max-w-7xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <Title level={3} className="m-0!">
-          Quản lý Đầu sách & Tem QR
+          Quản lý kho sách
         </Title>
         <Space wrap>
           <Upload
@@ -329,21 +347,58 @@ export default function InventoryManagePage() {
               allowClear
               prefix={<SearchOutlined />}
               placeholder="Tìm theo tên sách, tác giả, ISBN..."
-              className="w-72"
+              className="w-64"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+            />
+            <Select
+              allowClear
+              placeholder="Tất cả khoa"
+              className="w-48"
+              value={facultyFilter || undefined}
+              onChange={(v) => {
+                setFacultyFilter(v || '');
+                setPage(1);
+              }}
+              options={[
+                { value: '', label: 'Tất cả khoa' },
+                ...faculties.map((f) => ({ value: f, label: f })),
+              ]}
+            />
+            <Select
+              allowClear
+              placeholder="Tất cả loại"
+              className="w-40"
+              value={bookTypeFilter || undefined}
+              onChange={(v) => {
+                setBookTypeFilter(v || '');
+                setPage(1);
+              }}
+              options={[
+                { value: '', label: 'Tất cả loại' },
+                ...Object.entries(BOOK_TYPE_LABELS).map(([k, label]) => ({
+                  value: k,
+                  label,
+                })),
+              ]}
             />
             <Space size={6}>
               <Switch
                 size="small"
                 checked={missingMetadataOnly}
-                onChange={setMissingMetadataOnly}
+                onChange={(checked) => {
+                  setMissingMetadataOnly(checked);
+                  setPage(1);
+                }}
               />
-              <Text className="text-xs">Chỉ hiện sách thiếu Metadata</Text>
+              <Text className="text-xs">Thiếu thông tin</Text>
             </Space>
           </Space>
           <Text type="secondary" className="text-xs">
-            Tổng: {books.length} đầu sách hiển thị
+            Tổng: {totalBooks} đầu sách
           </Text>
         </div>
 
@@ -351,7 +406,14 @@ export default function InventoryManagePage() {
           rowKey="_id"
           loading={loading}
           dataSource={books}
-          pagination={{ pageSize: 10 }}
+          pagination={{
+            current: page,
+            pageSize: PAGE_SIZE,
+            total: totalBooks,
+            showSizeChanger: false,
+            hideOnSinglePage: true,
+            onChange: (nextPage) => setPage(nextPage),
+          }}
           scroll={{ x: 900 }}
           columns={[
             {
@@ -429,7 +491,7 @@ export default function InventoryManagePage() {
                     icon={<QrcodeOutlined />}
                     onClick={() => openQrSheet(r._id)}
                   >
-                    Tem QR
+                    Mã QR
                   </Button>
                 </Space>
               ),
@@ -540,10 +602,10 @@ export default function InventoryManagePage() {
                 <div className="flex-1 w-full space-y-2">
                   <Form.Item
                     name="coverUrl"
-                    label="Đường dẫn ảnh bìa (ImageKit hoặc URL)"
+                    label="Đường dẫn ảnh bìa"
                     className="mb-1!"
                   >
-                    <Input placeholder="https://ik.imagekit.io/lghs6p56sz/CuoiKyCongNgheMoi/..." />
+                    <Input placeholder="https://ik.imagekit.io/adnrzihmpj/SmartLib/covers/..." />
                   </Form.Item>
                   <div className="flex flex-wrap items-center gap-2">
                     <Upload
@@ -552,11 +614,11 @@ export default function InventoryManagePage() {
                       customRequest={handleUploadCover}
                     >
                       <Button icon={<CloudUploadOutlined />} loading={uploadingCover}>
-                        Tải ảnh từ máy lên ImageKit
+                        Tải ảnh bìa lên
                       </Button>
                     </Upload>
                     <Text type="secondary" className="text-xs">
-                      Lưu vào thư mục <code>/CuoiKyCongNgheMoi</code> (tối đa 5MB)
+                      Lưu vào <code>/SmartLib/covers</code> (tối đa 5MB)
                     </Text>
                   </div>
                 </div>
@@ -602,11 +664,46 @@ export default function InventoryManagePage() {
 
           <Divider className="my-2!" />
 
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <Text strong className="text-xs text-slate-600">
+              Bản sao ({(selectedBookDetail?.copies || []).length})
+            </Text>
+            <Space wrap size={8}>
+              <Input
+                allowClear
+                size="small"
+                prefix={<SearchOutlined className="text-slate-400" />}
+                placeholder="Tìm mã sách..."
+                className="w-40"
+                value={copySearch}
+                onChange={(e) => setCopySearch(e.target.value)}
+              />
+              <Select
+                size="small"
+                className="w-36"
+                value={copyStatusFilter}
+                onChange={setCopyStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả' },
+                  { value: 'AVAILABLE', label: 'Sẵn sàng' },
+                  { value: 'BORROWED', label: 'Đang mượn' },
+                  { value: 'MAINTENANCE', label: 'Bảo trì' },
+                  { value: 'LOST', label: 'Mất sách' },
+                ]}
+              />
+            </Space>
+          </div>
+
           <Table
             rowKey="_id"
             size="small"
-            dataSource={selectedBookDetail?.copies || []}
-            pagination={{ pageSize: 8 }}
+            dataSource={(selectedBookDetail?.copies || []).filter((c) => {
+              if (copyStatusFilter !== 'ALL' && c.status !== copyStatusFilter) return false;
+              const q = copySearch.trim().toLowerCase();
+              if (!q) return true;
+              return String(c.copyCode || '').toLowerCase().includes(q);
+            })}
+            pagination={{ pageSize: 8, hideOnSinglePage: true }}
             columns={[
               {
                 title: 'Mã QR',
@@ -660,14 +757,14 @@ export default function InventoryManagePage() {
       <Modal
         open={qrModalOpen}
         onCancel={() => setQrModalOpen(false)}
-        title={`Bảng Tem QR Gáy sách: ${qrSheetData?.book?.title || ''}`}
+        title={`Mã QR bản sao: ${qrSheetData?.book?.title || ''}`}
         width={820}
         footer={[
           <Button key="close" onClick={() => setQrModalOpen(false)}>
             Đóng
           </Button>,
           <Button key="print" type="primary" icon={<PrinterOutlined />} onClick={() => window.print()}>
-            In Tem QR
+            In mã QR
           </Button>,
         ]}
       >

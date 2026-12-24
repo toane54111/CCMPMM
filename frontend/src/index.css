@@ -186,3 +186,42 @@ html.dark .ant-layout-sider-trigger {
   color: #e2e8f0 !important;
   border-top: 1px solid #1e293b;
 }
+
+/* Multi-line chapter/scope Select inside narrow AI panel (no right-side text clipping) */
+.ant-select-single.sl-multiline-select {
+  height: auto !important;
+  min-height: 26px;
+}
+
+.ant-select-single.sl-multiline-select .ant-select-selector {
+  height: auto !important;
+  min-height: 26px;
+  padding-top: 3px !important;
+  padding-bottom: 3px !important;
+}
+
+.ant-select-single.sl-multiline-select .ant-select-selection-wrap {
+  align-self: center;
+  min-width: 0;
+}
+
+.ant-select-single.sl-multiline-select .ant-select-selection-item {
+  white-space: normal !important;
+  word-break: break-word;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.35 !important;
+}
+
+.sl-multiline-select-popup .ant-select-item {
+  padding-top: 6px !important;
+  padding-bottom: 6px !important;
+}
+
+.sl-multiline-select-popup .ant-select-item-option-content {
+  white-space: normal !important;
+  word-break: break-word;
+  overflow: visible !important;
+  text-overflow: clip !important;
+  line-height: 1.4 !important;
+}

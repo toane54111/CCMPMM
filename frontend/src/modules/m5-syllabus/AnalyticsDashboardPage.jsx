@@ -14,6 +14,7 @@ import {
   Progress,
   Row,
   Segmented,
+  Select,
   Space,
   Spin,
   Statistic,
@@ -51,15 +52,15 @@ import { useThemeMode } from '../../shared/context/ThemeContext';
 const { Title, Text } = Typography;
 
 const REASON_LABELS = {
-  OVERDUE: 'Trễ hạn trả sách',
-  DAMAGED: 'Làm hư hỏng sách',
-  LOST: 'Làm mất sách',
+  OVERDUE: 'Trễ hạn',
+  DAMAGED: 'Hư hỏng',
+  LOST: 'Mất sách',
 };
 
-const PRIORITY_CONFIG = {
-  CRITICAL: { color: 'red', label: 'CRITICAL', tooltip: 'Ưu tiên khẩn cấp' },
-  HIGH: { color: 'orange', label: 'HIGH', tooltip: 'Ưu tiên cao' },
-  NORMAL: { color: 'blue', label: 'NORMAL', tooltip: 'Ưu tiên bình thường' },
+const REASON_COLORS = {
+  OVERDUE: 'orange',
+  DAMAGED: 'gold',
+  LOST: 'red',
 };
 
 const AI_ISSUE_LABELS = {
@@ -87,32 +88,24 @@ const SAMPLE_NL_PROMPTS = [
   'Những sách nào về hệ điều hành đang được mượn nhiều?',
   'Dự báo số lượng bản sách cần mua bổ sung học kỳ này',
   'Thống kê sách đang quá hạn và phí phạt chưa thu',
-  'Kiểm tra các đầu sách đang thiếu metadata ISBN hoặc nhà xuất bản',
+  'Kiểm tra các đầu sách đang thiếu thông tin ISBN hoặc nhà xuất bản',
 ];
 
 function formatDynamicCell(value) {
   if (value === null || value === undefined || value === '') {
-    return <Text type="secondary">—</Text>;
+    return <Text type="secondary">Không có</Text>;
   }
   if (typeof value === 'boolean') {
     return <Tag color={value ? 'green' : 'default'}>{value ? 'Có' : 'Không'}</Tag>;
   }
   if (Array.isArray(value)) {
-    return value.length > 0 ? value.join(', ') : <Text type="secondary">—</Text>;
+    return value.length > 0 ? value.join(', ') : <Text type="secondary">Không có</Text>;
   }
   if (typeof value === 'number') {
     return value.toLocaleString('vi-VN');
   }
   if (typeof value === 'object') {
     return JSON.stringify(value);
-  }
-  if (typeof value === 'string' && PRIORITY_CONFIG[value]) {
-    const cfg = PRIORITY_CONFIG[value];
-    return (
-      <Tag color={cfg.color} className="m-0!">
-        {cfg.label}
-      </Tag>
-    );
   }
   return String(value);
 }
@@ -122,6 +115,12 @@ export default function AnalyticsDashboardPage() {
   const [profileOpen, setProfileOpen] = useState(false);
   const [profileLoading, setProfileLoading] = useState(false);
   const [profileData, setProfileData] = useState(null);
+
+  const [purchaseSearch, setPurchaseSearch] = useState('');
+  const [outOfStockSearch, setOutOfStockSearch] = useState('');
+  const [topicSearch, setTopicSearch] = useState('');
+  const [debtorSearch, setDebtorSearch] = useState('');
+  const [debtorReason, setDebtorReason] = useState('ALL');
 
   const handleOpenProfile = async (userId) => {
     if (!userId || userId === 'unknown') return;
@@ -233,8 +232,8 @@ export default function AnalyticsDashboardPage() {
   const topBorrowed = data.topBorrowedBooks || [];
   const maxBorrowCount = Math.max(1, ...topBorrowed.map((b) => b.borrowCount || 0));
 
-  const outOfStockDemand = data.syllabusDemandGaps?.outOfStockDemandBooks || [];
-  const unmatchedTopics = data.syllabusDemandGaps?.topUnmatchedTopics || [];
+  const outOfStockBooks = data.outOfStockBooks || [];
+  const facultyInventory = data.facultyInventory || [];
   const fineSummary = data.fineSummary || {};
 
   const purchaseRecommendations = data.purchaseRecommendations || [];
@@ -464,17 +463,26 @@ export default function AnalyticsDashboardPage() {
             title={
               <Space>
                 <ShoppingCartOutlined className="text-slate-500 dark:text-slate-400" />
-                <span>Dự báo & Đề xuất Số lượng Bản sao Cần Mua Bổ sung</span>
+                <span>Đề xuất mua bổ sung</span>
               </Space>
             }
             extra={
               <Space size={8} wrap>
+                <Input
+                  allowClear
+                  size="small"
+                  prefix={<SearchOutlined className="text-slate-400" />}
+                  placeholder="Tìm sách, ISBN..."
+                  className="w-44!"
+                  value={purchaseSearch}
+                  onChange={(e) => setPurchaseSearch(e.target.value)}
+                />
                 <Tag className="m-0!">
-                  Thiếu đề cương: {kpis.totalDemandMisses || 0} lượt ({kpis.totalSyllabusAnalyses || 0} phân tích)
+                  Hết bản trên kệ: {kpis.outOfStockTitlesCount ?? outOfStockBooks.length} đầu sách
                 </Tag>
                 {purchaseRecommendations.length > 0 && (
                   <Tag color="green" className="m-0! font-semibold">
-                    Tổng đề xuất: +{totalRecommendedCopies} cuốn
+                    Mua thêm: +{totalRecommendedCopies} cuốn
                   </Tag>
                 )}
               </Space>
@@ -485,7 +493,15 @@ export default function AnalyticsDashboardPage() {
               size="small"
               scroll={{ x: 'max-content' }}
               pagination={{ pageSize: 6, hideOnSinglePage: true }}
-              dataSource={purchaseRecommendations}
+              dataSource={purchaseRecommendations.filter((rec) => {
+                const q = purchaseSearch.trim().toLowerCase();
+                if (!q) return true;
+                return [rec.title, rec.category, rec.isbn]
+                  .filter(Boolean)
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(q);
+              })}
               locale={{
                 emptyText: 'Kho sách hiện đang đáp ứng tốt nhu cầu, chưa cần mua bổ sung',
               }}
@@ -504,79 +520,51 @@ export default function AnalyticsDashboardPage() {
                       <Text type="secondary" className="text-[11px]">
                         {[rec.category, rec.isbn ? `ISBN: ${rec.isbn}` : null]
                           .filter(Boolean)
-                          .join(' · ') || '—'}
+                          .join(' · ') || 'Chưa phân loại'}
                       </Text>
                     </div>
                   ),
                 },
                 {
                   title: 'Tồn kho',
-                  width: 105,
-                  render: (_, rec) => (
-                    <div>
-                      <Tag
-                        color={
-                          rec.availableCopies === 0
-                            ? 'red'
-                            : rec.availableCopies <= 1
-                            ? 'orange'
-                            : 'green'
-                        }
-                        className="m-0!"
-                      >
-                        {rec.availableCopies ?? 0}/{rec.totalCopies ?? 0}
-                      </Tag>
-                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-                        {rec.borrowCount || 0} lượt mượn
-                      </div>
-                    </div>
-                  ),
-                },
-                {
-                  title: 'Thiếu đề cương',
-                  width: 130,
+                  width: 110,
                   render: (_, rec) => (
                     <Tag
-                      color={(rec.demandMissCount || 0) > 0 ? 'volcano' : 'default'}
-                      className="m-0! text-[11px]"
+                      color={
+                        rec.availableCopies === 0
+                          ? 'red'
+                          : rec.availableCopies <= 1
+                          ? 'orange'
+                          : 'green'
+                      }
+                      className="m-0!"
                     >
-                      Thiếu: {rec.demandMissCount || 0}
+                      {rec.availableCopies ?? 0}/{rec.totalCopies ?? 0}
                     </Tag>
                   ),
                 },
                 {
-                  title: 'Căn cứ đề xuất',
-                  render: (_, rec) => (
-                    <Tooltip title={rec.formulaBreakdown || ''}>
-                      <span className="text-xs text-slate-600 dark:text-slate-300">
-                        Thiếu ĐC {rec.demandMissCount || 0} · {rec.borrowCount || 0} lượt mượn
-                      </span>
-                    </Tooltip>
+                  title: 'Lượt mượn',
+                  dataIndex: 'borrowCount',
+                  width: 110,
+                  render: (val) => (
+                    <Tag color="blue" className="m-0! text-[11px]">
+                      {val || 0} lượt
+                    </Tag>
                   ),
                 },
                 {
-                  title: 'Mức ưu tiên',
-                  dataIndex: 'priority',
-                  width: 105,
-                  render: (val) => {
-                    const cfg = PRIORITY_CONFIG[val] || {
-                      color: 'default',
-                      label: val || 'NORMAL',
-                      tooltip: '',
-                    };
-                    return (
-                      <Tooltip title={cfg.tooltip}>
-                        <Tag color={cfg.color} className="m-0! font-semibold">
-                          {cfg.label}
-                        </Tag>
-                      </Tooltip>
-                    );
-                  },
+                  title: 'Căn cứ',
+                  render: (_, rec) => (
+                    <span className="text-xs text-slate-600 dark:text-slate-300">
+                      {rec.formulaBreakdown || 'Không có'}
+                    </span>
+                  ),
                 },
                 {
-                  title: 'Đề xuất mua',
+                  title: 'Mua thêm',
                   dataIndex: 'recommendedExtraCopies',
-                  width: 110,
+                  width: 100,
                   align: 'right',
                   render: (val) => (
                     <Tag color="green" className="m-0! font-bold text-xs">
@@ -691,16 +679,31 @@ export default function AnalyticsDashboardPage() {
             title={
               <Space>
                 <WarningOutlined className="text-slate-500 dark:text-slate-400" />
-                <span>Sách Đề cương Thiếu bản in (Out-of-Stock Gap)</span>
+                <span>Sách đang hết bản trên kệ</span>
               </Space>
+            }
+            extra={
+              <Input
+                allowClear
+                size="small"
+                prefix={<SearchOutlined className="text-slate-400" />}
+                placeholder="Tìm sách..."
+                className="w-40!"
+                value={outOfStockSearch}
+                onChange={(e) => setOutOfStockSearch(e.target.value)}
+              />
             }
           >
             <Table
               rowKey="_id"
               size="small"
-              pagination={false}
-              dataSource={outOfStockDemand}
-              locale={{ emptyText: 'Chưa ghi nhận đầu sách nào bị thiếu từ đề cương' }}
+              pagination={{ pageSize: 6, hideOnSinglePage: true }}
+              dataSource={outOfStockBooks.filter((rec) => {
+                const q = outOfStockSearch.trim().toLowerCase();
+                if (!q) return true;
+                return [rec.title, rec.category].filter(Boolean).join(' ').toLowerCase().includes(q);
+              })}
+              locale={{ emptyText: 'Tất cả đầu sách hiện đều còn bản sẵn sàng trên kệ' }}
               columns={[
                 {
                   title: 'Đầu sách',
@@ -720,20 +723,20 @@ export default function AnalyticsDashboardPage() {
                   ),
                 },
                 {
-                  title: 'Tồn kho',
-                  width: 90,
+                  title: 'Trên kệ / Tổng',
+                  width: 110,
                   render: (_, rec) => (
-                    <Tag color={rec.availableCopies === 0 ? 'red' : 'orange'}>
+                    <Tag color="red" className="m-0!">
                       {rec.availableCopies}/{rec.totalCopies}
                     </Tag>
                   ),
                 },
                 {
-                  title: 'Thiếu đề cương',
-                  dataIndex: 'demandMissCount',
-                  width: 120,
+                  title: 'Lượt mượn',
+                  dataIndex: 'borrowCount',
+                  width: 100,
                   render: (val) => (
-                    <Tag color={val > 0 ? 'volcano' : 'default'}>{val || 0} lượt</Tag>
+                    <Tag color="blue" className="m-0!">{val || 0} lượt</Tag>
                   ),
                 },
               ]}
@@ -746,37 +749,58 @@ export default function AnalyticsDashboardPage() {
             className={cardClass}
             title={
               <Space>
-                <FileSearchOutlined className="text-red-600 dark:text-red-400" />
-                <span>Top Chủ đề Đề cương Chưa có trong kho (Gợi ý Mua mới)</span>
+                <BookOutlined className="text-indigo-600 dark:text-indigo-400" />
+                <span>Tồn kho</span>
               </Space>
+            }
+            extra={
+              <Input
+                allowClear
+                size="small"
+                prefix={<SearchOutlined className="text-slate-400" />}
+                placeholder="Tìm khoa..."
+                className="w-40!"
+                value={topicSearch}
+                onChange={(e) => setTopicSearch(e.target.value)}
+              />
             }
           >
             <Table
-              rowKey="topicTitle"
+              rowKey="faculty"
               size="small"
-              pagination={false}
-              dataSource={unmatchedTopics}
-              locale={{ emptyText: 'Chưa có chủ đề đề cương nào chưa có sách' }}
+              pagination={{ pageSize: 7, hideOnSinglePage: true }}
+              dataSource={facultyInventory.filter((rec) => {
+                const q = topicSearch.trim().toLowerCase();
+                if (!q) return true;
+                return String(rec.faculty || '').toLowerCase().includes(q);
+              })}
+              locale={{ emptyText: 'Chưa có dữ liệu tồn kho theo khoa' }}
               columns={[
                 {
-                  title: 'Chủ đề Đề cương thiếu tài liệu',
-                  dataIndex: 'topicTitle',
-                  render: (val, rec) => (
-                    <div>
-                      <Text strong className="text-xs block">
-                        {val}
-                      </Text>
-                      <Text type="secondary" className="text-[11px]">
-                        Môn: {rec.latestCourse || '—'}
-                      </Text>
-                    </div>
+                  title: 'Khoa / Ngành',
+                  dataIndex: 'faculty',
+                  render: (val) => (
+                    <Text strong className="text-xs block">
+                      {val || 'Chưa phân khoa'}
+                    </Text>
                   ),
                 },
                 {
-                  title: 'Số lần yêu cầu',
-                  dataIndex: 'missCount',
-                  width: 120,
-                  render: (val) => <Tag color="red">{val} lần</Tag>,
+                  title: 'Đầu sách',
+                  dataIndex: 'titleCount',
+                  width: 90,
+                  align: 'center',
+                  render: (val) => <Tag color="geekblue" className="m-0!">{val || 0}</Tag>,
+                },
+                {
+                  title: 'Trên kệ / Tổng',
+                  width: 115,
+                  align: 'right',
+                  render: (_, rec) => (
+                    <Tag color={(rec.availableCopies || 0) > 0 ? 'green' : 'orange'} className="m-0!">
+                      {rec.availableCopies || 0}/{rec.totalCopies || 0}
+                    </Tag>
+                  ),
                 },
               ]}
             />
@@ -830,19 +854,64 @@ export default function AnalyticsDashboardPage() {
             </Row>
 
             <div className="mb-4 text-xs text-slate-500">
-              Reader thanh toán trực tuyến tại mục Mượn sách; Thủ thư thu tiền mặt tại Quầy POS.
+              Bạn đọc thanh toán trực tuyến tại mục Mượn sách; Thủ thư thu tiền mặt tại Quầy mượn trả.
             </div>
 
             <div className="mb-5">
-              <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
-                Người đang nợ phạt ({(fineSummary.debtors || []).length})
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Người đang nợ phạt ({(fineSummary.debtors || []).length})
+                </div>
+                <Space wrap size={8}>
+                  <Input
+                    allowClear
+                    size="small"
+                    prefix={<SearchOutlined className="text-slate-400" />}
+                    placeholder="Tìm người đọc, sách..."
+                    className="w-48!"
+                    value={debtorSearch}
+                    onChange={(e) => setDebtorSearch(e.target.value)}
+                  />
+                  <Select
+                    size="small"
+                    className="w-36!"
+                    value={debtorReason}
+                    onChange={setDebtorReason}
+                    options={[
+                      { value: 'ALL', label: 'Tất cả vi phạm' },
+                      { value: 'OVERDUE', label: 'Trễ hạn' },
+                      { value: 'DAMAGED', label: 'Hư hỏng' },
+                      { value: 'LOST', label: 'Mất sách' },
+                    ]}
+                  />
+                </Space>
               </div>
               <Table
                 rowKey="userId"
                 size="small"
-                pagination={false}
-                dataSource={fineSummary.debtors || []}
-                locale={{ emptyText: 'Không có ai đang nợ phạt' }}
+                pagination={{ pageSize: 6, hideOnSinglePage: true }}
+                dataSource={(fineSummary.debtors || []).filter((rec) => {
+                  const userRecords = (fineSummary.unpaidRecords || []).filter(
+                    (r) => (r.user?._id ? String(r.user._id) : 'unknown') === rec.userId
+                  );
+                  const reasons = Array.isArray(rec.reasons)
+                    ? rec.reasons
+                    : Array.from(new Set(userRecords.map((r) => r.reason).filter(Boolean)));
+                  if (debtorReason !== 'ALL' && !reasons.includes(debtorReason)) return false;
+                  const q = debtorSearch.trim().toLowerCase();
+                  if (!q) return true;
+                  const hay = [
+                    rec.fullName,
+                    rec.studentCode,
+                    rec.email,
+                    ...userRecords.map((r) => `${r.bookTitle || ''} ${r.copyCode || ''}`),
+                  ]
+                    .filter(Boolean)
+                    .join(' ')
+                    .toLowerCase();
+                  return hay.includes(q);
+                })}
+                locale={{ emptyText: 'Không có người đọc nào khớp bộ lọc nợ phạt' }}
                 expandable={{
                   expandedRowRender: (rec) => {
                     const records = (fineSummary.unpaidRecords || []).filter(
@@ -852,7 +921,7 @@ export default function AnalyticsDashboardPage() {
                       <Table
                         rowKey="_id"
                         size="small"
-                        pagination={false}
+                        pagination={{ pageSize: 5, hideOnSinglePage: true }}
                         dataSource={records}
                         locale={{ emptyText: 'Không có khoản phạt chưa thu' }}
                         columns={[
@@ -861,10 +930,14 @@ export default function AnalyticsDashboardPage() {
                             render: (_, r) => `${r.bookTitle}${r.copyCode ? ' (' + r.copyCode + ')' : ''}`,
                           },
                           {
-                            title: 'Lý do',
+                            title: 'Loại vi phạm',
                             dataIndex: 'reason',
-                            width: 130,
-                            render: (v) => REASON_LABELS[v] || v,
+                            width: 150,
+                            render: (v) => (
+                              <Tag color={REASON_COLORS[v] || 'default'} className="m-0!">
+                                {REASON_LABELS[v] || v}
+                              </Tag>
+                            ),
                           },
                           {
                             title: 'Số tiền',
@@ -877,7 +950,7 @@ export default function AnalyticsDashboardPage() {
                             title: 'Ngày tạo',
                             dataIndex: 'createdAt',
                             width: 100,
-                            render: (v) => (v ? new Date(v).toLocaleDateString('vi-VN') : '—'),
+                            render: (v) => (v ? new Date(v).toLocaleDateString('vi-VN') : 'Chưa có'),
                           },
                         ]}
                       />
@@ -897,12 +970,33 @@ export default function AnalyticsDashboardPage() {
                           {rec.fullName}
                         </div>
                         <div className="text-[11px] text-slate-500">
-                          {rec.studentCode || rec.email || '—'}
+                          {rec.studentCode || rec.email || 'Chưa cập nhật'}
                         </div>
                       </button>
                     ),
                   },
-                  { title: 'Số khoản chưa thu', dataIndex: 'count', width: 140, align: 'center' },
+                  {
+                    title: 'Vi phạm',
+                    width: 190,
+                    render: (_, rec) => {
+                      const userRecords = (fineSummary.unpaidRecords || []).filter(
+                        (r) => (r.user?._id ? String(r.user._id) : 'unknown') === rec.userId
+                      );
+                      const reasons = Array.isArray(rec.reasons) && rec.reasons.length > 0
+                        ? rec.reasons
+                        : Array.from(new Set(userRecords.map((r) => r.reason).filter(Boolean)));
+                      return (
+                        <Space size={[4, 4]} wrap>
+                          {reasons.map((reason) => (
+                            <Tag key={reason} color={REASON_COLORS[reason] || 'default'} className="m-0! text-[11px]">
+                              {REASON_LABELS[reason] || reason}
+                            </Tag>
+                          ))}
+                        </Space>
+                      );
+                    },
+                  },
+                  { title: 'Số khoản', dataIndex: 'count', width: 100, align: 'center' },
                   {
                     title: 'Còn nợ',
                     dataIndex: 'totalAmount',
@@ -984,12 +1078,12 @@ export default function AnalyticsDashboardPage() {
                   {profileData.user.fullName}
                 </div>
                 <div className="text-xs text-slate-500 mt-0.5">
-                  {profileData.user.studentCode || '—'} · {profileData.user.email || '—'}
+                  {profileData.user.studentCode || 'Chưa cập nhật'} · {profileData.user.email || 'Chưa cập nhật'}
                 </div>
               </div>
               <Space>
                 <Tag color={profileData.user.role === 'ADMIN' ? 'red' : profileData.user.role === 'LIBRARIAN' ? 'cyan' : 'green'}>
-                  {profileData.user.role === 'ADMIN' ? 'Quản trị viên' : profileData.user.role === 'LIBRARIAN' ? 'Thủ thư' : 'Reader'}
+                  {profileData.user.role === 'ADMIN' ? 'Quản trị viên' : profileData.user.role === 'LIBRARIAN' ? 'Thủ thư' : 'Bạn đọc'}
                 </Tag>
                 <Tag color={profileData.user.status === 'ACTIVE' ? 'green' : 'red'}>
                   {profileData.user.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm khóa'}
@@ -1002,9 +1096,9 @@ export default function AnalyticsDashboardPage() {
               bordered
               column={2}
               items={[
-                { key: 'code', label: 'Mã thư viện', children: profileData.user.studentCode || '—' },
-                { key: 'dept', label: 'Khoa / Đơn vị', children: profileData.user.department || '—' },
-                { key: 'email', label: 'Email', children: profileData.user.email || '—' },
+                { key: 'code', label: 'Mã thư viện', children: profileData.user.studentCode || 'Chưa cập nhật' },
+                { key: 'dept', label: 'Khoa / Đơn vị', children: profileData.user.department || 'Chưa cập nhật' },
+                { key: 'email', label: 'Email', children: profileData.user.email || 'Chưa cập nhật' },
                 {
                   key: 'card',
                   label: 'Hạn thẻ bạn đọc',
@@ -1022,19 +1116,19 @@ export default function AnalyticsDashboardPage() {
                   label: 'Ngày tạo tài khoản',
                   children: profileData.user.createdAt
                     ? dayjs(profileData.user.createdAt).format('DD/MM/YYYY')
-                    : '—',
+                    : 'Chưa có',
                 },
               ]}
             />
 
             <div>
               <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
-                Sách đang mượn ({profileData.activeLoans?.length || 0})
+                Sách mượn & vi phạm ({profileData.activeLoans?.length || 0})
               </div>
               <Table
                 rowKey="_id"
                 size="small"
-                pagination={false}
+                pagination={{ pageSize: 5, hideOnSinglePage: true }}
                 dataSource={profileData.activeLoans || []}
                 locale={{ emptyText: 'Không có sách đang mượn' }}
                 columns={[
@@ -1045,7 +1139,7 @@ export default function AnalyticsDashboardPage() {
                         <BookCoverArt variant="mini" title={rec.title} category={rec.category} coverUrl={rec.coverUrl} />
                         <div>
                           <div className="text-xs font-medium">{rec.title}</div>
-                          <div className="text-[11px] text-slate-500">{rec.copyCode || '—'}</div>
+                          <div className="text-[11px] text-slate-500">{rec.copyCode || 'Chưa có mã'}</div>
                         </div>
                       </div>
                     ),
@@ -1054,19 +1148,24 @@ export default function AnalyticsDashboardPage() {
                     title: 'Hạn trả',
                     dataIndex: 'dueDate',
                     width: 110,
-                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : '—'),
+                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : 'Chưa có'),
                   },
                   {
                     title: 'Trạng thái',
                     dataIndex: 'status',
-                    width: 120,
-                    render: (val, rec) => (
-                      <Tag color={val === 'OVERDUE' || rec.daysOverdue > 0 ? 'red' : 'blue'}>
-                        {val === 'OVERDUE' || rec.daysOverdue > 0
-                          ? `Quá hạn ${rec.daysOverdue || 0} ngày`
-                          : 'Đang mượn'}
-                      </Tag>
-                    ),
+                    width: 135,
+                    render: (val, rec) => {
+                      if (val === 'LOST' || rec.conditionIn === 'LOST') {
+                        return <Tag color="red">Mất sách</Tag>;
+                      }
+                      if (rec.conditionIn === 'DAMAGED') {
+                        return <Tag color="gold">Hư hỏng</Tag>;
+                      }
+                      if (val === 'OVERDUE' || rec.daysOverdue > 0) {
+                        return <Tag color="orange">Quá hạn {rec.daysOverdue || 0} ngày</Tag>;
+                      }
+                      return <Tag color="blue">Đang mượn</Tag>;
+                    },
                   },
                 ]}
               />
@@ -1114,7 +1213,7 @@ export default function AnalyticsDashboardPage() {
                     title: 'Ngày',
                     dataIndex: 'createdAt',
                     width: 95,
-                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : '—'),
+                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : 'Chưa có'),
                   },
                 ]}
               />

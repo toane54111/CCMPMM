@@ -104,6 +104,12 @@ router.patch(
   controller.updateBookCopy
 );
 router.get(
+  '/copies/picker',
+  authenticate,
+  authorize('LIBRARIAN'),
+  controller.listCopiesPicker
+);
+router.get(
   '/copies/by-code/:code',
   authenticate,
   authorize('LIBRARIAN'),
@@ -152,6 +158,13 @@ router.post(
   authorize('LIBRARIAN'),
   validate(validator.finePaymentSchema),
   controller.payFineCash
+);
+router.post(
+  '/fines/:id/revert-unpaid',
+  authenticate,
+  authorize('LIBRARIAN'),
+  validate(validator.finePaymentSchema),
+  controller.revertFineUnpaid
 );
 
 module.exports = {

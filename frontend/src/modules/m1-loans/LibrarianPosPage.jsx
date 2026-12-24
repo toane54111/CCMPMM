@@ -20,6 +20,7 @@ import {
   CloseCircleOutlined,
   DeleteOutlined,
   DollarOutlined,
+  HistoryOutlined,
   QrcodeOutlined,
   RollbackOutlined,
   ScanOutlined,
@@ -53,7 +54,30 @@ const PAYMENT_METHOD_LABELS = {
   WAIVED: 'miễn giảm',
 };
 
+const FINE_REASON_META = {
+  OVERDUE: { label: 'Trễ hạn', color: 'orange' },
+  DAMAGED: { label: 'Hư hỏng', color: 'gold' },
+  LOST: { label: 'Mất sách', color: 'red' },
+};
+
+const LOAN_STATUS_META = {
+  BORROWED: { label: 'Đang mượn', color: 'blue' },
+  OVERDUE: { label: 'Quá hạn', color: 'orange' },
+  RETURNED: { label: 'Đã trả', color: 'green' },
+  LOST: { label: 'Mất sách', color: 'red' },
+};
+
+const ROLE_LABELS = {
+  READER: 'Bạn đọc',
+  STUDENT: 'Sinh viên',
+  LECTURER: 'Giảng viên',
+  LIBRARIAN: 'Thủ thư',
+  ADMIN: 'Quản trị viên',
+};
+
 export default function LibrarianPosPage() {
+  const [activeTab, setActiveTab] = useState('checkout');
+
   // Checkout state
   const [studentScannerOpen, setStudentScannerOpen] = useState(false);
   const [copyScannerOpen, setCopyScannerOpen] = useState(false);
@@ -75,58 +99,28 @@ export default function LibrarianPosPage() {
   const [returnLoading, setReturnLoading] = useState(false);
   const [lastReturnResult, setLastReturnResult] = useState(null);
 
-  // Demo quick copy items
-  const [demoAvailableCopies, setDemoAvailableCopies] = useState([]);
-  const [demoBorrowedCopies, setDemoBorrowedCopies] = useState([]);
-
   // Fines & All Loans state
   const [allLoans, setAllLoans] = useState([]);
   const [allFines, setAllFines] = useState([]);
   const [loanSearch, setLoanSearch] = useState('');
+  const [loanStatusFilter, setLoanStatusFilter] = useState('ALL');
+  const [fineSearch, setFineSearch] = useState('');
+  const [fineReasonFilter, setFineReasonFilter] = useState('ALL');
+  const [fineStatusFilter, setFineStatusFilter] = useState('ALL');
   const [fineLoadingId, setFineLoadingId] = useState('');
 
   const loadPosLists = useCallback(async () => {
     try {
-      const [loansRes, finesRes, booksRes] = await Promise.all([
+      const [loansRes, finesRes] = await Promise.all([
         axiosClient.get('/loans/all', { params: { limit: 50, search: loanSearch || undefined } }),
         axiosClient.get('/fines/all'),
-        axiosClient.get('/books', { params: { limit: 10, availableOnly: 'true' } }),
       ]);
 
       const loansList = loansRes?.data?.items || [];
       setAllLoans(loansList);
       setAllFines(Array.isArray(finesRes?.data) ? finesRes.data : []);
-
-      // Build demo borrowed copies for quick 1-click return demo
-      const activeLoans = loansList.filter((l) => ['BORROWED', 'OVERDUE'].includes(l.status));
-      setDemoBorrowedCopies(
-        activeLoans.slice(0, 8).map((l) => ({
-          label: `${l.bookCopyId?.copyCode} (${l.borrowerId?.studentCode || ''})`,
-          value: l.bookCopyId?.copyCode,
-        }))
-      );
-
-      // Fetch a few available copy codes from top available books for 1-click checkout demo
-      const topBooks = (booksRes?.data?.items || []).slice(0, 4);
-      const copyDetails = await Promise.all(
-        topBooks.map((b) => axiosClient.get(`/books/${b._id}`).catch(() => null))
-      );
-      const availDemo = [];
-      for (const detail of copyDetails) {
-        const copies = detail?.data?.copies || [];
-        for (const c of copies) {
-          if (c.status === 'AVAILABLE' && c.borrowType === 'CIRCULATING') {
-            availDemo.push({
-              label: `${c.copyCode} — ${(detail.data.book?.title || '').slice(0, 26)}`,
-              value: c.copyCode,
-            });
-            break;
-          }
-        }
-      }
-      setDemoAvailableCopies(availDemo);
     } catch (err) {
-      message.error(err.message || 'Không thể tải dữ liệu quầy POS');
+      message.error(err.message || 'Không thể tải dữ liệu quầy mượn trả');
     }
   }, [loanSearch]);
 
@@ -234,21 +228,78 @@ export default function LibrarianPosPage() {
     setFineLoadingId(fineId);
     try {
       await axiosClient.post(`/fines/${fineId}/pay-cash`, {
-        notes: 'Thu tiền mặt tại quầy POS thủ thư',
+        notes: 'Đã thu tiền tại quầy thư viện',
       });
-      message.success('Đã xác nhận thu tiền mặt');
+      message.success('Đã xác nhận thu tiền');
       await loadPosLists();
+      if (studentQrToken) {
+        axiosClient
+          .post('/loans/preview-student-qr', { studentQrToken })
+          .then((res) => {
+            if (res?.data) setStudentPreview(res.data);
+          })
+          .catch(() => {});
+      }
     } catch (err) {
-      message.error(err.message || 'Lỗi thu phạt tiền mặt');
+      message.error(err.message || 'Lỗi xác nhận thu tiền');
     } finally {
       setFineLoadingId('');
     }
   };
 
+  const handleRevertUnpaid = async (fineId) => {
+    setFineLoadingId(fineId);
+    try {
+      await axiosClient.post(`/fines/${fineId}/revert-unpaid`, {
+        notes: 'Hoàn tác về chưa thu tiền tại quầy',
+      });
+      message.success('Đã chuyển về chưa thu tiền');
+      await loadPosLists();
+      if (studentQrToken) {
+        axiosClient
+          .post('/loans/preview-student-qr', { studentQrToken })
+          .then((res) => {
+            if (res?.data) setStudentPreview(res.data);
+          })
+          .catch(() => {});
+      }
+    } catch (err) {
+      message.error(err.message || 'Không thể chuyển về chưa thu tiền');
+    } finally {
+      setFineLoadingId('');
+    }
+  };
+
+  const handleJumpToStudentFines = (codeOrEmail) => {
+    setFineSearch(codeOrEmail || '');
+    setFineReasonFilter('ALL');
+    setFineStatusFilter('UNPAID');
+    setActiveTab('fines');
+  };
+
+  const handleQuickJumpReturn = (copyCode) => {
+    if (!copyCode) return;
+    setActiveTab('return');
+    handleLookupReturnCopy(copyCode);
+  };
+
+  const unpaidFinesCount = allFines.filter((f) => f.status === 'UNPAID').length;
+  const previewPrice = Number(returnPreview?.copy?.price) || 0;
+  const estimatedConditionFine =
+    returnCondition === 'LOST'
+      ? previewPrice
+      : returnCondition === 'DAMAGED'
+        ? Math.round(previewPrice * 0.5)
+        : 0;
+  const isReturnLoanPastDue = Boolean(
+    returnPreview?.activeLoan?.dueDate &&
+      new Date(returnPreview.activeLoan.dueDate).getTime() < Date.now()
+  );
+
   const guardChecks = studentPreview
     ? [
         {
-          label: 'Tài khoản đang hoạt động (ACTIVE)',
+          label: 'Tài khoản đang hoạt động',
           ok: studentPreview.user?.status === 'ACTIVE',
         },
         {
@@ -268,13 +319,38 @@ export default function LibrarianPosPage() {
       ]
     : [];
 
+  const sortedFilteredFines = [...allFines]
+    .filter((r) => {
+      if (fineReasonFilter !== 'ALL' && r.reason !== fineReasonFilter) return false;
+      if (fineStatusFilter !== 'ALL' && r.status !== fineStatusFilter) return false;
+      const q = fineSearch.trim().toLowerCase();
+      if (!q) return true;
+      const hay = [
+        r.userId?.fullName,
+        r.userId?.studentCode,
+        r.userId?.email,
+        r.loanItemId?.bookTitleId?.title,
+        r.loanItemId?.bookCopyId?.copyCode,
+        FINE_REASON_META[r.reason]?.label,
+      ]
+        .filter(Boolean)
+        .join(' ')
+        .toLowerCase();
+      return hay.includes(q);
+    })
+    .sort((a, b) => {
+      if (a.status === 'UNPAID' && b.status !== 'UNPAID') return -1;
+      if (a.status !== 'UNPAID' && b.status === 'UNPAID') return 1;
+      return new Date(b.createdAt || 0).getTime() - new Date(a.createdAt || 0).getTime();
+    });
+
   const tabItems = [
     {
       key: 'checkout',
       label: (
         <Space>
           <QrcodeOutlined />
-          <span>Cho mượn sách (QR)</span>
+          <span>Cho mượn</span>
         </Space>
       ),
       children: (
@@ -282,7 +358,7 @@ export default function LibrarianPosPage() {
           <div className="lg:col-span-6 space-y-4">
             <Card
               size="small"
-              title="Bước 1: Quét Thẻ QR Động Sinh viên (60s)"
+              title="Bước 1: Quét thẻ sinh viên (QR 60s)"
               extra={
                 <Button
                   type="primary"
@@ -299,7 +375,7 @@ export default function LibrarianPosPage() {
                   type="info"
                   showIcon
                   message="Chưa quét thẻ sinh viên"
-                  description="Nhấn “Quét QR Sinh viên” để xác định bạn đọc trước khi lập phiếu mượn."
+                  description="Nhấn “Quét QR Sinh viên” để xác thực bạn đọc trước khi lập phiếu mượn."
                 />
               ) : (
                 <div className="space-y-3">
@@ -311,19 +387,67 @@ export default function LibrarianPosPage() {
                       <Tag color="geekblue">{studentPreview.user.studentCode}</Tag>
                     </Descriptions.Item>
                     <Descriptions.Item label="Vai trò">
-                      <Tag color="purple">{studentPreview.user.role}</Tag>
+                      <Tag color="purple">
+                        {ROLE_LABELS[studentPreview.user.role] || 'Thành viên'}
+                      </Tag>
                     </Descriptions.Item>
                     <Descriptions.Item label="Nợ phạt">
-                      <Text strong className={studentPreview.user.unpaidFineTotal > 0 ? 'text-red-600' : 'text-emerald-600'}>
-                        {(studentPreview.user.unpaidFineTotal || 0).toLocaleString('vi-VN')}đ
-                      </Text>
+                      <Space size={6} wrap>
+                        <Text
+                          strong
+                          className={
+                            studentPreview.user.unpaidFineTotal > 0
+                              ? 'text-red-600'
+                              : 'text-emerald-600'
+                          }
+                        >
+                          {(studentPreview.user.unpaidFineTotal || 0).toLocaleString('vi-VN')}đ
+                        </Text>
+                        {studentPreview.user.unpaidFineTotal > 0 && (
+                          <Button
+                            size="small"
+                            type="primary"
+                            danger={
+                              studentPreview.user.unpaidFineTotal >
+                              (studentPreview.eligibility?.maxUnpaidFineAllowed ?? 50000)
+                            }
+                            ghost={
+                              studentPreview.user.unpaidFineTotal <=
+                              (studentPreview.eligibility?.maxUnpaidFineAllowed ?? 50000)
+                            }
+                            onClick={() =>
+                              handleJumpToStudentFines(
+                                studentPreview.user.studentCode || studentPreview.user.email
+                              )
+                            }
+                          >
+                            Thu phạt ngay
+                          </Button>
+                        )}
+                      </Space>
                     </Descriptions.Item>
                   </Descriptions>
 
                   <div className="space-y-1.5">
-                    <Text strong className="text-xs uppercase text-slate-500">
-                      Kiểm tra điều kiện mượn:
-                    </Text>
+                    <div className="flex items-center justify-between gap-2">
+                      <Text strong className="text-xs uppercase text-slate-500">
+                        Điều kiện mượn:
+                      </Text>
+                      {(studentPreview.eligibility?.overdueCount || 0) > 0 && (
+                        <Button
+                          size="small"
+                          type="link"
+                          className="p-0! h-auto! text-xs"
+                          onClick={() => {
+                            setLoanSearch(studentPreview.user.studentCode || '');
+                            setLoanStatusFilter('OVERDUE');
+                            setActiveTab('loans');
+                          }}
+                        >
+                          Xem sách quá hạn →
+                        </Button>
+                      )}
+                    </div>
                     {guardChecks.map((g) => (
                       <div key={g.label} className="flex items-center gap-2 text-xs">
                         {g.ok ? (
@@ -337,8 +461,7 @@ export default function LibrarianPosPage() {
                       </div>
                     ))}
                   </div>
-
-                  </div>
+                </div>
               )}
             </Card>
           </div>
@@ -346,7 +469,7 @@ export default function LibrarianPosPage() {
           <div className="lg:col-span-6 space-y-4">
             <Card
               size="small"
-              title={`Bước 2: Quét Mã Bản sao Sách (${basketCopies.length} cuốn)`}
+              title={`Bước 2: Chọn sách cho mượn (${basketCopies.length} cuốn)`}
               extra={
                 <Button icon={<QrcodeOutlined />} onClick={() => setCopyScannerOpen(true)}>
                   Quét QR Sách
@@ -452,22 +575,15 @@ export default function LibrarianPosPage() {
       label: (
         <Space>
           <RollbackOutlined />
-          <span>Trả lẻ theo QR Sách</span>
+          <span>Nhận trả</span>
         </Space>
       ),
       children: (
         <div className="max-w-3xl space-y-4">
-          <Alert
-            type="info"
-            showIcon
-            message="Trả lẻ từng cuốn không cần quét QR sinh viên"
-            description="Quét trực tiếp mã QR gáy sách (copyCode). Hệ thống tự xác định phiếu mượn, tính ngày trễ hạn theo ngày mở cửa và áp dụng trần phạt."
-          />
-
           <div className="flex gap-2">
             <Input
               size="large"
-              placeholder="Nhập hoặc quét mã bản sao cần trả (VD: BC-2026-0001)"
+              placeholder="Nhập hoặc quét mã sách cần trả (VD: BC-2026-0001)"
               value={returnCopyCode}
               onChange={(e) => setReturnCopyCode(e.target.value)}
               onPressEnter={() => handleLookupReturnCopy(returnCopyCode)}
@@ -517,9 +633,14 @@ export default function LibrarianPosPage() {
                   )}
                 </Descriptions.Item>
                 <Descriptions.Item label="Hạn trả">
-                  {returnPreview.activeLoan
-                    ? dayjs(returnPreview.activeLoan.dueDate).format('DD/MM/YYYY HH:mm')
-                    : '—'}
+                  {returnPreview.activeLoan ? (
+                    <Space size={6}>
+                      <span>{dayjs(returnPreview.activeLoan.dueDate).format('DD/MM/YYYY HH:mm')}</span>
+                      {isReturnLoanPastDue && <Tag color="orange">Quá hạn</Tag>}
+                    </Space>
+                  ) : (
+                    'Chưa có'
+                  )}
                 </Descriptions.Item>
               </Descriptions>
 
@@ -527,7 +648,7 @@ export default function LibrarianPosPage() {
                 <div className="space-y-3">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <Text className="text-xs block mb-1">Tình trạng khi nhận lại:</Text>
+                      <Text className="text-xs block mb-1">Tình trạng sách khi nhận:</Text>
                       <Select
                         className="w-full"
                         value={returnCondition}
@@ -536,20 +657,31 @@ export default function LibrarianPosPage() {
                           { value: 'GOOD', label: 'Tốt — Trả về kệ' },
                           { value: 'NEW', label: 'Mới — Trả về kệ' },
                           { value: 'WORN', label: 'Cũ nhẹ — Trả về kệ' },
-                          { value: 'DAMAGED', label: 'Hư hỏng — Bảo trì + Phạt 50%' },
-                          { value: 'LOST', label: 'Báo mất — Đóng bản sao + Phạt 100%' },
+                          { value: 'DAMAGED', label: 'Hư hỏng — Phạt 50% giá bìa' },
+                          { value: 'LOST', label: 'Mất sách — Phạt 100% giá bìa' },
                         ]}
                       />
                     </div>
                     <div>
-                      <Text className="text-xs block mb-1">Ghi chú kiểm tra:</Text>
+                      <Text className="text-xs block mb-1">Ghi chú:</Text>
                       <Input
-                        placeholder="Ghi chú tình trạng sách..."
+                        placeholder="Ghi chú tình trạng sách (tùy chọn)..."
                         value={returnNotes}
                         onChange={(e) => setReturnNotes(e.target.value)}
                       />
                     </div>
                   </div>
+
+                  {(estimatedConditionFine > 0 || isReturnLoanPastDue) && (
+                    <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
+                      <span>
+                        {estimatedConditionFine > 0
+                          ? `Dự kiến phạt ${returnCondition === 'LOST' ? 'mất sách (100%)' : 'hư hỏng (50%)'}: ${estimatedConditionFine.toLocaleString('vi-VN')}đ`
+                          : 'Không phạt hư hỏng/mất'}
+                        {isReturnLoanPastDue ? ' • Cộng thêm phí trễ hạn theo ngày mở cửa' : ''}
+                      </span>
+                    </div>
+                  )}
 
                   <Button
                     type="primary"
@@ -558,7 +690,7 @@ export default function LibrarianPosPage() {
                     loading={returnLoading}
                     onClick={handleConfirmReturn}
                   >
-                    Xác nhận Trả sách
+                    Xác nhận nhận trả
                   </Button>
                 </div>
               )}
@@ -569,11 +701,11 @@ export default function LibrarianPosPage() {
             <Alert
               type={lastReturnResult.totalFineAdded > 0 ? 'warning' : 'success'}
               showIcon
-              message={`Đã xử lý trả bản sao ${lastReturnResult.copy?.copyCode}`}
+              message={`Đã nhận trả cuốn ${lastReturnResult.copy?.copyCode}`}
               description={
-                <div className="space-y-1 text-xs">
+                <div className="space-y-1.5 text-xs">
                   <div>
-                    Trạng thái bản sao mới:{' '}
+                    Trạng thái mới:{' '}
                     <Tag>
                       {COPY_STATUS_LABELS[lastReturnResult.copy?.status] ||
                         lastReturnResult.copy?.status ||
@@ -581,14 +713,25 @@ export default function LibrarianPosPage() {
                     </Tag>
                   </div>
                   {lastReturnResult.overdueDays > 0 && (
-                    <div>Số ngày mở cửa trễ hạn: {lastReturnResult.overdueDays} ngày</div>
+                    <div>Trễ hạn: {lastReturnResult.overdueDays} ngày mở cửa</div>
                   )}
                   {lastReturnResult.totalFineAdded > 0 && (
-                    <div className="text-red-600 font-semibold">
-                      Phát sinh phí phạt: {lastReturnResult.totalFineAdded.toLocaleString('vi-VN')}đ
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="text-red-600 font-semibold">
+                        Phát sinh phí phạt: {lastReturnResult.totalFineAdded.toLocaleString('vi-VN')}đ
+                      </span>
+                      <Button
+                        size="small"
+                        type="primary"
+                        onClick={() =>
+                          handleJumpToStudentFines(lastReturnResult.copy?.copyCode || '')
+                        }
+                      >
+                        Sang Thu phạt →
+                      </Button>
                     </div>
                   )}
-                  </div>
+                </div>
               }
             />
           )}
@@ -596,161 +739,284 @@ export default function LibrarianPosPage() {
       ),
     },
     {
-      key: 'fines-loans',
+      key: 'fines',
       label: (
         <Space>
           <DollarOutlined />
-          <span>Thu phạt & Lưu thông</span>
+          <span>Thu phạt{unpaidFinesCount > 0 ? ` (${unpaidFinesCount})` : ''}</span>
         </Space>
       ),
       children: (
-        <div className="space-y-5">
-          <div>
-            <Title level={5} className="mb-2!">
-              Danh sách Khoản phạt ({allFines.length})
-            </Title>
-            <Table
-              rowKey="_id"
-              size="small"
-              dataSource={allFines}
-              pagination={{ pageSize: 6 }}
-              scroll={{ x: 760 }}
-              columns={[
-                {
-                  title: 'Sinh viên',
-                  key: 'user',
-                  render: (_, r) => (
-                    <span>
-                      <Text strong>{r.userId?.fullName}</Text>{' '}
-                      <Tag>{r.userId?.studentCode}</Tag>
-                    </span>
-                  ),
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <Text type="secondary" className="text-xs">
+              Các khoản chưa đóng được đưa lên đầu để thu tiền nhanh tại quầy
+            </Text>
+            <Space wrap>
+              <Input
+                allowClear
+                prefix={<SearchOutlined />}
+                placeholder="Tìm SV, sách, mã sách..."
+                className="w-56"
+                value={fineSearch}
+                onChange={(e) => setFineSearch(e.target.value)}
+              />
+              <Select
+                className="w-36"
+                value={fineReasonFilter}
+                onChange={setFineReasonFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả vi phạm' },
+                  { value: 'OVERDUE', label: 'Trễ hạn' },
+                  { value: 'DAMAGED', label: 'Hư hỏng' },
+                  { value: 'LOST', label: 'Mất sách' },
+                ]}
+              />
+              <Select
+                className="w-36"
+                value={fineStatusFilter}
+                onChange={setFineStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả trạng thái' },
+                  { value: 'UNPAID', label: 'Chưa đóng' },
+                  { value: 'PAID', label: 'Đã đóng' },
+                ]}
+              />
+            </Space>
+          </div>
+          <Table
+            rowKey="_id"
+            size="small"
+            dataSource={sortedFilteredFines}
+            pagination={{ pageSize: 8, hideOnSinglePage: true }}
+            scroll={{ x: 760 }}
+            columns={[
+              {
+                title: 'Sinh viên',
+                key: 'user',
+                render: (_, r) => (
+                  <span>
+                    <Text strong>{r.userId?.fullName}</Text>{' '}
+                    <Tag>{r.userId?.studentCode}</Tag>
+                  </span>
+                ),
+              },
+              {
+                title: 'Sách / Mã bản sao',
+                key: 'book',
+                render: (_, r) => (
+                  <div className="flex items-center gap-2 min-w-[200px]">
+                    <BookInlineTitle
+                      title={r.loanItemId?.bookTitleId?.title}
+                      authors={r.loanItemId?.bookTitleId?.authors}
+                      category={r.loanItemId?.bookTitleId?.category}
+                      coverUrl={r.loanItemId?.bookTitleId?.coverUrl}
+                    />
+                    <Tag className="font-mono shrink-0">{r.loanItemId?.bookCopyId?.copyCode}</Tag>
+                  </div>
+                ),
+              },
+              {
+                title: 'Vi phạm',
+                dataIndex: 'reason',
+                render: (v) => {
+                  const meta = FINE_REASON_META[v] || { label: v, color: 'volcano' };
+                  return <Tag color={meta.color}>{meta.label}</Tag>;
                 },
-                {
-                  title: 'Sách / Mã bản sao',
-                  key: 'book',
-                  render: (_, r) => (
-                    <div className="flex items-center gap-2 min-w-[200px]">
-                      <BookInlineTitle
-                        title={r.loanItemId?.bookTitleId?.title}
-                        authors={r.loanItemId?.bookTitleId?.authors}
-                        category={r.loanItemId?.bookTitleId?.category}
-                        coverUrl={r.loanItemId?.bookTitleId?.coverUrl}
-                      />
-                      <Tag className="font-mono shrink-0">{r.loanItemId?.bookCopyId?.copyCode}</Tag>
-                    </div>
-                  ),
-                },
-                {
-                  title: 'Lý do',
-                  dataIndex: 'reason',
-                  render: (v) => <Tag color="volcano">{v}</Tag>,
-                },
-                {
-                  title: 'Số tiền',
-                  dataIndex: 'amount',
-                  render: (v) => (
-                    <Text strong className="text-red-600">
-                      {(v || 0).toLocaleString('vi-VN')}đ
-                    </Text>
-                  ),
-                },
-                {
-                  title: 'Trạng thái',
-                  dataIndex: 'status',
-                  render: (s, r) =>
-                    s === 'UNPAID' ? (
-                      <Tag color="red">Chưa đóng</Tag>
+              },
+              {
+                title: 'Số tiền',
+                dataIndex: 'amount',
+                render: (v) => (
+                  <Text strong className="text-red-600">
+                    {(v || 0).toLocaleString('vi-VN')}đ
+                  </Text>
+                ),
+              },
+              {
+                title: 'Trạng thái',
+                dataIndex: 'status',
+                render: (s, r) => {
+                  const isAccruing =
+                    s === 'UNPAID' &&
+                    ['BORROWED', 'OVERDUE'].includes(r.loanItemId?.status) &&
+                    !r.loanItemId?.returnedAt;
+                  if (s === 'UNPAID') {
+                    return isAccruing ? (
+                      <Tag color="volcano">Đang cộng dồn (chưa trả)</Tag>
                     ) : (
-                        <Tag color="green">
-                          Đã đóng ({PAYMENT_METHOD_LABELS[r.paymentMethod] || 'khác'})
-                        </Tag>
-                    ),
+                      <Tag color="red">Chưa đóng</Tag>
+                    );
+                  }
+                  return (
+                    <Tag color="green">
+                      Đã đóng ({PAYMENT_METHOD_LABELS[r.paymentMethod] || 'khác'})
+                    </Tag>
+                  );
                 },
-                {
-                  title: 'Thao tác',
-                  key: 'action',
-                  render: (_, r) =>
-                    r.status === 'UNPAID' ? (
+              },
+              {
+                title: 'Thao tác',
+                key: 'action',
+                render: (_, r) => {
+                  const isAccruing =
+                    r.status === 'UNPAID' &&
+                    ['BORROWED', 'OVERDUE'].includes(r.loanItemId?.status) &&
+                    !r.loanItemId?.returnedAt;
+                  if (r.status === 'UNPAID') {
+                    return isAccruing ? (
+                      <Button
+                        size="small"
+                        type="primary"
+                        ghost
+                        onClick={() => handleQuickJumpReturn(r.loanItemId?.bookCopyId?.copyCode)}
+                      >
+                        Nhận trả trước
+                      </Button>
+                    ) : (
                       <Button
                         type="primary"
                         size="small"
                         loading={fineLoadingId === r._id}
                         onClick={() => handleCashPay(r._id)}
                       >
-                        Thu tiền mặt
+                        Đã thu tiền
                       </Button>
-                    ) : (
-                      <Text type="secondary" className="text-xs">
-                        Hoàn tất
-                      </Text>
-                    ),
+                    );
+                  }
+                  return (
+                    <Button
+                      size="small"
+                      loading={fineLoadingId === r._id}
+                      onClick={() => handleRevertUnpaid(r._id)}
+                    >
+                      Chưa thu tiền
+                    </Button>
+                  );
                 },
-              ]}
-            />
-          </div>
-
-          <Divider className="my-2!" />
-
-          <div>
-            <div className="flex items-center justify-between gap-2 mb-2 flex-wrap">
-              <Title level={5} className="m-0!">
-                Lịch sử Mượn/Trả Toàn thư viện
-              </Title>
+              },
+            ]}
+          />
+        </div>
+      ),
+    },
+    {
+      key: 'loans',
+      label: (
+        <Space>
+          <HistoryOutlined />
+          <span>Lịch sử mượn</span>
+        </Space>
+      ),
+      children: (
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <Text type="secondary" className="text-xs">
+              Tra cứu phiếu mượn hoặc bấm “Nhận trả” để chuyển nhanh cuốn đang mượn sang quầy trả
+            </Text>
+            <Space wrap>
               <Input
                 allowClear
                 prefix={<SearchOutlined />}
-                placeholder="Tìm mã SV, mã bản sao, tên sách..."
-                className="w-64"
+                placeholder="Tìm SV, mã sách, tên sách..."
+                className="w-56"
                 value={loanSearch}
                 onChange={(e) => setLoanSearch(e.target.value)}
               />
-            </div>
-            <Table
-              rowKey="_id"
-              size="small"
-              dataSource={allLoans}
-              pagination={{ pageSize: 8 }}
-              scroll={{ x: 800 }}
-              columns={[
-                {
-                  title: 'Phiếu / Bản sao',
-                  key: 'code',
-                  render: (_, r) => (
-                    <Space size={4}>
-                      <Tag>{r.ticketId?.ticketCode}</Tag>
-                      <Tag color="geekblue" className="font-mono">
-                        {r.bookCopyId?.copyCode}
-                      </Tag>
-                    </Space>
-                  ),
-                },
-                {
-                  title: 'Người mượn',
-                  key: 'borrower',
-                  render: (_, r) => `${r.borrowerId?.fullName} (${r.borrowerId?.studentCode})`,
-                },
-                {
-                  title: 'Đầu sách',
-                  dataIndex: ['bookTitleId', 'title'],
-                },
-                {
-                  title: 'Hạn trả',
-                  dataIndex: 'dueDate',
-                  render: (d) => dayjs(d).format('DD/MM/YYYY'),
-                },
-                {
-                  title: 'Trạng thái',
-                  dataIndex: 'status',
-                  render: (s) => (
-                    <Tag color={s === 'OVERDUE' ? 'red' : s === 'BORROWED' ? 'blue' : 'green'}>
-                      {s}
-                    </Tag>
-                  ),
-                },
-              ]}
-            />
+              <Select
+                className="w-36"
+                value={loanStatusFilter}
+                onChange={setLoanStatusFilter}
+                options={[
+                  { value: 'ALL', label: 'Tất cả trạng thái' },
+                  { value: 'BORROWED', label: 'Đang mượn' },
+                  { value: 'OVERDUE', label: 'Quá hạn' },
+                  { value: 'RETURNED', label: 'Đã trả' },
+                  { value: 'DAMAGED', label: 'Hư hỏng' },
+                  { value: 'LOST', label: 'Mất sách' },
+                ]}
+              />
+            </Space>
           </div>
+          <Table
+            rowKey="_id"
+            size="small"
+            dataSource={allLoans.filter((r) => {
+              if (loanStatusFilter === 'ALL') return true;
+              if (loanStatusFilter === 'DAMAGED') return r.conditionIn === 'DAMAGED';
+              if (loanStatusFilter === 'LOST') return r.status === 'LOST' || r.conditionIn === 'LOST';
+              return r.status === loanStatusFilter;
+            })}
+            pagination={{ pageSize: 8, hideOnSinglePage: true }}
+            scroll={{ x: 860 }}
+            columns={[
+              {
+                title: 'Phiếu / Bản sao',
+                key: 'code',
+                render: (_, r) => (
+                  <Space size={4}>
+                    <Tag>{r.ticketId?.ticketCode}</Tag>
+                    <Tag color="geekblue" className="font-mono">
+                      {r.bookCopyId?.copyCode}
+                    </Tag>
+                  </Space>
+                ),
+              },
+              {
+                title: 'Người mượn',
+                key: 'borrower',
+                render: (_, r) => `${r.borrowerId?.fullName} (${r.borrowerId?.studentCode})`,
+              },
+              {
+                title: 'Đầu sách',
+                dataIndex: ['bookTitleId', 'title'],
+              },
+              {
+                title: 'Hạn trả',
+                dataIndex: 'dueDate',
+                render: (d) => dayjs(d).format('DD/MM/YYYY'),
+              },
+              {
+                title: 'Trạng thái',
+                dataIndex: 'status',
+                render: (s, r) => {
+                  const meta = LOAN_STATUS_META[s] || { label: 'Khác', color: 'default' };
+                  return (
+                    <Space size={4} wrap>
+                      <Tag color={meta.color} className="m-0!">
+                        {meta.label}
+                      </Tag>
+                      {r.conditionIn === 'DAMAGED' && (
+                        <Tag color="gold" className="m-0!">
+                          Hư hỏng
+                        </Tag>
+                      )}
+                    </Space>
+                  );
+                },
+              },
+              {
+                title: 'Thao tác',
+                key: 'action',
+                width: 105,
+                render: (_, r) =>
+                  ['BORROWED', 'OVERDUE'].includes(r.status) ? (
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      onClick={() => handleQuickJumpReturn(r.bookCopyId?.copyCode)}
+                    >
+                      Nhận trả
+                    </Button>
+                  ) : (
+                    <Text type="secondary" className="text-xs">
+                      Đã hoàn tất
+                    </Text>
+                  ),
+              },
+            ]}
+          />
         </div>
       ),
     },
@@ -760,12 +1026,12 @@ export default function LibrarianPosPage() {
     <div className="max-w-7xl mx-auto space-y-5">
       <div>
         <Title level={3} className="m-0!">
-          Quầy POS Mượn / Trả Sách
+          Quầy Mượn / Trả Sách
         </Title>
       </div>
 
       <Card className="shadow-sm border-slate-200 rounded-xl">
-        <Tabs items={tabItems} />
+        <Tabs activeKey={activeTab} onChange={setActiveTab} items={tabItems} />
       </Card>
 
       <QrScannerModal
@@ -773,6 +1039,7 @@ export default function LibrarianPosPage() {
         onClose={() => setStudentScannerOpen(false)}
         onScanSuccess={(token) => handleStudentQrScanned(token)}
         title="Quét Thẻ QR Động Sinh viên (60s)"
+        mode="student"
       />
 
       <QrScannerModal
@@ -780,7 +1047,9 @@ export default function LibrarianPosPage() {
         onClose={() => setCopyScannerOpen(false)}
         onScanSuccess={(code) => handleAddCopyToBasket(code)}
         title="Quét Mã QR Bản sao Sách (Cho mượn)"
-        extraDemoItems={demoAvailableCopies}
+        mode="book"
+        bookScope="checkout"
+        excludeCodes={basketCopies.map((c) => c.copyCode)}
       />
 
       <QrScannerModal
@@ -788,7 +1057,8 @@ export default function LibrarianPosPage() {
         onClose={() => setReturnScannerOpen(false)}
         onScanSuccess={(code) => handleLookupReturnCopy(code)}
         title="Quét Mã QR Bản sao Sách (Trả sách)"
-        extraDemoItems={demoBorrowedCopies}
+        mode="book"
+        bookScope="return"
       />
     </div>
   );

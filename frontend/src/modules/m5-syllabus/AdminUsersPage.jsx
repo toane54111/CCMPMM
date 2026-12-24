@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Button,
   Card,
+  Descriptions,
+  Empty,
   Form,
   Input,
   InputNumber,
@@ -11,6 +13,7 @@ import {
   Popconfirm,
   Select,
   Space,
+  Spin,
   Switch,
   Table,
   Tag,
@@ -18,6 +21,7 @@ import {
   message,
 } from 'antd';
 import {
+  EyeOutlined,
   LockOutlined,
   SafetyCertificateOutlined,
   SearchOutlined,
@@ -26,13 +30,20 @@ import {
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import BookCoverArt from '../../shared/components/BookCoverArt';
 
 const { Title, Text } = Typography;
 
 const ROLE_META = {
   ADMIN: { label: 'Quản trị viên' },
   LIBRARIAN: { label: 'Thủ thư' },
-  READER: { label: 'Reader' },
+  READER: { label: 'Bạn đọc' },
+};
+
+const VIOLATION_META = {
+  OVERDUE: { label: 'Trễ hạn', shortLabel: 'Trễ hạn', color: 'orange' },
+  DAMAGED: { label: 'Hư hỏng', shortLabel: 'Hư hỏng', color: 'gold' },
+  LOST: { label: 'Mất sách', shortLabel: 'Mất sách', color: 'red' },
 };
 
 export default function AdminUsersPage() {
@@ -40,20 +51,42 @@ export default function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [role, setRole] = useState('');
   const [status, setStatus] = useState('');
+  const [violationReason, setViolationReason] = useState('');
   const [page, setPage] = useState(1);
 
   const [repModalUser, setRepModalUser] = useState(null);
   const [repForm] = Form.useForm();
 
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileLoading, setProfileLoading] = useState(false);
+  const [profileData, setProfileData] = useState(null);
+
+  const handleOpenProfile = async (userId) => {
+    if (!userId) return;
+    setProfileOpen(true);
+    setProfileLoading(true);
+    setProfileData(null);
+    try {
+      const res = await axiosClient.get(`/admin/users/${userId}/profile`);
+      setProfileData(res?.data || null);
+    } catch (err) {
+      message.error(err.message || 'Không tải được hồ sơ người dùng');
+      setProfileOpen(false);
+    } finally {
+      setProfileLoading(false);
+    }
+  };
+
   const usersQuery = useQuery({
-    queryKey: ['admin-users', { search, role, status, page }],
+    queryKey: ['admin-users', { search, role, status, violationReason, page }],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search.trim()) params.set('search', search.trim());
       if (role) params.set('role', role);
       if (status) params.set('status', status);
+      if (violationReason) params.set('violationReason', violationReason);
       params.set('page', String(page));
-      params.set('limit', '15');
+      params.set('limit', '10');
       const res = await axiosClient.get(`/admin/users?${params.toString()}`);
       return res?.data;
     },
@@ -68,7 +101,7 @@ export default function AdminUsersPage() {
       return res?.data;
     },
     onSuccess: (updated) => {
-      message.success(`Đã cập nhật trạng thái ${updated.fullName} -> ${updated.status}`);
+      message.success(`Đã cập nhật trạng thái ${updated.fullName} -> ${updated.status === 'ACTIVE' ? 'Hoạt động' : 'Tạm khóa'}`);
       queryClient.invalidateQueries({ queryKey: ['admin-users'] });
     },
     onError: (err) => {
@@ -98,7 +131,7 @@ export default function AdminUsersPage() {
     setRepModalUser(user);
     repForm.setFieldsValue({
       delta: 10,
-      reason: 'Thủ thư / Admin điều chỉnh điểm uy tín',
+      reason: 'Thủ thư / Quản trị viên điều chỉnh điểm uy tín',
       clearBan: true,
     });
   };
@@ -175,10 +208,35 @@ export default function AdminUsersPage() {
       ),
     },
     {
+      title: 'Vi phạm',
+      key: 'violations',
+      width: 190,
+      render: (_, record) => {
+        const summary = record.violationSummary;
+        const reasons = summary?.reasons || [];
+        if (!reasons.length) {
+          return <Text type="secondary" className="text-xs">Không vi phạm</Text>;
+        }
+        return (
+          <Space size={[4, 4]} wrap>
+            {reasons.map((r) => {
+              const meta = VIOLATION_META[r] || { shortLabel: r, color: 'default' };
+              const count = summary?.countsByReason?.[r] || 1;
+              return (
+                <Tag key={r} color={meta.color} className="m-0! text-[11px]">
+                  {meta.shortLabel} ({count})
+                </Tag>
+              );
+            })}
+          </Space>
+        );
+      },
+    },
+    {
       title: 'Dư nợ phạt',
       dataIndex: 'unpaidFineTotal',
       key: 'unpaidFineTotal',
-      width: 150,
+      width: 145,
       render: (val) => (
         <Text strong className={val > 0 ? 'text-red-600!' : 'text-emerald-600!'}>
           {(val || 0).toLocaleString('vi-VN')} VNĐ
@@ -188,11 +246,18 @@ export default function AdminUsersPage() {
     {
       title: 'Thao tác',
       key: 'actions',
-      width: 240,
+      width: 280,
       render: (_, record) => {
         const isSuspended = record.status === 'SUSPENDED';
         return (
-          <Space size="small">
+          <Space size="small" wrap>
+            <Button
+              size="small"
+              icon={<EyeOutlined />}
+              onClick={() => handleOpenProfile(record._id)}
+            >
+              Hồ sơ
+            </Button>
             <Popconfirm
               title={
                 isSuspended
@@ -261,9 +326,9 @@ export default function AdminUsersPage() {
             }}
             options={[
               { label: 'Tất cả vai trò', value: '' },
-              { label: 'Reader', value: 'READER' },
-              { label: 'Thủ thư (LIBRARIAN)', value: 'LIBRARIAN' },
-              { label: 'Quản trị (ADMIN)', value: 'ADMIN' },
+              { label: 'Bạn đọc', value: 'READER' },
+              { label: 'Thủ thư', value: 'LIBRARIAN' },
+              { label: 'Quản trị viên', value: 'ADMIN' },
             ]}
           />
           <Select
@@ -279,6 +344,21 @@ export default function AdminUsersPage() {
               { label: 'Tạm khóa', value: 'SUSPENDED' },
             ]}
           />
+          <Select
+            className="w-44!"
+            value={violationReason}
+            onChange={(v) => {
+              setViolationReason(v || '');
+              setPage(1);
+            }}
+            options={[
+              { label: 'Tất cả vi phạm', value: '' },
+              { label: 'Đang nợ phạt', value: 'UNPAID' },
+              { label: 'Trễ hạn', value: 'OVERDUE' },
+              { label: 'Hư hỏng', value: 'DAMAGED' },
+              { label: 'Mất sách', value: 'LOST' },
+            ]}
+          />
         </div>
 
         <Table
@@ -288,13 +368,161 @@ export default function AdminUsersPage() {
           dataSource={data?.items || []}
           pagination={{
             current: data?.pagination?.page || page,
-            pageSize: data?.pagination?.limit || 15,
+            pageSize: data?.pagination?.limit || 10,
             total: data?.pagination?.total || 0,
             onChange: (p) => setPage(p),
+            hideOnSinglePage: true,
           }}
-          scroll={{ x: 900 }}
+          scroll={{ x: 1050 }}
         />
       </Card>
+
+      <Modal
+        open={profileOpen}
+        onCancel={() => setProfileOpen(false)}
+        footer={null}
+        width={880}
+        title="Hồ sơ người đọc"
+      >
+        {profileLoading ? (
+          <div className="py-10 flex justify-center">
+            <Spin />
+          </div>
+        ) : profileData?.user ? (
+          <div className="space-y-4">
+            <Descriptions
+              size="small"
+              bordered
+              column={2}
+              items={[
+                { key: 'name', label: 'Họ tên', children: profileData.user.fullName || 'Chưa cập nhật' },
+                { key: 'code', label: 'Mã thư viện', children: profileData.user.studentCode || 'Chưa cập nhật' },
+                { key: 'email', label: 'Email', children: profileData.user.email || 'Chưa cập nhật' },
+                { key: 'dept', label: 'Khoa / Đơn vị', children: profileData.user.department || 'Chưa cập nhật' },
+                {
+                  key: 'fine',
+                  label: 'Nợ phạt chưa đóng',
+                  children: (
+                    <Text strong className={profileData.user.unpaidFineTotal > 0 ? 'text-red-600!' : 'text-emerald-600!'}>
+                      {(profileData.user.unpaidFineTotal || 0).toLocaleString('vi-VN')} VNĐ
+                    </Text>
+                  ),
+                },
+                {
+                  key: 'card',
+                  label: 'Hạn thẻ',
+                  children: profileData.user.cardExpiryDate
+                    ? dayjs(profileData.user.cardExpiryDate).format('DD/MM/YYYY')
+                    : 'Không giới hạn',
+                },
+              ]}
+            />
+
+            <div>
+              <div className="text-xs font-semibold text-slate-700 mb-2">
+                Sách mượn & vi phạm ({profileData.activeLoans?.length || 0})
+              </div>
+              <Table
+                rowKey="_id"
+                size="small"
+                pagination={{ pageSize: 5, hideOnSinglePage: true }}
+                dataSource={profileData.activeLoans || []}
+                locale={{ emptyText: 'Không có sách đang mượn' }}
+                columns={[
+                  {
+                    title: 'Đầu sách',
+                    render: (_, rec) => (
+                      <div className="flex items-center gap-2">
+                        <BookCoverArt variant="mini" title={rec.title} category={rec.category} coverUrl={rec.coverUrl} />
+                        <div>
+                          <div className="text-xs font-medium">{rec.title}</div>
+                          <div className="text-[11px] text-slate-500">{rec.copyCode || 'Chưa có mã'}</div>
+                        </div>
+                      </div>
+                    ),
+                  },
+                  {
+                    title: 'Hạn trả',
+                    dataIndex: 'dueDate',
+                    width: 110,
+                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : 'Chưa có'),
+                  },
+                  {
+                    title: 'Tình trạng',
+                    dataIndex: 'status',
+                    width: 135,
+                    render: (val, rec) => {
+                      if (val === 'LOST' || rec.conditionIn === 'LOST') {
+                        return <Tag color="red">Mất sách</Tag>;
+                      }
+                      if (rec.conditionIn === 'DAMAGED') {
+                        return <Tag color="gold">Hư hỏng</Tag>;
+                      }
+                      if (val === 'OVERDUE' || rec.daysOverdue > 0) {
+                        return <Tag color="orange">Quá hạn {rec.daysOverdue || 0} ngày</Tag>;
+                      }
+                      return <Tag color="blue">Đang mượn</Tag>;
+                    },
+                  },
+                ]}
+              />
+            </div>
+
+            <div>
+              <div className="text-xs font-semibold text-slate-700 mb-2">
+                Lịch sử phạt ({profileData.fines?.length || 0})
+              </div>
+              <Table
+                rowKey="_id"
+                size="small"
+                pagination={{ pageSize: 5, hideOnSinglePage: true }}
+                dataSource={profileData.fines || []}
+                locale={{ emptyText: 'Chưa phát sinh khoản phạt nào' }}
+                columns={[
+                  {
+                    title: 'Sách',
+                    render: (_, rec) => `${rec.title}${rec.copyCode ? ` (${rec.copyCode})` : ''}`,
+                  },
+                  {
+                    title: 'Loại vi phạm',
+                    dataIndex: 'reason',
+                    width: 150,
+                    render: (val) => {
+                      const meta = VIOLATION_META[val] || { label: val, color: 'default' };
+                      return <Tag color={meta.color}>{meta.label}</Tag>;
+                    },
+                  },
+                  {
+                    title: 'Số tiền',
+                    dataIndex: 'amount',
+                    width: 115,
+                    align: 'right',
+                    render: (val) => `${(val || 0).toLocaleString('vi-VN')} đ`,
+                  },
+                  {
+                    title: 'Trạng thái',
+                    dataIndex: 'status',
+                    width: 110,
+                    render: (val) => (
+                      <Tag color={val === 'PAID' ? 'green' : val === 'UNPAID' ? 'red' : 'default'}>
+                        {val === 'PAID' ? 'Đã đóng' : val === 'UNPAID' ? 'Chưa đóng' : 'Miễn giảm'}
+                      </Tag>
+                    ),
+                  },
+                  {
+                    title: 'Ngày',
+                    dataIndex: 'createdAt',
+                    width: 100,
+                    render: (val) => (val ? dayjs(val).format('DD/MM/YYYY') : 'Chưa có'),
+                  },
+                ]}
+              />
+            </div>
+          </div>
+        ) : (
+          <Empty description="Không có dữ liệu hồ sơ" />
+        )}
+      </Modal>
 
       <Modal
         open={Boolean(repModalUser)}
@@ -322,7 +550,7 @@ export default function AdminUsersPage() {
               }
             >
               <Form.Item
-                label="Mức điều chỉnh (Delta: số dương để cộng, số âm để trừ)"
+                label="Mức điều chỉnh (số dương để cộng, số âm để trừ)"
                 name="delta"
                 rules={[{ required: true, message: 'Nhập số điểm cộng/trừ' }]}
               >
@@ -338,7 +566,7 @@ export default function AdminUsersPage() {
               </Form.Item>
 
               <Form.Item
-                label="Gỡ lệnh khóa đặt chỗ (bookingBanUntil) nếu có"
+                label="Gỡ lệnh khóa đặt chỗ nếu có"
                 name="clearBan"
                 valuePropName="checked"
               >

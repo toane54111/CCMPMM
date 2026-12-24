@@ -19,7 +19,7 @@ async function uploadImageToImageKit({
   const { privateKey, folder: defaultFolder } = env.imagekit || {};
   if (!privateKey) {
     throw new AppError(
-      'Chưa cấu hình IMAGEKIT_PRIVATE_KEY trong file .env ở server.',
+      'Dịch vụ lưu trữ ảnh trên máy chủ chưa được cấu hình.',
       503,
       'IMAGEKIT_NOT_CONFIGURED'
     );
@@ -56,7 +56,7 @@ async function uploadImageToImageKit({
   const result = await response.json().catch(() => ({}));
   if (!response.ok || !result?.url) {
     throw new AppError(
-      result?.message || 'Không thể tải ảnh lên ImageKit',
+      'Không thể tải ảnh lên máy chủ lưu trữ',
       response.status || 502,
       'IMAGEKIT_UPLOAD_FAILED'
     );

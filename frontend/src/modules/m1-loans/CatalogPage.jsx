@@ -402,10 +402,21 @@ export default function CatalogPage() {
                       : 'bg-white/95 text-slate-700 border-slate-200'
                   }`}
                 >
-                  <FilePdfOutlined className={isDark ? 'text-indigo-400' : 'text-indigo-600'} />
-                  <span>Có PDF</span>
+                  <FilePdfOutlined className={isDark ? 'text-teal-400' : 'text-teal-600'} />
+                  <span>Đọc online</span>
                 </span>
-              ) : null;
+              ) : (
+                <span
+                  title="Sách này chỉ có bản giấy tại thư viện, chưa có bản đọc trực tuyến"
+                  className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium border shadow-2xs ${
+                    isDark
+                      ? 'bg-slate-800/95 text-slate-300 border-slate-600'
+                      : 'bg-white/95 text-slate-500 border-slate-200'
+                  }`}
+                >
+                  <span>Chỉ bản giấy</span>
+                </span>
+              );
 
               return (
                 <Card

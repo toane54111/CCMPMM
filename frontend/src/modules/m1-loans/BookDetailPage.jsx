@@ -6,6 +6,8 @@ import {
   Button,
   Card,
   Descriptions,
+  Input,
+  Select,
   Space,
   Spin,
   Table,
@@ -20,6 +22,7 @@ import {
   EnvironmentOutlined,
   FilePdfOutlined,
   SafetyCertificateOutlined,
+  SearchOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
@@ -50,6 +53,8 @@ export default function BookDetailPage() {
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [copySearch, setCopySearch] = useState('');
+  const [copyStatusFilter, setCopyStatusFilter] = useState('ALL');
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -195,6 +200,13 @@ export default function BookDetailPage() {
                   >
                     {available}/{book.totalCopies}
                   </span>
+                  {linkedDigitalDocument ? (
+                    <Tag color="cyan" icon={<FilePdfOutlined />} className="m-0!">
+                      Có bản đọc online
+                    </Tag>
+                  ) : (
+                    <Tag className="m-0!">Chỉ có bản giấy</Tag>
+                  )}
                 </div>
 
                 <Title level={3} className="mt-0! mb-2!">
@@ -273,15 +285,50 @@ export default function BookDetailPage() {
             title={
               <Space>
                 <BookOutlined className="text-indigo-600" />
-                <span>Danh sách Bản sao Vật lý ({copies.length})</span>
+                <span>Bản sao sách ({copies.length})</span>
+              </Space>
+            }
+            extra={
+              <Space wrap size={8}>
+                <Input
+                  allowClear
+                  size="small"
+                  prefix={<SearchOutlined className="text-slate-400" />}
+                  placeholder="Tìm mã sách, kệ..."
+                  className="w-40"
+                  value={copySearch}
+                  onChange={(e) => setCopySearch(e.target.value)}
+                />
+                <Select
+                  size="small"
+                  className="w-36"
+                  value={copyStatusFilter}
+                  onChange={setCopyStatusFilter}
+                  options={[
+                    { value: 'ALL', label: 'Tất cả' },
+                    { value: 'AVAILABLE', label: 'Sẵn sàng' },
+                    { value: 'BORROWED', label: 'Đang mượn' },
+                    { value: 'MAINTENANCE', label: 'Bảo trì' },
+                    { value: 'LOST', label: 'Mất sách' },
+                  ]}
+                />
               </Space>
             }
           >
             <Table
               rowKey="_id"
               columns={copyColumns}
-              dataSource={copies}
-              pagination={false}
+              dataSource={copies.filter((c) => {
+                if (copyStatusFilter !== 'ALL' && c.status !== copyStatusFilter) return false;
+                const q = copySearch.trim().toLowerCase();
+                if (!q) return true;
+                return [c.copyCode, c.shelfLocationLabel, COPY_STATUS_META[c.status]?.label]
+                  .filter(Boolean)
+                  .join(' ')
+                  .toLowerCase()
+                  .includes(q);
+              })}
+              pagination={{ pageSize: 8, hideOnSinglePage: true }}
               size="small"
               scroll={{ x: 640 }}
             />
@@ -363,16 +410,30 @@ export default function BookDetailPage() {
                 />
               )}
 
-              {linkedDigitalDocument && (
+              {linkedDigitalDocument ? (
                 <div className="pt-3 border-t border-slate-100 space-y-2">
                   <Text strong className="text-xs text-slate-600 block">
                     Bản PDF số liên kết:
                   </Text>
                   <Link to={`/digital/${linkedDigitalDocument._id}`}>
-                    <Button block icon={<FilePdfOutlined />} className="border-cyan-500 text-cyan-700">
+                    <Button
+                      block
+                      type="primary"
+                      icon={<FilePdfOutlined />}
+                      className="bg-teal-600! hover:bg-teal-500! border-teal-600! text-white!"
+                    >
                       Đọc trực tuyến ({linkedDigitalDocument.pageCount || '?'} trang)
                     </Button>
                   </Link>
+                </div>
+              ) : (
+                <div className="pt-3 border-t border-slate-100 space-y-2">
+                  <Button block disabled icon={<FilePdfOutlined />}>
+                    Chưa có bản đọc trực tuyến
+                  </Button>
+                  <Text type="secondary" className="text-xs block">
+                    Sách này hiện chỉ có bản giấy tại thư viện.
+                  </Text>
                 </div>
               )}
             </div>

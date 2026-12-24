@@ -3,6 +3,7 @@ const path = require('path');
 const mammoth = require('mammoth');
 const { BookTitle, DigitalDocument, SyllabusAnalysis } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
+const { decodeUtf8FileName } = require('../../shared/utils/utf8FileName');
 const { getBookAvailabilityMap, formatShelfLocation } = require('../../shared/services/availability.service');
 const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
 const {
@@ -103,7 +104,7 @@ async function extractSyllabusText(file, syllabusText = '') {
   let sourceFileName = 'syllabus-text';
 
   if (file) {
-    sourceFileName = file.originalname || path.basename(file.path);
+    sourceFileName = decodeUtf8FileName(file.originalname || path.basename(file.path));
     const ext = path.extname(sourceFileName).toLowerCase();
     try {
       if (ext === '.pdf') {
@@ -191,6 +192,65 @@ function parseReferenceLine(line) {
   };
 }
 
+const BOILERPLATE_HEADER_PATTERNS = [
+  /^bo giao duc va dao tao\b/,
+  /^bo lao dong thuong binh/,
+  /^cong hoa xa hoi chu nghia viet nam/,
+  /^doc lap[\s\-–]*tu do[\s\-–]*hanh phuc/,
+  /^truong dai hoc\b/,
+  /^dai hoc quoc gia\b/,
+  /^hoc vien\b/,
+  /^khoa\s+[a-z0-9]/,
+  /^bo mon\s+[a-z0-9]/,
+  /^trung tam\b/,
+  /^de cuong chi tiet(\s+(hoc phan|mon hoc))?$/,
+  /^chuong trinh dao tao\b/,
+  /^muc luc$/,
+  /^danh muc (bang|hinh|tu viet tat)/,
+  /^tp\.?\s*(ho chi minh|hcm)\b/,
+  /^nam hoc\b/,
+];
+
+const ADMIN_SECTION_PATTERNS = [
+  /^(thong tin chung|thong tin hoc phan|mo ta hoc phan|muc tieu hoc phan|chuan dau ra)/,
+  /^(phuong phap danh gia|thang diem|quy dinh|noi quy|nhiem vu cua sinh vien)/,
+  /^(loi cam on|loi mo dau|muc luc|danh muc bang|danh muc hinh|danh muc tu viet tat|phu luc|ket luan|tai lieu tham khao)/,
+  /^(ke hoach du an\b|phan chia cong viec|co cau nhom|bang phan cong)/,
+  /^(giang vien phu trach|thong tin lien he|thoi gian va dia diem)/,
+];
+
+function isBoilerplateCourseLine(line = '') {
+  const trimmed = String(line || '').trim();
+  if (!trimmed || trimmed.length < 3) return true;
+  const norm = normalizeText(trimmed);
+  if (!norm) return true;
+  return BOILERPLATE_HEADER_PATTERNS.some((re) => re.test(norm));
+}
+
+function sanitizeTopicLine(rawLine = '') {
+  let s = String(rawLine || '')
+    .replace(/^\s*(?:\d+(?:\.\d+)*[.)]?|[-*•+]|[IVXLCDM]+\.)\s*/i, '')
+    .replace(/\s*[.·…_]{2,}\s*\d+\s*$/, '')
+    .replace(/\s+(?:trang|tr\.?|page|p\.?)\s*\d+\s*$/i, '')
+    .trim();
+
+  // Strip trailing TOC page number on ALL-CAPS or TOC-style lines (e.g. "ĐẶC TẢ PHẦN MỀM 15")
+  if (/^[A-ZÀ-Ỹ0-9\s,&\-–/()]+\s+\d{1,3}$/.test(s)) {
+    s = s.replace(/\s+\d{1,3}$/, '').trim();
+  }
+  return s;
+}
+
+function isNonAcademicTopic(topicTitle = '') {
+  const trimmed = String(topicTitle || '').trim();
+  if (!trimmed || trimmed.length < 4) return true;
+  if (/^\d+$/.test(trimmed)) return true;
+  const norm = normalizeText(trimmed);
+  if (BOILERPLATE_HEADER_PATTERNS.some((re) => re.test(norm))) return true;
+  if (ADMIN_SECTION_PATTERNS.some((re) => re.test(norm))) return true;
+  return false;
+}
+
 function heuristicParseSyllabus(rawText, hints = {}) {
   const lines = String(rawText)
     .split(/\r?\n/)
@@ -201,8 +261,8 @@ function heuristicParseSyllabus(rawText, hints = {}) {
   let courseName = String(hints.courseName || '').trim();
 
   if (!courseCode) {
-    for (const line of lines.slice(0, 15)) {
-      const m = line.match(/(?:Mã\s*(?:môn|học\s*phần)|Course\s*Code)\s*[:\-]\s*([A-Z0-9_-]{3,16})/i);
+    for (const line of lines.slice(0, 60)) {
+      const m = line.match(/(?:Mã\s*(?:môn|học\s*phần|số)|Course\s*Code)\s*[:\-–]\s*([A-Z0-9_-]{3,16})/i);
       if (m) {
         courseCode = m[1].toUpperCase();
         break;
@@ -210,21 +270,36 @@ function heuristicParseSyllabus(rawText, hints = {}) {
     }
   }
   if (!courseCode) {
-    const codeMatch = rawText.slice(0, 800).match(/\b([A-Z]{2,5}\d{3,4})\b/);
+    const codeMatch = rawText.slice(0, 2000).match(/\b([A-Z]{2,5}\d{3,6})\b/);
     if (codeMatch) courseCode = codeMatch[1];
   }
 
   if (!courseName) {
-    for (const line of lines.slice(0, 15)) {
-      const m = line.match(/(?:Tên\s*(?:môn|học\s*phần)|Môn\s*học|Course\s*Name|Đề\s*cương)\s*[:\-]\s*(.+)/i);
-      if (m && m[1].trim().length >= 3) {
+    for (let i = 0; i < Math.min(lines.length, 80); i += 1) {
+      const line = lines[i];
+      const m = line.match(
+        /(?:Tên\s*(?:môn(?:\s*học)?|học\s*phần)(?:\s*\(tiếng\s*Việt\))?|Học\s*phần|Môn\s*học|Course\s*(?:Name|Title))\s*[:\-–]\s*(.+)/i
+      );
+      if (m && m[1].trim().length >= 3 && !isBoilerplateCourseLine(m[1])) {
         courseName = m[1].trim();
         break;
+      }
+      // Check line immediately after "ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN"
+      if (/^de cuong chi tiet(\s+(hoc phan|mon hoc))?$/i.test(normalizeText(line)) && lines[i + 1]) {
+        const nextLine = lines[i + 1].replace(/^(?:Môn|Học phần)\s*[:\-–]\s*/i, '').trim();
+        if (nextLine.length >= 4 && !isBoilerplateCourseLine(nextLine)) {
+          courseName = nextLine;
+          break;
+        }
       }
     }
   }
   if (!courseName && lines.length > 0) {
-    courseName = lines[0].replace(/^(?:ĐỀ CƯƠNG CHI TIẾT|SYLLABUS)\s*[:\-]?\s*/i, '').trim() || 'Đề cương môn học';
+    const firstMeaningful = lines
+      .slice(0, 30)
+      .map((l) => l.replace(/^(?:ĐỀ CƯƠNG CHI TIẾT(?:\s+HỌC PHẦN)?|SYLLABUS)\s*[:\-–]?\s*/i, '').trim())
+      .find((l) => l.length >= 4 && l.length <= 120 && !isBoilerplateCourseLine(l));
+    courseName = firstMeaningful || 'Đề cương môn học';
   }
 
   const extractedReferences = [];
@@ -254,14 +329,19 @@ function heuristicParseSyllabus(rawText, hints = {}) {
       continue;
     }
 
+    if (ADMIN_SECTION_PATTERNS.some((re) => re.test(norm))) {
+      inTopicsSection = false;
+      continue;
+    }
+
     const weekMatch = line.match(
       /^(?:Tuần|Tuan|Week|Buổi|Buoi|Chương|Chuong|Chủ đề|Chu de|Module)\s*(\d+(?:\s*[-–]\s*\d+)?)\s*[:.\-–]?\s*(.+)$/i
     );
     if (weekMatch) {
       inRefsSection = false;
       const weekLabel = `Tuần ${weekMatch[1].replace(/\s+/g, '')}`;
-      const topicTitle = weekMatch[2].trim();
-      if (topicTitle.length >= 3) {
+      const topicTitle = sanitizeTopicLine(weekMatch[2]);
+      if (topicTitle.length >= 4 && !isNonAcademicTopic(topicTitle)) {
         weeklyTopics.push({
           weekLabel,
           topicTitle,
@@ -281,8 +361,8 @@ function heuristicParseSyllabus(rawText, hints = {}) {
     }
 
     if (inTopicsSection) {
-      const topicClean = line.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim();
-      if (topicClean.length >= 5) {
+      const topicClean = sanitizeTopicLine(line);
+      if (topicClean.length >= 5 && !isNonAcademicTopic(topicClean)) {
         weeklyTopics.push({
           weekLabel: `Chủ đề ${weeklyTopics.length + 1}`,
           topicTitle: topicClean,
@@ -294,17 +374,20 @@ function heuristicParseSyllabus(rawText, hints = {}) {
 
   if (weeklyTopics.length === 0) {
     const candidateLines = lines
-      .filter((l) => l.length >= 8 && !/^(mã|tên|giảng viên|khoa|tín chỉ|course|instructor)/i.test(l))
+      .map((l) => sanitizeTopicLine(l))
+      .filter(
+        (l) =>
+          l.length >= 8 &&
+          !/^(mã|tên|giảng viên|khoa|tín chỉ|course|instructor|học kỳ|năm học)/i.test(l) &&
+          !isNonAcademicTopic(l)
+      )
       .slice(0, 8);
-    candidateLines.forEach((l, idx) => {
-      const clean = l.replace(/^\s*(?:\d+[.)]|[-*•])\s*/, '').trim();
-      if (clean.length >= 5) {
-        weeklyTopics.push({
-          weekLabel: `Tuần ${idx + 1}`,
-          topicTitle: clean,
-          keywords: extractKeywordsFromText(clean),
-        });
-      }
+    candidateLines.forEach((clean, idx) => {
+      weeklyTopics.push({
+        weekLabel: `Tuần ${idx + 1}`,
+        topicTitle: clean,
+        keywords: extractKeywordsFromText(clean),
+      });
     });
   }
 
@@ -370,7 +453,12 @@ async function parseSyllabusStructure(rawText, hints = {}) {
   const fallback = heuristicParseSyllabus(rawText, hints);
 
   const courseCode = String(hints.courseCode || parsed?.courseCode || fallback.courseCode || '').trim();
-  const courseName = String(hints.courseName || parsed?.courseName || fallback.courseName || 'Đề cương môn học').trim();
+  const rawParsedCourseName = String(parsed?.courseName || '').trim();
+  const safeParsedCourseName =
+    rawParsedCourseName && !isBoilerplateCourseLine(rawParsedCourseName) ? rawParsedCourseName : '';
+  const courseName = String(
+    hints.courseName || safeParsedCourseName || fallback.courseName || 'Đề cương môn học'
+  ).trim();
 
   const refsSource =
     Array.isArray(parsed?.extractedReferences) && parsed.extractedReferences.length > 0
@@ -392,9 +480,16 @@ async function parseSyllabusStructure(rawText, hints = {}) {
     }));
 
   const weeklyTopics = topicsSource
-    .filter((t) => t && t.topicTitle && String(t.topicTitle).trim().length >= 3)
     .map((t, idx) => {
-      const topicTitle = String(t.topicTitle).trim();
+      const topicTitle = sanitizeTopicLine(t?.topicTitle || '');
+      return {
+        raw: t,
+        idx,
+        topicTitle,
+      };
+    })
+    .filter(({ topicTitle }) => topicTitle.length >= 4 && !isNonAcademicTopic(topicTitle))
+    .map(({ raw: t, idx, topicTitle }) => {
       const kw =
         Array.isArray(t.keywords) && t.keywords.length > 0
           ? t.keywords.map((k) => String(k).trim()).filter(Boolean)
@@ -567,8 +662,6 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
     }
   }
 
-  const outOfStockExplicitBookIds = new Set();
-
   // TIER 1: Explicit References matching (ISBN, $text, fuzzy Vietnamese title/author)
   for (const ref of parsed.extractedReferences) {
     const refIsbn = cleanIsbn(ref.isbn);
@@ -636,9 +729,6 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
           ? `Khớp chính xác ISBN ${bestBook.isbn} trong danh mục đề cương`
           : `Khớp tài liệu tham khảo "${ref.rawTitle}" trong đề cương`,
       });
-      if ((bestBook.availableCopies || 0) === 0) {
-        outOfStockExplicitBookIds.add(String(bestBook._id));
-      }
     } else if (bestDoc && bestDocScore >= 1.25) {
       ref.matchedInLibrary = true;
       if (bestDoc.linkedBookTitleId && bookMap.has(String(bestDoc.linkedBookTitleId))) {
@@ -653,9 +743,6 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
           relevanceScore: Number(bestDocScore.toFixed(3)),
           aiReason: `Khớp bản số liên kết với giáo trình "${ref.rawTitle}"`,
         });
-        if ((linkedBook.availableCopies || 0) === 0) {
-          outOfStockExplicitBookIds.add(String(linkedBook._id));
-        }
       } else {
         upsertCandidate({
           key: `doc:${bestDoc._id}`,
@@ -672,8 +759,6 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
   }
 
   // TIER 2: Weekly topics Hybrid Vector + Keyword RRF matching
-  const unmatchedTopics = [];
-
   for (const week of parsed.weeklyTopics) {
     const queryText = [week.topicTitle, ...(week.keywords || [])].filter(Boolean).join(' ');
     const queryEmbedding = await embedText(queryText);
@@ -697,10 +782,6 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
     }).filter((r) => isAdequateTopicMatch(week, r, r.item));
 
     if (rankedBooks.length === 0 && rankedDocs.length === 0) {
-      unmatchedTopics.push({
-        topicTitle: week.topicTitle,
-        suggestedPurchaseTitle: `Giáo trình / Tài liệu tham khảo: ${week.topicTitle}`,
-      });
       continue;
     }
 
@@ -844,14 +925,6 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
     return b.relevanceScore - a.relevanceScore;
   });
 
-  // Increment demandMissCount on any out-of-stock explicit reference BookTitle
-  if (outOfStockExplicitBookIds.size > 0) {
-    await BookTitle.updateMany(
-      { _id: { $in: Array.from(outOfStockExplicitBookIds) } },
-      { $inc: { demandMissCount: 1 } }
-    );
-  }
-
   const analysis = await SyllabusAnalysis.create({
     userId,
     sourceFileName,
@@ -860,7 +933,7 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
     extractedReferences: parsed.extractedReferences,
     weeklyTopics: parsed.weeklyTopics,
     matchedRecommendations,
-    unmatchedTopics,
+    unmatchedTopics: [],
   });
 
   return analysis.toObject();
@@ -904,9 +977,8 @@ async function enrichSyllabusCoverUrls(analyses) {
   return analyses;
 }
 
-async function getSyllabusHistory(user, { scope = 'mine', limit = 20 } = {}) {
-  const isStaff = ['ADMIN', 'LIBRARIAN'].includes(user.role);
-  const filter = scope === 'all' && isStaff ? {} : { userId: user._id };
+async function getSyllabusHistory(user, { limit = 20 } = {}) {
+  const filter = { userId: user._id };
   const safeLimit = Math.min(Math.max(Number(limit) || 20, 1), 100);
 
   const list = await SyllabusAnalysis.find(filter)
@@ -914,6 +986,10 @@ async function getSyllabusHistory(user, { scope = 'mine', limit = 20 } = {}) {
     .limit(safeLimit)
     .populate('userId', 'fullName studentCode role')
     .lean();
+  for (const item of list) {
+    if (item.sourceFileName) item.sourceFileName = decodeUtf8FileName(item.sourceFileName);
+    if (item.courseName) item.courseName = decodeUtf8FileName(item.courseName);
+  }
   return enrichSyllabusCoverUrls(list);
 }
 
@@ -927,17 +1003,39 @@ async function getSyllabusById(id, user) {
   }
 
   const ownerId = analysis.userId?._id ? String(analysis.userId._id) : String(analysis.userId);
-  const isStaff = ['ADMIN', 'LIBRARIAN'].includes(user.role);
-  if (ownerId !== String(user._id) && !isStaff) {
+  if (ownerId !== String(user._id)) {
     throw new AppError('Bạn không có quyền xem bản phân tích đề cương này', 403, 'FORBIDDEN');
   }
 
+  if (analysis.sourceFileName) analysis.sourceFileName = decodeUtf8FileName(analysis.sourceFileName);
+  if (analysis.courseName) analysis.courseName = decodeUtf8FileName(analysis.courseName);
   await enrichSyllabusCoverUrls(analysis);
   return analysis;
+}
+
+async function deleteSyllabusById(id, user) {
+  const analysis = await SyllabusAnalysis.findById(id).select('_id userId').lean();
+  if (!analysis) {
+    throw new AppError('Không tìm thấy bản phân tích đề cương', 404, 'SYLLABUS_NOT_FOUND');
+  }
+
+  if (String(analysis.userId) !== String(user._id)) {
+    throw new AppError('Bạn không có quyền xóa bản phân tích đề cương này', 403, 'FORBIDDEN');
+  }
+
+  await SyllabusAnalysis.deleteOne({ _id: analysis._id });
+  return { deletedId: String(analysis._id) };
+}
+
+async function clearMySyllabusHistory(user) {
+  const res = await SyllabusAnalysis.deleteMany({ userId: user._id });
+  return { deletedCount: res.deletedCount || 0 };
 }
 
 module.exports = {
   analyzeAndMatchSyllabus,
   getSyllabusHistory,
   getSyllabusById,
+  deleteSyllabusById,
+  clearMySyllabusHistory,
 };

@@ -1,5 +1,6 @@
 const mongoose = require('mongoose');
 const {
+  User,
   BookTitle,
   BookCopy,
   DigitalDocument,
@@ -473,7 +474,7 @@ async function updateBookCopy(copyId, payload) {
     }).lean();
     if (activeLoan) {
       throw new AppError(
-        'Bản sao đang được mượn, vui lòng thực hiện trả sách tại quầy POS trước khi đổi trạng thái',
+        'Bản sao đang được mượn, vui lòng thực hiện trả sách tại quầy mượn trả trước khi đổi trạng thái',
         409,
         'COPY_CURRENTLY_BORROWED'
       );
@@ -532,6 +533,110 @@ async function getBookCopiesQrSheet(bookId) {
       shelfLocationLabel: formatShelfLocation(book.defaultShelfLocation),
     },
     tags,
+  };
+}
+
+async function listCopiesForPicker({ scope = 'checkout', search = '', page = 1, limit = 6 } = {}) {
+  const safePage = Math.max(1, Number(page) || 1);
+  const safeLimit = Math.min(30, Math.max(1, Number(limit) || 6));
+  const q = String(search || '').trim();
+  const skip = (safePage - 1) * safeLimit;
+
+  if (scope === 'return') {
+    const filter = { status: { $in: ['BORROWED', 'OVERDUE'] } };
+    if (q) {
+      const rx = new RegExp(escapeRegex(q), 'i');
+      const [matchedTitles, matchedCopies, matchedUsers] = await Promise.all([
+        BookTitle.find({ $or: [{ title: rx }, { isbn: rx }, { authors: rx }, { category: rx }] })
+          .select('_id')
+          .lean(),
+        BookCopy.find({ copyCode: rx }).select('_id').lean(),
+        User.find({ $or: [{ fullName: rx }, { studentCode: rx }, { email: rx }] })
+          .select('_id')
+          .lean(),
+      ]);
+      filter.$or = [
+        { bookTitleId: { $in: matchedTitles.map((t) => t._id) } },
+        { bookCopyId: { $in: matchedCopies.map((c) => c._id) } },
+        { borrowerId: { $in: matchedUsers.map((u) => u._id) } },
+      ];
+    }
+
+    const [total, loanRows] = await Promise.all([
+      LoanItem.countDocuments(filter),
+      LoanItem.find(filter)
+        .populate('bookCopyId', 'copyCode status')
+        .populate('bookTitleId', 'title authors category coverUrl')
+        .populate('borrowerId', 'fullName studentCode')
+        .sort({ dueDate: 1 })
+        .skip(skip)
+        .limit(safeLimit)
+        .lean(),
+    ]);
+
+    const nowMs = Date.now();
+    const items = loanRows
+      .filter((row) => row.bookCopyId?.copyCode)
+      .map((row) => ({
+        _id: row._id,
+        copyCode: row.bookCopyId.copyCode,
+        title: row.bookTitleId?.title || 'Đầu sách',
+        authors: row.bookTitleId?.authors || [],
+        category: row.bookTitleId?.category || '',
+        coverUrl: row.bookTitleId?.coverUrl || '',
+        borrowerName: row.borrowerId?.fullName || '',
+        borrowerCode: row.borrowerId?.studentCode || '',
+        dueDate: row.dueDate,
+        isOverdue:
+          row.status === 'OVERDUE' ||
+          Boolean(row.dueDate && new Date(row.dueDate).getTime() < nowMs),
+      }));
+
+    return {
+      items,
+      pagination: { page: safePage, limit: safeLimit, total },
+    };
+  }
+
+  const filter = { status: 'AVAILABLE', borrowType: 'CIRCULATING' };
+  if (q) {
+    const rx = new RegExp(escapeRegex(q), 'i');
+    const matchedTitles = await BookTitle.find({
+      $or: [{ title: rx }, { isbn: rx }, { authors: rx }, { category: rx }],
+    })
+      .select('_id')
+      .lean();
+    filter.$or = [
+      { copyCode: rx },
+      { bookTitleId: { $in: matchedTitles.map((t) => t._id) } },
+    ];
+  }
+
+  const [total, copyRows] = await Promise.all([
+    BookCopy.countDocuments(filter),
+    BookCopy.find(filter)
+      .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
+      .sort({ copyCode: 1 })
+      .skip(skip)
+      .limit(safeLimit)
+      .lean(),
+  ]);
+
+  const items = copyRows.map((c) => ({
+    _id: c._id,
+    copyCode: c.copyCode,
+    title: c.bookTitleId?.title || 'Đầu sách',
+    authors: c.bookTitleId?.authors || [],
+    category: c.bookTitleId?.category || '',
+    coverUrl: c.bookTitleId?.coverUrl || '',
+    shelfLocationLabel: formatShelfLocation(
+      c.shelfOverride?.zone ? c.shelfOverride : c.bookTitleId?.defaultShelfLocation
+    ),
+  }));
+
+  return {
+    items,
+    pagination: { page: safePage, limit: safeLimit, total },
   };
 }
 
@@ -904,7 +1009,7 @@ async function importBooksFromCsv(buffer) {
     const title = String(row.title || row['tên sách'] || row['ten sach'] || '').trim();
     if (!title) {
       result.skipped += 1;
-      result.errors.push({ row: rowNo, message: 'Thiếu tên sách (title)' });
+      result.errors.push({ row: rowNo, message: 'Thiếu tên sách' });
       continue;
     }
     const isbn = String(row.isbn || '').trim();
@@ -1034,6 +1139,7 @@ module.exports = {
   createBookCopies,
   updateBookCopy,
   getBookCopiesQrSheet,
+  listCopiesForPicker,
   lookupCopyByCode,
   aiAutofillBookMetadata,
   getBookRecommendations,

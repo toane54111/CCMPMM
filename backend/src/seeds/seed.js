@@ -2215,7 +2215,7 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
           userId: sv1._id,
           type: 'LOAN_DUE',
           title: 'Xác nhận phiếu mượn thành công',
-          message: 'Phiếu mượn tại quầy POS đã được ghi nhận vào tài khoản bạn đọc 23110001.',
+          message: 'Phiếu mượn tại quầy mượn trả đã được ghi nhận vào tài khoản bạn đọc 23110001.',
           link: '/my-loans',
           isRead: true,
           createdAt: new Date(now - 3 * DAY),
@@ -2258,7 +2258,7 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
         {
           userId: librarian._id,
           type: 'SYSTEM',
-          title: 'Tổng hợp phiên giao dịch quầy POS',
+          title: 'Tổng hợp phiên giao dịch quầy mượn trả',
           message: 'Quầy lưu thông đã xử lý 99 lượt mượn/trả và đối soát sổ phạt tự động.',
           link: '/librarian/pos',
           isRead: false,
@@ -2500,6 +2500,9 @@ async function runSeed() {
   console.log('[Seed] Seeded Notifications, AuditLogs, Fine varieties & Reader AI/Progress data');
 
   await seedUteExpansion();
+
+  const { markOverdueLoans } = require('../modules/m1-loans/m1.cron');
+  await markOverdueLoans();
 
   await disconnectDB();
   console.log('[Seed] Completed successfully!');

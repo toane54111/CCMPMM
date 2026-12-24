@@ -24,7 +24,7 @@ export default function BookInlineTitle({
       />
       <div className="min-w-0">
         <div className="text-xs font-medium text-slate-800 dark:text-slate-100 line-clamp-2">
-          {title || '—'}
+          {title || 'Chưa rõ tên sách'}
         </div>
         {subText && (
           <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">

@@ -28,7 +28,7 @@ export default function RegisterPage() {
     <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-sky-100 flex items-center justify-center p-4">
       <Card className="w-full max-w-md rounded-2xl shadow-md border-slate-200">
         <Title level={3} className="mb-1!">
-          Đăng ký Tài khoản Reader
+          Đăng ký Tài khoản Bạn đọc
         </Title>
         <Text type="secondary" className="block mb-5">
           Tạo tài khoản để mượn sách, đặt phòng tự học và đọc giáo trình số

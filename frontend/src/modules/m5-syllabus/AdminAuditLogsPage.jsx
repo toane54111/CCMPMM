@@ -40,7 +40,9 @@ const ACTION_META = {
   LOAN_RETURN: { label: 'Nhận hoàn trả sách', color: 'lime' },
   FINE_PAY_CASH: { label: 'Thu phạt tiền mặt', color: 'gold' },
   FINE_PAY_VIETQR: { label: 'Thu phạt VietQR', color: 'emerald' },
+  FINE_REVERT_UNPAID: { label: 'Hoàn tác thu phạt', color: 'orange' },
   ANALYTICS_NL_QUERY: { label: 'Tra cứu dữ liệu điều hành', color: 'default' },
+  ADMIN_NL_QUERY: { label: 'Tra cứu dữ liệu điều hành', color: 'default' },
 };
 
 const TARGET_LABELS = {
@@ -58,11 +60,11 @@ const TARGET_LABELS = {
 const ROLE_TAGS = {
   ADMIN: { label: 'Quản trị viên', color: 'red' },
   LIBRARIAN: { label: 'Thủ thư', color: 'cyan' },
-  READER: { label: 'Reader', color: 'blue' },
+  READER: { label: 'Bạn đọc', color: 'blue' },
 };
 
 function summarizeMetadata(meta) {
-  if (!meta || typeof meta !== 'object') return '—';
+  if (!meta || typeof meta !== 'object') return 'Không có chi tiết bổ sung';
   const parts = [];
   if (meta.amount !== undefined) {
     parts.push(`Số tiền: ${Number(meta.amount).toLocaleString('vi-VN')}đ`);
@@ -73,7 +75,9 @@ function summarizeMetadata(meta) {
         ? 'VietQR'
         : meta.paymentMethod === 'CASH'
           ? 'Tiền mặt'
-          : meta.paymentMethod;
+          : meta.paymentMethod === 'WAIVED'
+            ? 'Miễn giảm'
+            : 'Khác';
     parts.push(`PT: ${pm}`);
   }
   if (meta.finePerDay !== undefined) {
@@ -99,7 +103,7 @@ function summarizeMetadata(meta) {
   if (meta.query) parts.push(`"${meta.query}"`);
 
   if (parts.length > 0) return parts.join(' • ');
-  return '—';
+  return 'Không có chi tiết bổ sung';
 }
 
 export default function AdminAuditLogsPage() {
@@ -169,7 +173,7 @@ export default function AdminAuditLogsPage() {
       width: 155,
       render: (val) => (
         <span className="text-xs font-mono">
-          {val ? dayjs(val).format('DD/MM/YYYY HH:mm') : '—'}
+          {val ? dayjs(val).format('DD/MM/YYYY HH:mm') : 'Chưa có'}
         </span>
       ),
     },
@@ -181,12 +185,9 @@ export default function AdminAuditLogsPage() {
       render: (val) => {
         const meta = ACTION_META[val] || { label: 'Hoạt động khác', color: 'default' };
         return (
-          <div>
-            <Tag color={meta.color === 'emerald' ? 'green' : meta.color} className="m-0! font-medium">
-              {meta.label}
-            </Tag>
-            <div className="text-[10px] font-mono text-slate-400 mt-0.5">{val}</div>
-          </div>
+          <Tag color={meta.color === 'emerald' ? 'green' : meta.color} className="m-0! font-medium">
+            {meta.label}
+          </Tag>
         );
       },
     },
@@ -219,7 +220,7 @@ export default function AdminAuditLogsPage() {
       render: (_, rec) => (
         <div>
           <div className="text-xs font-medium">
-            {TARGET_LABELS[rec.targetType] || rec.targetType || '—'}
+            {TARGET_LABELS[rec.targetType] || 'Hệ thống'}
           </div>
           {rec.targetId && (
             <div className="text-[10px] font-mono text-slate-400">
@@ -244,7 +245,7 @@ export default function AdminAuditLogsPage() {
       key: 'ipAddress',
       width: 125,
       render: (val) => (
-        <span className="text-xs font-mono text-slate-500">{val || '—'}</span>
+        <span className="text-xs font-mono text-slate-500">{val || 'Không ghi nhận'}</span>
       ),
     },
   ];

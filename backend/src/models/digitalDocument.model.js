@@ -68,6 +68,11 @@ const digitalDocumentSchema = new mongoose.Schema(
       default: '',
       trim: true,
     },
+    coverUrl: {
+      type: String,
+      default: '',
+      trim: true,
+    },
     language: {
       type: String,
       default: 'vi',

@@ -13,6 +13,7 @@ import {
   Input,
   InputNumber,
   Modal,
+  Pagination,
   Row,
   Select,
   Space,
@@ -96,10 +97,16 @@ const LANGUAGE_OPTIONS = [
 ];
 
 const ROLE_OPTIONS = [
-  { value: 'READER', label: 'Reader' },
-  { value: 'LIBRARIAN', label: 'Thủ thư (LIBRARIAN)' },
-  { value: 'ADMIN', label: 'Quản trị viên (ADMIN)' },
+  { value: 'READER', label: 'Bạn đọc' },
+  { value: 'LIBRARIAN', label: 'Thủ thư' },
+  { value: 'ADMIN', label: 'Quản trị viên' },
 ];
+
+const ROLE_LABELS = {
+  READER: 'Bạn đọc',
+  LIBRARIAN: 'Thủ thư',
+  ADMIN: 'Quản trị viên',
+};
 
 const COMPARE_QUICK_PROMPTS = [
   'So sánh quản lý tiến trình, bộ nhớ và đồng bộ hóa',
@@ -149,6 +156,9 @@ export default function DigitalRepoPage() {
   const isStudentUploader = user?.role === 'READER';
 
   const [docs, setDocs] = useState([]);
+  const [totalDocs, setTotalDocs] = useState(0);
+  const [page, setPage] = useState(1);
+  const PAGE_SIZE = 12;
   const [faculties, setFaculties] = useState([]);
   const [categories, setCategories] = useState([]);
   const [taxonomy, setTaxonomy] = useState({});
@@ -212,9 +222,11 @@ export default function DigitalRepoPage() {
         accessLevel: accessLevelFilter && accessLevelFilter !== 'ALL' ? accessLevelFilter : undefined,
         includeArchived: isStaff && showArchivedRevoked ? 'true' : undefined,
         includeRevoked: isStaff && showArchivedRevoked ? 'true' : undefined,
-        limit: 80,
+        page,
+        limit: PAGE_SIZE,
       });
       setDocs(data.items || []);
+      setTotalDocs(Number(data.total) || (data.items || []).length);
       setFaculties(data.faculties || []);
       setCategories(data.categories || []);
       setTaxonomy(data.taxonomy && typeof data.taxonomy === 'object' ? data.taxonomy : {});
@@ -223,7 +235,7 @@ export default function DigitalRepoPage() {
     } finally {
       setLoading(false);
     }
-  }, [searchQuery, facultyFilter, docTypeFilter, categoryFilter, accessLevelFilter, isStaff, showArchivedRevoked]);
+  }, [searchQuery, facultyFilter, docTypeFilter, categoryFilter, accessLevelFilter, isStaff, showArchivedRevoked, page]);
 
   useEffect(() => {
     fetchDocs();
@@ -232,7 +244,11 @@ export default function DigitalRepoPage() {
   // Debounce search input
   useEffect(() => {
     const timer = setTimeout(() => {
-      setSearchQuery(searchInput.trim());
+      setSearchQuery((prev) => {
+        const next = searchInput.trim();
+        if (prev !== next) setPage(1);
+        return next;
+      });
     }, 300);
     return () => clearTimeout(timer);
   }, [searchInput]);
@@ -539,7 +555,7 @@ export default function DigitalRepoPage() {
         key: 'action',
         width: 150,
         render: (action) => {
-          const meta = AUDIT_ACTION_META[action] || { label: action || '—', color: 'default' };
+          const meta = AUDIT_ACTION_META[action] || { label: 'Hoạt động khác', color: 'default' };
           return (
             <Tag color={meta.color} className="m-0!">
               {meta.label}
@@ -562,7 +578,7 @@ export default function DigitalRepoPage() {
                 <span>{actor.fullName || 'Người dùng'}</span>
                 {actor.role && (
                   <Tag className="m-0! text-[10px]" color="default">
-                    {actor.role}
+                    {ROLE_LABELS[actor.role] || 'Thành viên'}
                   </Tag>
                 )}
               </div>
@@ -577,7 +593,7 @@ export default function DigitalRepoPage() {
         key: 'ipAddress',
         width: 135,
         render: (ip) => (
-          <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{ip || '—'}</span>
+          <span className="font-mono text-xs text-slate-600 dark:text-slate-300">{ip || 'Không ghi nhận'}</span>
         ),
       },
       {
@@ -587,7 +603,7 @@ export default function DigitalRepoPage() {
         width: 150,
         render: (val) => (
           <span className="text-xs text-slate-600 dark:text-slate-300">
-            {val ? dayjs(val).format('DD/MM/YYYY HH:mm') : '—'}
+            {val ? dayjs(val).format('DD/MM/YYYY HH:mm') : 'Chưa có'}
           </span>
         ),
       },
@@ -647,6 +663,7 @@ export default function DigitalRepoPage() {
               onChange={(v) => {
                 const nextFac = v || 'ALL';
                 setFacultyFilter(nextFac);
+                setPage(1);
                 if (
                   nextFac !== 'ALL' &&
                   Array.isArray(taxonomy[nextFac]) &&
@@ -667,7 +684,10 @@ export default function DigitalRepoPage() {
               className="w-full"
               placeholder="Lĩnh vực / Danh mục"
               value={categoryFilter}
-              onChange={(v) => setCategoryFilter(v || 'ALL')}
+              onChange={(v) => {
+                setCategoryFilter(v || 'ALL');
+                setPage(1);
+              }}
               options={categoryOptions}
             />
           </Col>
@@ -676,7 +696,10 @@ export default function DigitalRepoPage() {
               className="w-full"
               placeholder="Loại tài liệu"
               value={docTypeFilter}
-              onChange={(v) => setDocTypeFilter(v || 'ALL')}
+              onChange={(v) => {
+                setDocTypeFilter(v || 'ALL');
+                setPage(1);
+              }}
               options={[
                 { value: 'ALL', label: 'Tất cả loại tài liệu' },
                 ...Object.entries(DOC_TYPE_META).map(([value, meta]) => ({
@@ -691,7 +714,10 @@ export default function DigitalRepoPage() {
               className="w-full"
               placeholder="Quyền truy cập"
               value={accessLevelFilter}
-              onChange={(v) => setAccessLevelFilter(v || 'ALL')}
+              onChange={(v) => {
+                setAccessLevelFilter(v || 'ALL');
+                setPage(1);
+              }}
               options={[
                 { value: 'ALL', label: 'Tất cả quyền truy cập' },
                 ...Object.entries(ACCESS_LEVEL_META).map(([value, meta]) => ({
@@ -712,7 +738,10 @@ export default function DigitalRepoPage() {
               <Switch
                 size="small"
                 checked={showArchivedRevoked}
-                onChange={setShowArchivedRevoked}
+                onChange={(checked) => {
+                  setShowArchivedRevoked(checked);
+                  setPage(1);
+                }}
               />
               <span>Hiện bản cũ / thu hồi</span>
             </label>
@@ -797,7 +826,7 @@ export default function DigitalRepoPage() {
                           title={doc.title}
                           authors={doc.authors}
                           category={doc.category}
-                          coverUrl={doc.linkedBook?.coverUrl || ''}
+                          coverUrl={doc.coverUrl || doc.linkedBook?.coverUrl || ''}
                           docType={doc.docType}
                           publishYear={doc.publishYear}
                         />
@@ -964,7 +993,7 @@ export default function DigitalRepoPage() {
                             />
                           </Tooltip>
                           {isStaff && (
-                            <Tooltip title="Nhật ký truy cập (Audit Log)">
+                            <Tooltip title="Nhật ký truy cập">
                               <Button
                                 size="small"
                                 icon={<AuditOutlined />}
@@ -981,6 +1010,25 @@ export default function DigitalRepoPage() {
             );
           })}
         </Row>
+      )}
+
+      {!loading && totalDocs > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
+          <Text type="secondary" className="text-xs">
+            Hiển thị {docs.length} / {totalDocs} tài liệu số
+          </Text>
+          <Pagination
+            current={page}
+            pageSize={PAGE_SIZE}
+            total={totalDocs}
+            onChange={(nextPage) => {
+              setPage(nextPage);
+              window.scrollTo({ top: 0, behavior: 'smooth' });
+            }}
+            showSizeChanger={false}
+            hideOnSinglePage
+          />
+        </div>
       )}
 
       {/* Upload Modal */}
@@ -1459,7 +1507,7 @@ export default function DigitalRepoPage() {
         title={
           <Space>
             <AuditOutlined className="text-indigo-600 dark:text-indigo-400" />
-            <span>Nhật ký truy cập (Audit Log)</span>
+            <span>Nhật ký truy cập</span>
           </Space>
         }
         footer={
