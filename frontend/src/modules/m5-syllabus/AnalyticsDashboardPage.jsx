@@ -677,10 +677,15 @@ export default function AnalyticsDashboardPage() {
                   title: 'Đầu sách',
                   dataIndex: 'title',
                   render: (val, rec) => (
-                    <div className="flex items-center gap-2">
-                      <BookCoverArt variant="mini" title={val} category={rec.category} coverUrl={rec.coverUrl} />
-                      <Text strong className="text-xs truncate" title={val}>
-                        {val}{rec.category ? ` — ${rec.category}` : ''}
+                    <div>
+                      <div className="flex items-center gap-2 mb-1">
+                        <BookCoverArt variant="mini" title={val} category={rec.category} coverUrl={rec.coverUrl} />
+                        <Text strong className="text-xs block">
+                          {val}
+                        </Text>
+                      </div>
+                      <Text type="secondary" className="text-[11px]">
+                        {rec.category}
                       </Text>
                     </div>
                   ),
@@ -728,9 +733,14 @@ export default function AnalyticsDashboardPage() {
                   title: 'Chủ đề Đề cương thiếu tài liệu',
                   dataIndex: 'topicTitle',
                   render: (val, rec) => (
-                    <Text strong className="text-xs" title={val}>
-                      {val} — Môn: {rec.latestCourse || '—'}
-                    </Text>
+                    <div>
+                      <Text strong className="text-xs block">
+                        {val}
+                      </Text>
+                      <Text type="secondary" className="text-[11px]">
+                        Môn: {rec.latestCourse || '—'}
+                      </Text>
+                    </div>
                   ),
                 },
                 {
