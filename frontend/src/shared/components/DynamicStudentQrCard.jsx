@@ -73,7 +73,7 @@ export default function DynamicStudentQrCard({ compact = false }) {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
-    message.success('Đã tải ảnh QR PNG (hết hạn sau 60s để test bảo mật)');
+    message.success('Đã tải ảnh QR PNG (hết hạn sau 60 giây)');
   };
 
   const ttl = Number(qrData?.ttlSeconds) || 60;

@@ -115,7 +115,7 @@ export default function QrScannerModal({
       } catch (err) {
         if (!cancelled) {
           setCameraError(
-            'Không thể mở camera trên thiết bị này. Vui lòng chuyển sang tab "Tải ảnh QR" hoặc "Nạp nhanh Demo".'
+            'Không thể mở camera trên thiết bị này. Vui lòng chuyển sang tab “Tải ảnh QR” hoặc “Chọn nhanh”.'
           );
         }
       }
@@ -185,7 +185,7 @@ export default function QrScannerModal({
             </p>
             <p className="ant-upload-text">Nhấn hoặc kéo thả ảnh QR (.png, .jpg) vào đây</p>
             <p className="ant-upload-hint">
-              Hỗ trợ kiểm thử ảnh chụp màn hình QR động quá 60 giây để kiểm chứng từ chối QR_EXPIRED.
+              Tải ảnh QR bạn đọc hoặc dán mã bản sao.
             </p>
           </Upload.Dragger>
 
@@ -212,7 +212,7 @@ export default function QrScannerModal({
       label: (
         <Space size={4}>
           <ThunderboltOutlined />
-          <span>Nạp nhanh Demo</span>
+          <span>Chọn nhanh</span>
         </Space>
       ),
       children: (

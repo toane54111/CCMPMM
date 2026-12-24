@@ -496,7 +496,7 @@ export default function MyLoansPage() {
             loading={actionId === vietQrFine?._id}
             onClick={handleConfirmVietQrMock}
           >
-            Xác nhận đã chuyển khoản (Demo)
+            Xác nhận đã chuyển khoản
           </Button>,
         ]}
         destroyOnClose
@@ -512,7 +512,7 @@ export default function MyLoansPage() {
               />
             </div>
             <Descriptions bordered size="small" column={1} className="w-full">
-              <Descriptions.Item label="Thụ hưởng">Thư viện SmartLib AI (VietQR Demo)</Descriptions.Item>
+              <Descriptions.Item label="Thụ hưởng">Thư viện SmartLib AI</Descriptions.Item>
               <Descriptions.Item label="Số tiền">
                 <Text strong className="text-rose-600">
                   {(vietQrFine.amount || 0).toLocaleString('vi-VN')} VNĐ

@@ -299,7 +299,7 @@ export default function LibrarianPosPage() {
                   type="info"
                   showIcon
                   message="Chưa quét thẻ sinh viên"
-                  description="Nhấn 'Quét QR Sinh viên' (hỗ trợ Camera, Tải ảnh QR để test hết hạn 60s, hoặc Nạp nhanh Demo)."
+                  description="Nhấn “Quét QR Sinh viên” để xác định bạn đọc trước khi lập phiếu mượn."
                 />
               ) : (
                 <div className="space-y-3">

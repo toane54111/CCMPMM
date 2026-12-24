@@ -359,7 +359,7 @@ export default function MainLayout({ children }) {
               icon={collapsed ? <MenuUnfoldOutlined /> : <MenuFoldOutlined />}
               onClick={() => setCollapsed((prev) => !prev)}
             />
-            {!isGuest && (
+            {!isGuest && !connected && (
               <span
                 className={`hidden sm:inline-flex items-center gap-2 px-2.5 py-1 rounded-full border text-xs leading-none ${
                   isDark
@@ -367,12 +367,8 @@ export default function MainLayout({ children }) {
                     : 'bg-slate-50 border-slate-200 text-slate-600'
                 }`}
               >
-                <span
-                  className={`w-2 h-2 rounded-full ${
-                    connected ? 'bg-emerald-500 animate-pulse' : 'bg-slate-400'
-                  }`}
-                />
-                <span>{connected ? 'Kết nối trực tuyến' : 'Đang kết nối...'}</span>
+                <span className="w-2 h-2 rounded-full bg-rose-500 animate-pulse" />
+                <span>Mất kết nối — đang thử lại...</span>
               </span>
             )}
           </div>
