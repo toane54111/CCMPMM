@@ -370,7 +370,7 @@ export default function BookDetailPage() {
                   </Text>
                   <Link to={`/digital/${linkedDigitalDocument._id}`}>
                     <Button block icon={<FilePdfOutlined />} className="border-cyan-500 text-cyan-700">
-                      Đọc bản PDF trực tuyến ({linkedDigitalDocument.pageCount || '?'} trang)
+                      Đọc trực tuyến ({linkedDigitalDocument.pageCount || '?'} trang)
                     </Button>
                   </Link>
                 </div>

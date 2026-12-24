@@ -99,7 +99,7 @@ export default function MainLayout({ children }) {
       {
         key: '/digital',
         icon: <FilePdfOutlined />,
-        label: <Link to="/digital">Tài liệu số & AI</Link>,
+        label: <Link to="/digital">Tài liệu số</Link>,
       },
       {
         key: '/syllabus',

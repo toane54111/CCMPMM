@@ -492,7 +492,7 @@ export default function SplitPdfReaderPage() {
   if (loadingDoc) {
     return (
       <div className="min-h-[60vh] flex flex-col items-center justify-center">
-        <Spin size="large" tip="Đang mở trình đọc PDF & Trợ lý AI..." />
+        <Spin size="large" tip="Đang mở tài liệu..." />
       </div>
     );
   }

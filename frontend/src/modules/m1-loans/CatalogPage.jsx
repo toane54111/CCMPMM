@@ -497,7 +497,7 @@ export default function CatalogPage() {
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           {book.linkedDigitalDocument?._id && (
-                            <Tooltip title="Đọc PDF & AI ngay">
+                            <Tooltip title="Đọc trực tuyến">
                               <Link to={`/digital/${book.linkedDigitalDocument._id}`}>
                                 <Button
                                   size="small"

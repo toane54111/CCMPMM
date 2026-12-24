@@ -939,7 +939,7 @@ export default function DigitalRepoPage() {
                         className="flex-1"
                         onClick={() => navigate(`/digital/${doc._id}`)}
                       >
-                        {isLoggedIn ? 'Đọc trực tuyến & AI' : 'Xem tài liệu'}
+                        {isLoggedIn ? 'Đọc trực tuyến' : 'Xem tài liệu'}
                       </Button>
                     </div>
 

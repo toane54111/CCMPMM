@@ -111,12 +111,12 @@ export default function SyllabusMatcherPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Title level={3} className="m-0!">
           <FileSearchOutlined className="mr-2 text-indigo-600" />
-          AI Gợi ý theo Đề cương
+          Gợi ý theo Đề cương
         </Title>
       </div>
 
       <Row gutter={[20, 20]}>
-        <Col xs={24} lg={9}>
+        <Col xs={24} lg={7}>
           <div className="space-y-4">
             <Card
               className="shadow-sm border-slate-200 rounded-xl"
@@ -192,7 +192,7 @@ export default function SyllabusMatcherPage() {
                   disabled={fileList.length === 0 && syllabusText.trim().length < 10}
                   onClick={() => analyzeMutation.mutate()}
                 >
-                  Phân tích Đề cương
+                  Phân tích
                 </Button>
               </div>
             </Card>
@@ -252,7 +252,7 @@ export default function SyllabusMatcherPage() {
           </div>
         </Col>
 
-        <Col xs={24} lg={15}>
+        <Col xs={24} lg={17}>
           {analyzeMutation.isPending ? (
             <Card className="shadow-sm border-slate-200 rounded-xl py-16 text-center">
               <Spin size="large" />
@@ -283,7 +283,7 @@ export default function SyllabusMatcherPage() {
                   <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
                     <div className="font-semibold text-xs text-indigo-700">3. Nhận danh mục</div>
                     <div className="text-xs text-slate-600">
-                      Đặt giữ bản in, đọc PDF ngay hoặc báo thiếu kho.
+                      Xem vị trí kệ hoặc đọc trực tuyến.
                     </div>
                   </div>
                 </div>
@@ -323,7 +323,7 @@ export default function SyllabusMatcherPage() {
                   ) : (
                     <div className="w-full pt-2 border-t border-slate-100">
                       <Text type="secondary" className="text-xs">
-                        Chưa có kết quả nào — hãy nhập đề cương rồi bấm Phân tích Đề cương.
+                        Chưa có kết quả — nhập đề cương rồi bấm Phân tích.
                       </Text>
                     </div>
                   )}
@@ -346,17 +346,17 @@ export default function SyllabusMatcherPage() {
                       </Title>
                     </Space>
                     <div className="text-xs text-slate-500 mt-1">
-                      Nguồn: {activeAnalysis.sourceFileName} • Phân tích lúc{' '}
                       {dayjs(activeAnalysis.createdAt).format('DD/MM/YYYY HH:mm')}
+                      {activeAnalysis.sourceFileName ? ` • ${activeAnalysis.sourceFileName}` : ''}
                     </div>
                   </div>
-                  <Space wrap>
-                    <Tag color="green">Còn bản in: {inStockCount}</Tag>
-                    <Tag color="orange">Hết bản in: {outStockCount}</Tag>
-                    <Tag color="blue">Chỉ bản PDF: {digitalOnlyCount}</Tag>
-                    <Tag color={unmatchedTopics.length > 0 ? 'red' : 'default'}>
-                      Thiếu kho: {unmatchedTopics.length}
-                    </Tag>
+                  <Space wrap size={6}>
+                    {inStockCount > 0 && <Tag color="green">Còn sách: {inStockCount}</Tag>}
+                    {outStockCount > 0 && <Tag color="orange">Hết bản in: {outStockCount}</Tag>}
+                    {digitalOnlyCount > 0 && <Tag color="blue">Bản PDF: {digitalOnlyCount}</Tag>}
+                    {unmatchedTopics.length > 0 && (
+                      <Tag color="red">Thiếu sách: {unmatchedTopics.length}</Tag>
+                    )}
                   </Space>
                 </div>
 
@@ -365,7 +365,7 @@ export default function SyllabusMatcherPage() {
                   <div className="mt-4 pt-4 border-t border-slate-100 grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div>
                       <Text strong className="text-xs text-slate-600 uppercase block mb-2">
-                        Chủ đề tuần học bóc tách ({activeAnalysis.weeklyTopics?.length || 0})
+                        Chủ đề trong đề cương ({activeAnalysis.weeklyTopics?.length || 0})
                       </Text>
                       <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
                         {(activeAnalysis.weeklyTopics || []).map((t, idx) => (
@@ -384,7 +384,7 @@ export default function SyllabusMatcherPage() {
 
                     <div>
                       <Text strong className="text-xs text-slate-600 uppercase block mb-2">
-                        Tài liệu tham khảo trích xuất ({activeAnalysis.extractedReferences?.length || 0})
+                        Sách tham khảo ({activeAnalysis.extractedReferences?.length || 0})
                       </Text>
                       {activeAnalysis.extractedReferences?.length > 0 ? (
                         <div className="space-y-1.5 max-h-48 overflow-y-auto pr-1">
@@ -414,7 +414,7 @@ export default function SyllabusMatcherPage() {
                         </div>
                       ) : (
                         <Text type="secondary" className="text-xs">
-                          Không phát hiện danh mục tài liệu tham khảo tường minh — hệ thống đã đối chiếu ngữ nghĩa theo chủ đề từng tuần.
+                          Đề cương không ghi sách tham khảo cụ thể.
                         </Text>
                       )}
                     </div>
@@ -430,32 +430,27 @@ export default function SyllabusMatcherPage() {
                   className="rounded-xl!"
                   message={
                     <Text strong>
-                      Cảnh báo: {unmatchedTopics.length} chủ đề "Chưa có trong kho"
+                      {unmatchedTopics.length} chủ đề chưa có sách trong thư viện
                     </Text>
                   }
                   description={
                     <div className="mt-2 space-y-2">
                       <Text className="text-xs text-slate-600 block">
-                        Hệ thống áp dụng nguyên tắc Zero-Hallucination (không tự bịa sách ngoài thư viện) và đã ghi nhận nhu cầu bổ sung cho Thủ thư:
+                        Đã ghi nhận để Thủ thư bổ sung.
                       </Text>
                       {unmatchedTopics.map((ut, idx) => (
                         <div
                           key={`${ut.topicTitle}-${idx}`}
-                          className="p-2.5 bg-white rounded-lg border border-amber-200 flex flex-wrap items-center justify-between gap-2"
+                          className="p-2.5 bg-white rounded-lg border border-amber-200"
                         >
-                          <div>
-                            <Tag color="red" className="mr-2">
-                              Chưa có trong kho
-                            </Tag>
-                            <Text strong className="text-xs">
-                              {ut.topicTitle}
-                            </Text>
-                            {ut.suggestedPurchaseTitle && (
-                              <div className="text-[11px] text-slate-500 mt-0.5">
-                                Đề xuất bổ sung: {ut.suggestedPurchaseTitle}
-                              </div>
-                            )}
-                          </div>
+                          <Text strong className="text-xs">
+                            {ut.topicTitle}
+                          </Text>
+                          {ut.suggestedPurchaseTitle && (
+                            <div className="text-[11px] text-slate-500 mt-0.5">
+                              Gợi ý bổ sung: {ut.suggestedPurchaseTitle}
+                            </div>
+                          )}
                         </div>
                       ))}
                     </div>
@@ -468,7 +463,7 @@ export default function SyllabusMatcherPage() {
                 title={
                   <Space>
                     <BookOutlined className="text-indigo-600" />
-                    <span>Tài liệu Phù hợp trong Thư viện ({recs.length})</span>
+                    <span>Sách trong thư viện ({recs.length})</span>
                   </Space>
                 }
               >
@@ -480,6 +475,10 @@ export default function SyllabusMatcherPage() {
                       const isInStock = rec.availabilityStatus === 'IN_STOCK';
                       const isOutOfStock = rec.availabilityStatus === 'OUT_OF_STOCK';
                       const isDigitalOnly = rec.availabilityStatus === 'DIGITAL_ONLY';
+                      const shelfShort = (rec.shelfLocationLabel || '')
+                        .split(' - ')
+                        .slice(-2)
+                        .join(' · ');
 
                       return (
                         <div
@@ -495,44 +494,22 @@ export default function SyllabusMatcherPage() {
                           <div className="flex flex-wrap items-start justify-between gap-3">
                             <div className="space-y-1 flex-1 min-w-[240px]">
                               <div className="flex flex-wrap items-center gap-2">
-                                <Badge
-                                  color={
-                                    isInStock ? 'green' : isOutOfStock ? 'orange' : 'blue'
-                                  }
-                                />
                                 <BookCoverArt
                                   variant="mini"
                                   title={rec.matchedTitle}
                                   category={rec.matchedCategory}
                                   coverUrl={rec.coverUrl}
                                 />
-                                <Text strong className="text-base text-slate-900">
+                                <Text strong className="text-base text-slate-900 dark:text-slate-100">
                                   {rec.matchedTitle}
                                 </Text>
-                                <Tag
-                                  color={
-                                    rec.matchSource === 'EXPLICIT_REFERENCE'
-                                      ? 'purple'
-                                      : 'geekblue'
-                                  }
-                                >
-                                  {rec.matchSource === 'EXPLICIT_REFERENCE'
-                                    ? 'Tài liệu trong Đề cương'
-                                    : 'Khớp Chủ đề Ngữ nghĩa'}
-                                </Tag>
                               </div>
 
-                              <Paragraph className="text-xs text-slate-600 m-0!">
-                                {rec.aiReason}
-                              </Paragraph>
-
-                              <div className="flex flex-wrap gap-1.5 pt-1">
-                                {(rec.relevantWeeks || []).map((w, wIdx) => (
-                                  <Tag key={wIdx} className="text-[11px] bg-white">
-                                    {w}
-                                  </Tag>
-                                ))}
-                              </div>
+                              {Array.isArray(rec.relevantWeeks) && rec.relevantWeeks.length > 0 && (
+                                <div className="text-[11px] text-slate-500">
+                                  {rec.relevantWeeks.join(', ')}
+                                </div>
+                              )}
                             </div>
 
                             <div className="flex flex-col items-end gap-2 shrink-0">
@@ -540,10 +517,11 @@ export default function SyllabusMatcherPage() {
                                 <Tag
                                   icon={<CheckCircleOutlined />}
                                   color="success"
+                                  title={rec.shelfLocationLabel || ''}
                                   className="text-xs px-2.5 py-1 m-0!"
                                 >
-                                  Còn {rec.availableCopiesSnapshot} cuốn -{' '}
-                                  {rec.shelfLocationLabel || 'Tại kệ thư viện'}
+                                  Còn {rec.availableCopiesSnapshot} cuốn
+                                  {shelfShort ? ` · ${shelfShort}` : ''}
                                 </Tag>
                               )}
 
@@ -553,10 +531,10 @@ export default function SyllabusMatcherPage() {
                                   color="warning"
                                   className="text-xs px-2.5 py-1 m-0!"
                                 >
-                                  Hết bản in -{' '}
+                                  Hết bản in
                                   {rec.earliestReturnDate
-                                    ? `Dự kiến trả ngày ${dayjs(rec.earliestReturnDate).format('DD/MM/YYYY')}`
-                                    : 'Đang được mượn hết'}
+                                    ? ` · Có lại ${dayjs(rec.earliestReturnDate).format('DD/MM/YYYY')}`
+                                    : ' · Đang được mượn hết'}
                                 </Tag>
                               )}
 
@@ -566,7 +544,7 @@ export default function SyllabusMatcherPage() {
                                   color="processing"
                                   className="text-xs px-2.5 py-1 m-0!"
                                 >
-                                  Tài liệu Số trực tuyến (PDF)
+                                  Đọc trực tuyến (PDF)
                                 </Tag>
                               )}
 
@@ -578,7 +556,7 @@ export default function SyllabusMatcherPage() {
                                     icon={<ReadOutlined />}
                                     onClick={() => navigate(`/books/${rec.bookTitleId}`)}
                                   >
-                                    Xem sách & vị trí kệ
+                                    Xem sách
                                   </Button>
                                 )}
 
@@ -589,7 +567,7 @@ export default function SyllabusMatcherPage() {
                                     icon={<FilePdfOutlined />}
                                     onClick={() => navigate(`/digital/${rec.digitalDocumentId}`)}
                                   >
-                                    Đọc trực tuyến & AI
+                                    Đọc trực tuyến
                                   </Button>
                                 )}
                               </Space>
@@ -602,7 +580,7 @@ export default function SyllabusMatcherPage() {
                               <div className="mt-3 pt-3 border-t border-amber-200/80">
                                 <div className="flex items-center gap-1.5 text-xs font-semibold text-amber-800 mb-2">
                                   <SwapOutlined />
-                                  <span>Sách thay thế cùng chủ đề đang có sẵn trên kệ:</span>
+                                  <span>Sách thay thế có sẵn:</span>
                                 </div>
                                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                                   {rec.substituteBooks.map((sub) => (
@@ -619,8 +597,7 @@ export default function SyllabusMatcherPage() {
                                           {sub.title}
                                         </div>
                                         <div className="text-[11px] text-emerald-700">
-                                          Còn {sub.availableCopies} cuốn •{' '}
-                                          {sub.shelfLocationLabel || 'Kệ thư viện'}
+                                          Còn {sub.availableCopies} cuốn
                                         </div>
                                       </div>
                                       <Button
