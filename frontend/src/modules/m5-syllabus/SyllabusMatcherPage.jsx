@@ -111,7 +111,7 @@ export default function SyllabusMatcherPage() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Title level={3} className="m-0!">
           <FileSearchOutlined className="mr-2 text-indigo-600" />
-          Gợi ý theo Đề cương
+          Gợi ý theo đề cương của bạn
         </Title>
       </div>
 

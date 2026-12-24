@@ -104,7 +104,7 @@ export default function MainLayout({ children }) {
       {
         key: '/syllabus',
         icon: <FileSearchOutlined />,
-        label: <Link to="/syllabus">Gợi ý theo Đề cương</Link>,
+        label: <Link to="/syllabus">Gợi ý theo đề cương của bạn</Link>,
       },
     ];
 
