@@ -116,7 +116,7 @@ function formatDynamicCell(value) {
 }
 
 export default function AnalyticsDashboardPage() {
-  const [activeTab, setActiveTab] = useState('overview');
+  const [activeTab, setActiveTab] = useState('circulation');
   const { user } = useAuth();
   const { isDark } = useThemeMode();
   const [days, setDays] = useState(14);
@@ -317,19 +317,8 @@ export default function AnalyticsDashboardPage() {
         </Space>
       </div>
 
-      <Tabs
-        activeKey={activeTab}
-        onChange={setActiveTab}
-        items={[
-          { key: 'overview', label: 'Tổng quan' },
-          { key: 'circulation', label: 'Mượn / trả' },
-          { key: 'inventory', label: 'Kho & đề xuất mua' },
-          { key: 'fines', label: 'Sổ phạt' },
-        ]}
-      />
-
-      {/* Summary metrics */}
-      <Row gutter={[16, 16]} style={{ display: activeTab === 'overview' ? undefined : 'none' }}>
+      {/* Summary metrics — always visible */}
+      <Row gutter={[16, 16]}>
         <Col xs={24} sm={12} xl={6}>
           <Card className={cardClass}>
             <div className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
@@ -426,6 +415,16 @@ export default function AnalyticsDashboardPage() {
           </Card>
         </Col>
       </Row>
+
+      <Tabs
+        activeKey={activeTab}
+        onChange={setActiveTab}
+        items={[
+          { key: 'circulation', label: 'Mượn / trả' },
+          { key: 'inventory', label: 'Kho & đề xuất mua' },
+          { key: 'fines', label: 'Sổ phạt' },
+        ]}
+      />
 
       {/* Quantitative Restock Forecast */}
       <Row gutter={[16, 16]} style={{ display: activeTab === 'inventory' ? undefined : 'none' }}>
