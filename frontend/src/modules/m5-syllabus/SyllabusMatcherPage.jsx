@@ -12,6 +12,7 @@ import {
   Input,
   List,
   message,
+  Modal,
   Row,
   Segmented,
   Space,
@@ -29,6 +30,7 @@ import {
   FileSearchOutlined,
   HistoryOutlined,
   InboxOutlined,
+  QuestionCircleOutlined,
   ReadOutlined,
   SwapOutlined,
   WarningOutlined,
@@ -43,6 +45,7 @@ const { Dragger } = Upload;
 
 export default function SyllabusMatcherPage() {
   const navigate = useNavigate();
+  const [guideOpen, setGuideOpen] = useState(false);
   const queryClient = useQueryClient();
 
   const [courseCode, setCourseCode] = useState('');
@@ -109,10 +112,20 @@ export default function SyllabusMatcherPage() {
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Title level={3} className="m-0!">
-          <FileSearchOutlined className="mr-2 text-indigo-600" />
-          Gợi ý theo đề cương của bạn
-        </Title>
+        <div className="flex items-center gap-1">
+          <Title level={3} className="m-0!">
+            <FileSearchOutlined className="mr-2 text-indigo-600" />
+            Gợi ý theo đề cương của bạn
+          </Title>
+          <Tooltip title="Quy trình đối chiếu 3 bước">
+            <Button
+              type="text"
+              shape="circle"
+              icon={<QuestionCircleOutlined />}
+              onClick={() => setGuideOpen(true)}
+            />
+          </Tooltip>
+        </div>
       </div>
 
       <Row gutter={[20, 20]}>
@@ -261,74 +274,11 @@ export default function SyllabusMatcherPage() {
               </div>
             </Card>
           ) : !activeAnalysis ? (
-            <Card className="shadow-xs border-slate-200 rounded-xl">
-              <div className="space-y-4 py-1">
-                <Title level={4} className="m-0!">
-                  Quy trình đối chiếu 3 bước
-                </Title>
-
-                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <div className="font-semibold text-xs text-indigo-700">1. Nạp đề cương</div>
-                    <div className="text-xs text-slate-600">
-                      Chọn mẫu, dán văn bản hoặc tải .pdf / .docx.
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <div className="font-semibold text-xs text-indigo-700">2. AI đối chiếu</div>
-                    <div className="text-xs text-slate-600">
-                      Bóc tách ISBN và chủ đề từng tuần khớp kho sách.
-                    </div>
-                  </div>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 space-y-1">
-                    <div className="font-semibold text-xs text-indigo-700">3. Nhận danh mục</div>
-                    <div className="text-xs text-slate-600">
-                      Xem vị trí kệ hoặc đọc trực tuyến.
-                    </div>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap gap-2">
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
-                    <CheckCircleOutlined /> Còn trên kệ → Đặt giữ
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
-                    <SwapOutlined /> Hết bản in → PDF / Sách thay thế
-                  </span>
-                  <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200">
-                    <WarningOutlined /> Thiếu kho → Báo Thủ thư
-                  </span>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                  {(historyQuery.data || []).length > 0 ? (
-                    <div className="space-y-2 w-full pt-2 border-t border-slate-100">
-                      <div className="text-xs font-semibold text-slate-700">
-                        Kết quả phân tích gần đây:
-                      </div>
-                      <div className="flex flex-wrap gap-2">
-                        {(historyQuery.data || []).slice(0, 4).map((item) => (
-                          <Button
-                            key={item._id}
-                            size="small"
-                            icon={<HistoryOutlined className="text-indigo-600" />}
-                            onClick={() => handleSelectHistory(item)}
-                          >
-                            {item.courseCode ? `[${item.courseCode}] ` : ''}
-                            {item.courseName || item.sourceFileName}
-                          </Button>
-                        ))}
-                      </div>
-                    </div>
-                  ) : (
-                    <div className="w-full pt-2 border-t border-slate-100">
-                      <Text type="secondary" className="text-xs">
-                        Chưa có kết quả — nhập đề cương rồi bấm Phân tích.
-                      </Text>
-                    </div>
-                  )}
-                </div>
-              </div>
+            <Card className="shadow-none border-slate-200 dark:border-slate-700 rounded-xl">
+              <Empty
+                image={Empty.PRESENTED_IMAGE_SIMPLE}
+                description="Nhập đề cương ở bên trái rồi bấm Phân tích để xem gợi ý."
+              />
             </Card>
           ) : (
             <div className="space-y-4">
@@ -623,6 +573,49 @@ export default function SyllabusMatcherPage() {
           )}
         </Col>
       </Row>
+
+      <Modal
+        open={guideOpen}
+        onCancel={() => setGuideOpen(false)}
+        footer={null}
+        title="Quy trình đối chiếu 3 bước"
+        width={680}
+      >
+        <div className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
+              <div className="font-semibold text-xs text-indigo-700 dark:text-indigo-300">1. Nạp đề cương</div>
+              <div className="text-xs text-slate-600 dark:text-slate-300">
+                Dán văn bản hoặc tải .pdf / .docx / .txt.
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
+              <div className="font-semibold text-xs text-indigo-700 dark:text-indigo-300">2. AI đối chiếu</div>
+              <div className="text-xs text-slate-600 dark:text-slate-300">
+                Bóc tách sách tham khảo và chủ đề từng tuần, khớp kho sách.
+              </div>
+            </div>
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 space-y-1">
+              <div className="font-semibold text-xs text-indigo-700 dark:text-indigo-300">3. Nhận danh mục</div>
+              <div className="text-xs text-slate-600 dark:text-slate-300">
+                Xem vị trí kệ hoặc đọc trực tuyến.
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+              <CheckCircleOutlined /> Còn trên kệ → Xem vị trí kệ
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-amber-50 text-amber-800 border border-amber-200">
+              <SwapOutlined /> Hết bản in → PDF / Sách thay thế
+            </span>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-xs font-medium bg-rose-50 text-rose-800 border border-rose-200">
+              <WarningOutlined /> Thiếu sách → Báo Thủ thư
+            </span>
+          </div>
+        </div>
+      </Modal>
     </div>
   );
 }
