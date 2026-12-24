@@ -1716,14 +1716,83 @@ async function seedExtraOverdueFines(userMap, bookByIsbn) {
   console.log(`[Seed] Seeded ${created} extra overdue fine records`);
 }
 
+const REAL_SAMPLE_DOCS = {
+  'os-architecture-standard.pdf': {
+    sampleFile: 'os-xv6-riscv.pdf',
+    title: 'xv6: A Simple, Unix-like Teaching Operating System',
+    authors: ['Russ Cox', 'Frans Kaashoek', 'Robert Morris'],
+    category: 'Công nghệ Thông tin',
+    publishYear: 2022,
+    docType: 'TEXTBOOK',
+    keywords: ['Hệ điều hành', 'Operating Systems', 'Unix', 'RISC-V', 'Virtual Memory', 'File System'],
+    description:
+      'Sách học hệ điều hành mã nguồn mở của MIT: tiến trình, bộ nhớ ảo, lập lịch, hệ thống tệp và đồng bộ trong xv6 trên RISC-V. Nguồn mở: https://pdos.csail.mit.edu/6.828/2022/xv6/book-riscv-rev3.pdf',
+    linkedBookIsbn: null,
+  },
+  'modern-software-engineering.pdf': {
+    sampleFile: 'scrum-guide-2020-us.pdf',
+    title: 'The Scrum Guide 2020',
+    authors: ['Ken Schwaber', 'Jeff Sutherland'],
+    category: 'Kỹ thuật Phần mềm',
+    publishYear: 2020,
+    docType: 'TEXTBOOK',
+    keywords: ['Agile', 'Scrum', 'Sprint', 'Product Backlog', 'Quản lý dự án phần mềm'],
+    description:
+      'Hướng dẫn Scrum 2020 chính thức: vai trò, sự kiện, tạo tác và nguyên tắc vận hành nhóm phát triển sản phẩm linh hoạt. Nguồn mở: https://scrumguides.org/docs/scrumguide/v2020/2020-Scrum-Guide-US.pdf',
+    linkedBookIsbn: null,
+  },
+  'distributed-databases.pdf': {
+    sampleFile: 'gaussdb-global.pdf',
+    title: 'GaussDB-Global: A Geographically Distributed Database System',
+    authors: ['Puya Memarzia', 'Huaxin Zhang', 'Kelvin Ho', 'Ronen Grosman', 'Jiang Wang'],
+    category: 'Cơ sở Dữ liệu',
+    publishYear: 2025,
+    docType: 'TEXTBOOK',
+    keywords: ['Cơ sở dữ liệu phân tán', 'Distributed Database', 'Replication', 'Sharding', 'Transaction', 'Consensus'],
+    description:
+      'Bài báo khoa học về kiến trúc cơ sở dữ liệu phân tán toàn cầu GaussDB-Global: nhân bản, đồng thuận, giao dịch phân tán và khả năng sẵn sàng cao. Nguồn mở: https://arxiv.org/pdf/2501.05295',
+    linkedBookIsbn: null,
+  },
+  'ai-rag-systems.pdf': {
+    sampleFile: 'rag-aigc-survey.pdf',
+    title: 'Retrieval-Augmented Generation for AI-Generated Content: A Survey',
+    authors: [
+      'Penghao Zhao', 'Hailin Zhang', 'Qinhan Yu', 'Zhengren Wang', 'Yunteng Geng',
+      'Fangcheng Fu', 'Ling Yang', 'Wentao Zhang', 'Jie Jiang', 'Bin Cui',
+    ],
+    category: 'Trí tuệ Nhân tạo',
+    publishYear: 2024,
+    docType: 'TEXTBOOK',
+    keywords: ['RAG', 'Retrieval-Augmented Generation', 'LLM', 'Embedding', 'Vector Search', 'AI-Generated Content'],
+    description:
+      'Khảo sát toàn diện về Retrieval-Augmented Generation cho nội dung do AI tạo: kiến trúc, truy xuất, đánh giá và ứng dụng. Nguồn mở: https://arxiv.org/pdf/2402.19473',
+    linkedBookIsbn: null,
+  },
+};
+
 async function seedDigitalDocuments(userMap, bookByIsbn) {
   await fs.promises.mkdir(env.storagePdfsDir, { recursive: true });
   const uploader = userMap.get('librarian@smartlib.edu.vn') || userMap.get('admin@smartlib.edu.vn');
   const specs = buildPdfSpecs();
 
-  for (const spec of specs) {
+  for (const baseSpec of specs) {
+    const realSample = REAL_SAMPLE_DOCS[baseSpec.key];
+    const spec = realSample ? { ...baseSpec, ...realSample } : baseSpec;
     const filePath = path.join(env.storagePdfsDir, spec.key);
-    const meta = await generateStructuredPdf(filePath, spec);
+    let meta;
+    if (realSample) {
+      const samplePath = path.join(__dirname, 'samples', 'real', realSample.sampleFile);
+      const pdfBytes = await fs.promises.readFile(samplePath);
+      await fs.promises.writeFile(filePath, pdfBytes);
+      const pdfDoc = await PDFDocument.load(pdfBytes);
+      meta = {
+        fileHashSha256: crypto.createHash('sha256').update(pdfBytes).digest('hex'),
+        fileSizeBytes: pdfBytes.length,
+        pageCount: pdfDoc.getPageCount(),
+      };
+    } else {
+      meta = await generateStructuredPdf(filePath, spec);
+    }
     const linkedBook = spec.linkedBookIsbn ? bookByIsbn.get(spec.linkedBookIsbn) : null;
     const embText = [spec.title, spec.authors.join(' '), spec.category, spec.keywords.join(' '), spec.description].join(' ');
     const embedding = await embedText(embText);
