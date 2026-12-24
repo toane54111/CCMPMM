@@ -858,7 +858,7 @@ export default function AnalyticsDashboardPage() {
                         columns={[
                           {
                             title: 'Sách',
-                            render: (_, r) => `${r.bookTitle}${r.copyCode ? ` (${r.copyCode})` : ''}`,
+                            render: (_, r) => `${r.bookTitle}${r.copyCode ? ' (' + r.copyCode + ')' : ''}`,
                           },
                           {
                             title: 'Lý do',
@@ -871,7 +871,7 @@ export default function AnalyticsDashboardPage() {
                             dataIndex: 'amount',
                             width: 110,
                             align: 'right',
-                            render: (v) => `${(v || 0).toLocaleString('vi-VN')} đ`,
+                            render: (v) => (v || 0).toLocaleString('vi-VN') + ' đ',
                           },
                           {
                             title: 'Ngày tạo',
@@ -931,126 +931,6 @@ export default function AnalyticsDashboardPage() {
                   },
                 ]}
               />
-            </div>
-
-            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
-                  Người đang nợ phạt ({(fineSummary.debtors || []).length})
-                </div>
-                <Table
-                  rowKey="userId"
-                  size="small"
-                  pagination={false}
-                  dataSource={fineSummary.debtors || []}
-                  locale={{ emptyText: 'Không có ai đang nợ phạt' }}
-                  columns={[
-                    {
-                      title: 'Người đọc',
-                      render: (_, rec) => (
-                        <button
-                          type="button"
-                          className="text-left hover:text-indigo-600 cursor-pointer bg-transparent border-0 p-0"
-                          onClick={() => handleOpenProfile(rec.userId)}
-                        >
-                          <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
-                            {rec.fullName}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {rec.studentCode || rec.email || '—'}
-                          </div>
-                        </button>
-                      ),
-                    },
-                    { title: 'Số khoản', dataIndex: 'count', width: 80, align: 'center' },
-                    {
-                      title: 'Còn nợ',
-                      dataIndex: 'totalAmount',
-                      width: 120,
-                      align: 'right',
-                      render: (val) => (
-                        <span className="text-xs font-semibold text-red-600 dark:text-red-400">
-                          {(val || 0).toLocaleString('vi-VN')} đ
-                        </span>
-                      ),
-                    },
-                    {
-                      title: '',
-                      width: 90,
-                      align: 'center',
-                      render: (_, rec) => (
-                        <Button
-                          size="small"
-                          type="link"
-                          className="p-0!"
-                          onClick={() => handleOpenProfile(rec.userId)}
-                        >
-                          Hồ sơ
-                        </Button>
-                      ),
-                    },
-                  ]}
-                />
-              </div>
-
-              <div>
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
-                  Khoản phạt chưa thu ({(fineSummary.unpaidRecords || []).length})
-                </div>
-                <Table
-                  rowKey="_id"
-                  size="small"
-                  pagination={{ pageSize: 5, hideOnSinglePage: true }}
-                  dataSource={fineSummary.unpaidRecords || []}
-                  locale={{ emptyText: 'Không có khoản phạt chưa thu' }}
-                  columns={[
-                    {
-                      title: 'Người nộp',
-                      width: 150,
-                      render: (_, rec) => (
-                        <div>
-                          <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
-                            {rec.user?.fullName || '—'}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {rec.user?.studentCode || rec.user?.email || ''}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      title: 'Sách / Lý do',
-                      render: (_, rec) => (
-                        <div>
-                          <div className="text-xs text-slate-700 dark:text-slate-200 line-clamp-1">
-                            {rec.bookTitle}
-                            {rec.copyCode ? ` (${rec.copyCode})` : ''}
-                          </div>
-                          <div className="text-[11px] text-slate-500">
-                            {REASON_LABELS[rec.reason] || rec.reason}
-                          </div>
-                        </div>
-                      ),
-                    },
-                    {
-                      title: 'Số tiền',
-                      dataIndex: 'amount',
-                      width: 100,
-                      align: 'right',
-                      render: (val) => (
-                        <span className="text-xs font-semibold text-red-600 dark:text-red-400">
-                          {(val || 0).toLocaleString('vi-VN')} đ
-                        </span>
-                      ),
-                    },
-                    {
-                      title: 'Ngày tạo',
-                      dataIndex: 'createdAt',
-                      width: 95,
-                      render: (val) =>
-                        val ? new Date(val).toLocaleDateString('vi-VN') : '—',
-                    },
-                  ]}
-                />
-              </div>
             </div>
 
             <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
