@@ -790,8 +790,8 @@ export default function AnalyticsDashboardPage() {
             className={cardClass}
             title="Sổ phạt"
           >
-            <Row gutter={12} className="mb-4">
-              <Col span={12}>
+            <Row gutter={[12, 12]} className="mb-4">
+              <Col span={24}>
                 <div className={`p-3 rounded-lg border ${redBoxClass}`}>
                   <div
                     className={`text-xs ${
@@ -809,7 +809,7 @@ export default function AnalyticsDashboardPage() {
                   </div>
                 </div>
               </Col>
-              <Col span={12}>
+              <Col span={24}>
                 <div className={`p-3 rounded-lg border ${emeraldBoxClass}`}>
                   <div
                     className={`text-xs ${
