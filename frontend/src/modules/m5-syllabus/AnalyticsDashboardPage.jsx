@@ -140,7 +140,7 @@ export default function AnalyticsDashboardPage() {
   };
   const { user } = useAuth();
   const { isDark } = useThemeMode();
-  const [days, setDays] = useState(14);
+  const [days, setDays] = useState(30);
   const [exportingCsv, setExportingCsv] = useState(false);
 
   const [showNl, setShowNl] = useState(false);
@@ -317,8 +317,8 @@ export default function AnalyticsDashboardPage() {
             onChange={setDays}
             options={[
               { label: '7 ngày', value: 7 },
-              { label: '14 ngày', value: 14 },
               { label: '30 ngày', value: 30 },
+              { label: 'Toàn bộ thời gian', value: 0 },
             ]}
           />
 
@@ -596,7 +596,7 @@ export default function AnalyticsDashboardPage() {
         <Col xs={24} lg={13}>
           <Card
             className={cardClass}
-            title={`Lưu thông Mượn / Trả (${days} ngày gần nhất)`}
+            title={`Lưu thông Mượn / Trả (${days === 0 ? 'toàn bộ thời gian' : `${days} ngày gần nhất`})`}
             extra={
               <Space size="middle" className="text-xs">
                 <span className="inline-flex items-center gap-1">

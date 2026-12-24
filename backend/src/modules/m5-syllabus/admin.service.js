@@ -449,11 +449,18 @@ async function getStaffUserProfile(userId) {
 }
 
 async function getAnalyticsDashboard({ days = 14 } = {}) {
-  const safeDays = Math.min(Math.max(Number(days) || 14, 7), 60);
+  const rawDays = String(days ?? '').trim().toLowerCase();
+  const isAllTime = rawDays === 'all' || rawDays === '0' || Number(days) <= 0 || days === undefined || days === null;
+  const safeDays = isAllTime ? 0 : Math.min(Math.max(Number(days) || 14, 7), 3650);
   const now = new Date();
   const rangeStart = new Date(now);
-  rangeStart.setDate(rangeStart.getDate() - (safeDays - 1));
-  rangeStart.setHours(0, 0, 0, 0);
+  if (isAllTime) {
+    rangeStart.setFullYear(1970, 0, 1);
+    rangeStart.setHours(0, 0, 0, 0);
+  } else {
+    rangeStart.setDate(rangeStart.getDate() - (safeDays - 1));
+    rangeStart.setHours(0, 0, 0, 0);
+  }
 
   const [
     totalUsers,
@@ -491,8 +498,8 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     DigitalDocument.countDocuments({}),
     DigitalDocument.countDocuments({ ingestionStatus: 'READY' }),
     SyllabusAnalysis.countDocuments({}),
-    LoanTicket.find({ borrowedAt: { $gte: rangeStart } }).select('borrowedAt totalItems').lean(),
-    LoanItem.find({ returnedAt: { $gte: rangeStart }, status: 'RETURNED' }).select('returnedAt').lean(),
+    LoanTicket.find(isAllTime ? {} : { borrowedAt: { $gte: rangeStart } }).select('borrowedAt totalItems').lean(),
+    LoanItem.find(isAllTime ? { status: 'RETURNED' } : { returnedAt: { $gte: rangeStart }, status: 'RETURNED' }).select('returnedAt').lean(),
     BookTitle.find({})
       .sort({ borrowCount: -1, totalCopies: -1 })
       .limit(8)
@@ -563,9 +570,31 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
   ]);
 
   // Build loan circulation trend map for every day in range
+  let trendStart = new Date(rangeStart);
+  let trendDays = safeDays;
+  if (isAllTime) {
+    let earliest = null;
+    for (const t of loanTicketsInRange) {
+      const dt = new Date(t.borrowedAt);
+      if (!earliest || dt < earliest) earliest = dt;
+    }
+    for (const r of returnedItemsInRange) {
+      const dt = new Date(r.returnedAt);
+      if (!earliest || dt < earliest) earliest = dt;
+    }
+    if (!earliest) {
+      earliest = new Date(now.getTime() - 29 * 86400000);
+    }
+    trendStart = new Date(earliest);
+    trendStart.setHours(0, 0, 0, 0);
+    trendDays = Math.min(
+      366,
+      Math.max(1, Math.ceil((now.getTime() - trendStart.getTime()) / 86400000) + 1)
+    );
+  }
   const trendMap = new Map();
-  for (let i = 0; i < safeDays; i += 1) {
-    const d = new Date(rangeStart);
+  for (let i = 0; i < trendDays; i += 1) {
+    const d = new Date(trendStart);
     d.setDate(d.getDate() + i);
     const key = formatLocalDate(d);
     trendMap.set(key, { date: key, borrowed: 0, returned: 0 });
