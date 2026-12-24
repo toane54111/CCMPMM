@@ -833,9 +833,107 @@ export default function AnalyticsDashboardPage() {
               Reader thanh toán trực tuyến tại mục Mượn sách; Thủ thư thu tiền mặt tại Quầy POS.
             </div>
 
-            <div className="grid grid-cols-1 xl:grid-cols-2 gap-5 mb-5">
-              <div>
-                <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+            <div className="mb-5">
+              <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
+                Người đang nợ phạt ({(fineSummary.debtors || []).length})
+              </div>
+              <Table
+                rowKey="userId"
+                size="small"
+                pagination={false}
+                dataSource={fineSummary.debtors || []}
+                locale={{ emptyText: 'Không có ai đang nợ phạt' }}
+                expandable={{
+                  expandedRowRender: (rec) => {
+                    const records = (fineSummary.unpaidRecords || []).filter(
+                      (r) => (r.user?._id ? String(r.user._id) : 'unknown') === rec.userId
+                    );
+                    return (
+                      <Table
+                        rowKey="_id"
+                        size="small"
+                        pagination={false}
+                        dataSource={records}
+                        locale={{ emptyText: 'Không có khoản phạt chưa thu' }}
+                        columns={[
+                          {
+                            title: 'Sách',
+                            render: (_, r) => `${r.bookTitle}${r.copyCode ? ` (${r.copyCode})` : ''}`,
+                          },
+                          {
+                            title: 'Lý do',
+                            dataIndex: 'reason',
+                            width: 130,
+                            render: (v) => REASON_LABELS[v] || v,
+                          },
+                          {
+                            title: 'Số tiền',
+                            dataIndex: 'amount',
+                            width: 110,
+                            align: 'right',
+                            render: (v) => `${(v || 0).toLocaleString('vi-VN')} đ`,
+                          },
+                          {
+                            title: 'Ngày tạo',
+                            dataIndex: 'createdAt',
+                            width: 100,
+                            render: (v) => (v ? new Date(v).toLocaleDateString('vi-VN') : '—'),
+                          },
+                        ]}
+                      />
+                    );
+                  },
+                }}
+                columns={[
+                  {
+                    title: 'Người đọc',
+                    render: (_, rec) => (
+                      <button
+                        type="button"
+                        className="text-left hover:text-indigo-600 cursor-pointer bg-transparent border-0 p-0"
+                        onClick={() => handleOpenProfile(rec.userId)}
+                      >
+                        <div className="text-xs font-medium text-slate-800 dark:text-slate-100">
+                          {rec.fullName}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          {rec.studentCode || rec.email || '—'}
+                        </div>
+                      </button>
+                    ),
+                  },
+                  { title: 'Số khoản chưa thu', dataIndex: 'count', width: 140, align: 'center' },
+                  {
+                    title: 'Còn nợ',
+                    dataIndex: 'totalAmount',
+                    width: 130,
+                    align: 'right',
+                    render: (val) => (
+                      <span className="text-xs font-semibold text-red-600 dark:text-red-400">
+                        {(val || 0).toLocaleString('vi-VN')} đ
+                      </span>
+                    ),
+                  },
+                  {
+                    title: '',
+                    width: 90,
+                    align: 'center',
+                    render: (_, rec) => (
+                      <Button
+                        size="small"
+                        type="link"
+                        className="p-0!"
+                        onClick={() => handleOpenProfile(rec.userId)}
+                      >
+                        Hồ sơ
+                      </Button>
+                    ),
+                  },
+                ]}
+              />
+            </div>
+
+            <div className="text-xs font-semibold text-slate-700 dark:text-slate-200 mb-2">
                   Người đang nợ phạt ({(fineSummary.debtors || []).length})
                 </div>
                 <Table
