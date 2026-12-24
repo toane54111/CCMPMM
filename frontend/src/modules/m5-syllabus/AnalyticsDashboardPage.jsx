@@ -421,13 +421,14 @@ export default function AnalyticsDashboardPage() {
         onChange={setActiveTab}
         items={[
           { key: 'circulation', label: 'Mượn / trả' },
-          { key: 'inventory', label: 'Kho & đề xuất mua' },
+          { key: 'inventory', label: 'Kho' },
+          { key: 'purchase', label: 'Đề xuất mua' },
           { key: 'fines', label: 'Sổ phạt' },
         ]}
       />
 
       {/* Quantitative Restock Forecast */}
-      <Row gutter={[16, 16]} style={{ display: activeTab === 'inventory' ? undefined : 'none' }}>
+      <Row gutter={[16, 16]} style={{ display: activeTab === 'purchase' ? undefined : 'none' }}>
         <Col xs={24}>
           <Card
             className={cardClass}
