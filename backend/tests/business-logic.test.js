@@ -35,6 +35,9 @@ const {
   ReadingProgress,
   Notification,
   AuditLog,
+  ShelfItem,
+  Review,
+  SupportTicket,
 } = models;
 
 const createdTestFiles = [];
@@ -1324,4 +1327,350 @@ test('[T16] M1 Personalized Recommendations, AI Metadata Autofill, Missing Metad
     .set('Authorization', `Bearer ${newSv3Token}`)
     .send({ currentPassword: 'NewPass@1234', newPassword: 'Test@1234' });
   assert.equal(restorePwRes.status, 200);
+});
+
+test('[T17] Personal Shelf: login-only privacy, saved favorites, manual notes & no reservation hold', async () => {
+  const guestRes = await request(app).get('/api/v1/shelf');
+  assert.equal(guestRes.status, 401);
+
+  const emptyRes = await request(app)
+    .get('/api/v1/shelf')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(emptyRes.status, 200, JSON.stringify(emptyRes.body));
+  assert.equal(emptyRes.body.data.items.length, 0);
+
+  // Save favorite book
+  const addRes = await request(app)
+    .post('/api/v1/shelf')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ itemType: 'BOOK', targetId: String(ctx.books.osOut._id) });
+  assert.equal(addRes.status, 201, JSON.stringify(addRes.body));
+  const shelfItemId = addRes.body.data._id;
+  assert.equal(addRes.body.data.target.available, true);
+  assert.equal(addRes.body.data.status, undefined, 'Shelf must not store manual reading status');
+  assert.equal(addRes.body.data.isFavorite, undefined, 'Shelf membership itself is favorite');
+
+  // Duplicate save does not create another item
+  await request(app)
+    .post('/api/v1/shelf')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ itemType: 'BOOK', targetId: String(ctx.books.osOut._id) });
+  const dupListRes = await request(app)
+    .get('/api/v1/shelf')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(dupListRes.body.data.items.length, 1);
+
+  // Privacy: sv2 cannot see or delete sv1 shelf item
+  const sv2ShelfRes = await request(app)
+    .get('/api/v1/shelf')
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`);
+  assert.equal(sv2ShelfRes.body.data.items.length, 0);
+
+  const crossDeleteRes = await request(app)
+    .delete(`/api/v1/shelf/${shelfItemId}`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`);
+  assert.equal(crossDeleteRes.status, 404);
+  assert.equal(crossDeleteRes.body.errorCode, 'SHELF_ITEM_NOT_FOUND');
+
+  // Manual note
+  const noteRes = await request(app)
+    .post(`/api/v1/shelf/${shelfItemId}/notes`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ text: 'Ghi chú ôn thi chương 1' });
+  assert.equal(noteRes.status, 201);
+  assert.equal(noteRes.body.data.notes.length, 1);
+  assert.equal(noteRes.body.data.notes[0].text, 'Ghi chú ôn thi chương 1');
+  const noteId = noteRes.body.data.notes[0]._id;
+
+  // Quick-note endpoint for highlight/AI duplication must be removed
+  const removedQuickNote = await request(app)
+    .post('/api/v1/shelf/quick-note')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      itemType: 'DOCUMENT',
+      targetId: String(ctx.docs.osDoc._id),
+      text: 'Trích dẫn trùng lặp',
+      source: 'HIGHLIGHT',
+    });
+  assert.equal(removedQuickNote.status, 404);
+
+  // Saved favorite is NOT a reservation/hold and does not change inventory
+  const bookAfter = await BookTitle.findById(ctx.books.osOut._id).lean();
+  assert.equal(bookAfter.availableCopies, 0, 'Shelf favorite must not change inventory');
+
+  // Delete note + item
+  const delNoteRes = await request(app)
+    .delete(`/api/v1/shelf/${shelfItemId}/notes/${noteId}`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(delNoteRes.status, 200);
+  assert.equal(delNoteRes.body.data.notes.length, 0);
+
+  const delRes = await request(app)
+    .delete(`/api/v1/shelf/${shelfItemId}`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(delRes.status, 200);
+  assert.equal(await ShelfItem.countDocuments({ userId: ctx.users.sv1._id }), 0);
+});
+
+test('[T18] Reader Reviews & Support Tickets: 1 review/user/target, public visibility, moderation, ticket workflow & no auto-lock', async () => {
+  const targetBook = String(ctx.books.osOut._id);
+
+  // Public list starts empty
+  const initialRes = await request(app).get(
+    `/api/v1/reviews?itemType=BOOK&targetId=${targetBook}`
+  );
+  assert.equal(initialRes.status, 200);
+  assert.equal(initialRes.body.data.summary.total, 0);
+
+  // sv1 creates review
+  const r1 = await request(app)
+    .post('/api/v1/reviews')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ itemType: 'BOOK', targetId: targetBook, rating: 5, comment: 'Tài liệu rất hay' });
+  assert.equal(r1.status, 201, JSON.stringify(r1.body));
+  assert.equal(r1.body.data.updated, false);
+
+  // sv2 creates review
+  const r2 = await request(app)
+    .post('/api/v1/reviews')
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`)
+    .send({ itemType: 'BOOK', targetId: targetBook, rating: 4, comment: 'Nội dung tốt' });
+  assert.equal(r2.status, 201, JSON.stringify(r2.body));
+  const sv2ReviewId = r2.body.data.review._id;
+
+  // sv1 edits own review -> still 1 per user, average recalculated
+  const r1Edit = await request(app)
+    .post('/api/v1/reviews')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({ itemType: 'BOOK', targetId: targetBook, rating: 3, comment: 'Cập nhật nhận xét' });
+  assert.equal(r1Edit.status, 200);
+  assert.equal(r1Edit.body.data.updated, true);
+  assert.equal(await Review.countDocuments({ userId: ctx.users.sv1._id, targetKey: `BOOK:${targetBook}` }), 1);
+
+  // Guest sees public reviews (no email/studentCode) + average
+  const guestView = await request(app).get(
+    `/api/v1/reviews?itemType=BOOK&targetId=${targetBook}`
+  );
+  assert.equal(guestView.status, 200);
+  assert.equal(guestView.body.data.summary.total, 2);
+  assert.equal(guestView.body.data.summary.averageRating, 3.5);
+  assert.equal(guestView.body.data.items.length, 2);
+  for (const item of guestView.body.data.items) {
+    assert.ok(item.author?.fullName);
+    assert.equal(item.author.email, undefined);
+    assert.equal(item.author.studentCode, undefined);
+  }
+
+  // Logged-in sv1 gets own review
+  const sv1View = await request(app)
+    .get(`/api/v1/reviews?itemType=BOOK&targetId=${targetBook}`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(sv1View.body.data.myReview.rating, 3);
+
+  // Only staff can access moderation; reader blocked
+  const readerStaffRes = await request(app)
+    .get('/api/v1/staff/reviews')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(readerStaffRes.status, 403);
+
+  // Librarian hides sv2 review
+  const hideRes = await request(app)
+    .patch(`/api/v1/staff/reviews/${sv2ReviewId}/hide`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ hidden: true, reason: 'Nội dung không phù hợp' });
+  assert.equal(hideRes.status, 200, JSON.stringify(hideRes.body));
+  assert.equal(hideRes.body.data.isHidden, true);
+
+  // Public no longer sees hidden review; sv2 still sees own review with hidden flag
+  const afterHide = await request(app).get(
+    `/api/v1/reviews?itemType=BOOK&targetId=${targetBook}`
+  );
+  assert.equal(afterHide.body.data.summary.total, 1);
+  assert.equal(afterHide.body.data.items.length, 1);
+  assert.ok(!afterHide.body.data.items.some((r) => r._id === sv2ReviewId));
+
+  const sv2AfterHide = await request(app)
+    .get(`/api/v1/reviews?itemType=BOOK&targetId=${targetBook}`)
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`);
+  assert.equal(sv2AfterHide.body.data.myReview.isHidden, true);
+
+  const auditHide = await AuditLog.findOne({ action: 'REVIEW_HIDE', targetId: sv2ReviewId }).lean();
+  assert.ok(auditHide, 'Review hide must be recorded in AuditLog');
+
+  // Create error report ticket for a digital document
+  const ticketRes = await request(app)
+    .post('/api/v1/support-tickets')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
+    .send({
+      type: 'ERROR',
+      title: 'Trang PDF bị mờ',
+      description: 'Trang 7 hiển thị mờ, khó đọc nội dung.',
+      itemType: 'DOCUMENT',
+      targetId: String(ctx.docs.osDoc._id),
+    });
+  assert.equal(ticketRes.status, 201, JSON.stringify(ticketRes.body));
+  assert.equal(ticketRes.body.data.status, 'NEW');
+  assert.ok(ticketRes.body.data.ticketCode.startsWith('SP-'));
+  const ticketId = ticketRes.body.data._id;
+
+  // Reader sees own tickets only; reader cannot access staff list
+  const myTickets = await request(app)
+    .get('/api/v1/support-tickets/my')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(myTickets.status, 200);
+  assert.equal(myTickets.body.data.items.length, 1);
+
+  const sv2Tickets = await request(app)
+    .get('/api/v1/support-tickets/my')
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`);
+  assert.equal(sv2Tickets.body.data.items.length, 0);
+
+  const readerStaffTickets = await request(app)
+    .get('/api/v1/support-tickets')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(readerStaffTickets.status, 403);
+
+  // Librarian processes ticket: NEW -> IN_PROGRESS -> RESOLVED; backward blocked
+  const staffList = await request(app)
+    .get('/api/v1/support-tickets')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`);
+  assert.equal(staffList.status, 200);
+  assert.ok(staffList.body.data.items.some((t) => t._id === ticketId));
+
+  const inProgressRes = await request(app)
+    .patch(`/api/v1/support-tickets/${ticketId}/status`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ status: 'IN_PROGRESS', resolutionNote: 'Đang kiểm tra lại file PDF' });
+  assert.equal(inProgressRes.status, 200, JSON.stringify(inProgressRes.body));
+  assert.equal(inProgressRes.body.data.status, 'IN_PROGRESS');
+
+  const backwardRes = await request(app)
+    .patch(`/api/v1/support-tickets/${ticketId}/status`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ status: 'NEW' });
+  assert.equal(backwardRes.status, 400);
+  assert.equal(backwardRes.body.errorCode, 'INVALID_TICKET_STATUS_TRANSITION');
+
+  const resolvedRes = await request(app)
+    .patch(`/api/v1/support-tickets/${ticketId}/status`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ status: 'RESOLVED', resolutionNote: 'Đã render lại trang 7, bạn đọc tải lại trang.' });
+  assert.equal(resolvedRes.status, 200);
+  assert.equal(resolvedRes.body.data.status, 'RESOLVED');
+  assert.ok(resolvedRes.body.data.resolvedAt);
+
+  // Reader sees resolution note
+  const afterResolve = await request(app)
+    .get('/api/v1/support-tickets/my')
+    .set('Authorization', `Bearer ${ctx.tokens.sv1}`);
+  assert.equal(afterResolve.body.data.items[0].resolutionNote, 'Đã render lại trang 7, bạn đọc tải lại trang.');
+
+  // Error report must NOT auto-lock the document
+  const docAfterTicket = await DigitalDocument.findById(ctx.docs.osDoc._id).lean();
+  assert.equal(docAfterTicket.isRevoked, false, 'Error report must not auto-revoke document');
+  assert.equal(docAfterTicket.isArchived, false, 'Error report must not auto-archive document');
+
+  const auditTicket = await AuditLog.findOne({
+    action: 'TICKET_STATUS_UPDATE',
+    targetId: ticketId,
+  }).lean();
+  assert.ok(auditTicket, 'Ticket status update must be recorded in AuditLog');
+  const ticketDoc = await SupportTicket.findById(ticketId).lean();
+  assert.equal(ticketDoc.handledById?.toString(), ctx.users.librarian._id.toString());
+  // Optional illustration image + optional related document (neither is required)
+  const pngBuffer = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+    'base64'
+  );
+  const attachRes = await request(app)
+    .post('/api/v1/support-tickets')
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`)
+    .field('type', 'ERROR')
+    .field('title', 'Ảnh minh họa lỗi hiển thị')
+    .field('description', 'Trang bị lỗi, mình gửi kèm ảnh minh họa.')
+    .attach('attachment', pngBuffer, { filename: 'loi.png', contentType: 'image/png' });
+  assert.equal(attachRes.status, 201, JSON.stringify(attachRes.body));
+  assert.equal(attachRes.body.data.itemType, null);
+  assert.equal(attachRes.body.data.relatedLabel, '');
+  assert.ok(
+    String(attachRes.body.data.attachment?.dataUrl || '').startsWith('data:image/png;base64,'),
+    'Expected optional image attachment as data URL'
+  );
+  assert.equal(attachRes.body.data.attachment.fileName, 'loi.png');
+
+  const plainTicketRes = await request(app)
+    .post('/api/v1/support-tickets')
+    .set('Authorization', `Bearer ${ctx.tokens.sv2}`)
+    .send({
+      type: 'SUPPORT',
+      title: 'Hỏi giờ mở cửa thư viện',
+      description: 'Thư viện mở cửa đến mấy giờ ạ?',
+    });
+  assert.equal(plainTicketRes.status, 201, JSON.stringify(plainTicketRes.body));
+  assert.equal(plainTicketRes.body.data.attachment, null);
+  assert.equal(plainTicketRes.body.data.itemType, null);
+});
+
+
+test('[T19] Admin Audit Log: admin-only access, book/policy actions logged, append-only (no update/delete)', async () => {
+  // Librarian cannot read admin audit log
+  const libRes = await request(app)
+    .get('/api/v1/admin/audit-logs')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`);
+  assert.equal(libRes.status, 403);
+
+  // Book create/update must be logged
+  const createBookRes = await request(app)
+    .post('/api/v1/books')
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({
+      title: 'Sách Kiểm Thử Nhật Ký Hệ Thống',
+      authors: ['Nhóm Kiểm Thử'],
+      category: 'Công nghệ phần mềm',
+      description: 'Đầu sách dùng để kiểm thử ghi nhật ký thao tác quản trị.',
+    });
+  assert.equal(createBookRes.status, 201, JSON.stringify(createBookRes.body));
+  const newBookId = createBookRes.body.data._id;
+
+  const updateBookRes = await request(app)
+    .put(`/api/v1/books/${newBookId}`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
+    .send({ publisher: 'NXB Kiểm Thử' });
+  assert.equal(updateBookRes.status, 200, JSON.stringify(updateBookRes.body));
+
+  const createLog = await AuditLog.findOne({
+    action: 'BOOK_CREATE',
+    targetId: newBookId,
+  }).lean();
+  assert.ok(createLog, 'BOOK_CREATE must be logged');
+  assert.equal(createLog.actorId.toString(), ctx.users.librarian._id.toString());
+
+  const updateLog = await AuditLog.findOne({
+    action: 'BOOK_UPDATE',
+    targetId: newBookId,
+  }).lean();
+  assert.ok(updateLog, 'BOOK_UPDATE must be logged');
+
+  // Admin sees audit logs + filters
+  const adminRes = await request(app)
+    .get('/api/v1/admin/audit-logs?action=BOOK_CREATE&limit=50')
+    .set('Authorization', `Bearer ${ctx.tokens.admin}`);
+  assert.equal(adminRes.status, 200, JSON.stringify(adminRes.body));
+  assert.ok(adminRes.body.data.items.some((log) => log.action === 'BOOK_CREATE'));
+  assert.ok(Array.isArray(adminRes.body.data.availableActions));
+
+  // Append-only: update/delete are rejected at model level
+  const anyLog = await AuditLog.findOne({}).lean();
+  assert.ok(anyLog);
+  await assert.rejects(
+    () => AuditLog.updateOne({ _id: anyLog._id }, { $set: { action: 'TAMPERED' } }),
+    /chỉ ghi thêm|append-only/i
+  );
+  await assert.rejects(
+    () => AuditLog.deleteOne({ _id: anyLog._id }),
+    /chỉ ghi thêm|append-only/i
+  );
+  const stillThere = await AuditLog.findById(anyLog._id).lean();
+  assert.ok(stillThere, 'Audit log entry must remain after rejected delete');
+  assert.equal(stillThere.action, anyLog.action, 'Audit log action must remain unchanged');
 });
