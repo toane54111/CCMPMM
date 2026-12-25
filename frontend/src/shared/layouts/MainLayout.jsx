@@ -22,10 +22,12 @@ import {
   BookOutlined,
   CalendarOutlined,
   CompassOutlined,
+  CustomerServiceOutlined,
   DatabaseOutlined,
   EyeOutlined,
   FilePdfOutlined,
   FileSearchOutlined,
+  HeartOutlined,
   LoginOutlined,
   LogoutOutlined,
   MenuFoldOutlined,
@@ -106,6 +108,16 @@ export default function MainLayout({ children }) {
         icon: <FileSearchOutlined />,
         label: <Link to="/syllabus">Gợi ý theo đề cương của bạn</Link>,
       },
+      {
+        key: '/shelf',
+        icon: <HeartOutlined />,
+        label: <Link to="/shelf">Tủ sách cá nhân</Link>,
+      },
+      {
+        key: '/support',
+        icon: <CustomerServiceOutlined />,
+        label: <Link to="/support">Hỗ trợ & Phản hồi</Link>,
+      },
     ];
 
     const libraryOpsItems = [
@@ -118,6 +130,11 @@ export default function MainLayout({ children }) {
         key: '/librarian/inventory',
         icon: <DatabaseOutlined />,
         label: <Link to="/librarian/inventory">Quản lý kho sách</Link>,
+      },
+      {
+        key: '/staff/feedback',
+        icon: <CustomerServiceOutlined />,
+        label: <Link to="/staff/feedback">Phản hồi & Hỗ trợ</Link>,
       },
     ];
 
@@ -140,6 +157,11 @@ export default function MainLayout({ children }) {
           key: '/admin/users',
           icon: <TeamOutlined />,
           label: <Link to="/admin/users">Quản lý Người dùng</Link>,
+        },
+        {
+          key: '/staff/feedback',
+          icon: <CustomerServiceOutlined />,
+          label: <Link to="/staff/feedback">Phản hồi & Hỗ trợ</Link>,
         },
         {
           key: '/admin/audit-logs',

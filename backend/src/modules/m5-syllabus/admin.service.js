@@ -1222,6 +1222,9 @@ const EXPORT_AUDIT_ACTION_VI = {
   USER_STATUS_CHANGE: 'Cập nhật tài khoản / thẻ',
   BOOK_CREATE: 'Thêm đầu sách mới',
   BOOK_UPDATE: 'Chỉnh sửa đầu sách',
+  REVIEW_HIDE: 'Ẩn đánh giá tài liệu',
+  REVIEW_UNHIDE: 'Hiển thị lại đánh giá',
+  TICKET_STATUS_UPDATE: 'Xử lý yêu cầu hỗ trợ',
   DOC_UPLOAD: 'Tải lên tài liệu số',
   DOC_CREATE: 'Tải lên tài liệu số',
   DOC_UPDATE: 'Cập nhật / phân quyền tài liệu',
@@ -1249,6 +1252,9 @@ const EXPORT_TARGET_TYPE_VI = {
   LoanItem: 'Chi tiết mượn',
   FineLedger: 'Sổ phạt',
   Analytics: 'Báo cáo thống kê',
+  Review: 'Đánh giá tài liệu',
+  SupportTicket: 'Yêu cầu hỗ trợ',
+  ShelfItem: 'Tủ sách cá nhân',
 };
 
 const EXPORT_SHEET_NAMES = {

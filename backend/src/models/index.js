@@ -13,6 +13,9 @@ const AiReadingSession = require('./aiReadingSession.model');
 const SyllabusAnalysis = require('./syllabusAnalysis.model');
 const Notification = require('./notification.model');
 const AuditLog = require('./auditLog.model');
+const ShelfItem = require('./shelfItem.model');
+const Review = require('./review.model');
+const SupportTicket = require('./supportTicket.model');
 
 module.exports = {
   User,
@@ -30,4 +33,7 @@ module.exports = {
   SyllabusAnalysis,
   Notification,
   AuditLog,
+  ShelfItem,
+  Review,
+  SupportTicket,
 };

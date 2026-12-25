@@ -21,12 +21,18 @@ import {
   ClockCircleOutlined,
   EnvironmentOutlined,
   FilePdfOutlined,
+  FlagOutlined,
+  HeartFilled,
+  HeartOutlined,
   SafetyCertificateOutlined,
   SearchOutlined,
 } from '@ant-design/icons';
 import dayjs from 'dayjs';
 import axiosClient from '../../shared/api/axiosClient';
+import { useAuth } from '../../shared/context/AuthContext';
+import { addToShelf, deleteShelfItem, lookupShelf } from '../../shared/api/engagementApi';
 import BookCoverArt, { BOOK_TYPE_LABELS } from '../../shared/components/BookCoverArt';
+import ReviewSection from '../../shared/components/ReviewSection';
 
 const { Title, Text, Paragraph } = Typography;
 
@@ -49,12 +55,15 @@ const CONDITION_LABELS = {
 export default function BookDetailPage() {
   const { id } = useParams();
   const navigate = useNavigate();
+  const { user, isAuthenticated } = useAuth();
 
   const [detail, setDetail] = useState(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [copySearch, setCopySearch] = useState('');
   const [copyStatusFilter, setCopyStatusFilter] = useState('ALL');
+  const [shelfItem, setShelfItem] = useState(null);
+  const [shelfBusy, setShelfBusy] = useState(false);
 
   const loadDetail = useCallback(async () => {
     setLoading(true);
@@ -71,6 +80,45 @@ export default function BookDetailPage() {
   useEffect(() => {
     loadDetail();
   }, [loadDetail]);
+
+  useEffect(() => {
+    let active = true;
+    if (!isAuthenticated || user?.role !== 'READER') {
+      setShelfItem(null);
+      return undefined;
+    }
+    lookupShelf({ itemType: 'BOOK', targetId: id })
+      .then((item) => {
+        if (active) setShelfItem(item);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [id, isAuthenticated, user?.role]);
+
+  const handleToggleShelf = async () => {
+    if (!isAuthenticated || user?.role !== 'READER') {
+      message.info('Vui lòng đăng nhập bằng tài khoản bạn đọc để lưu vào tủ sách cá nhân');
+      return;
+    }
+    setShelfBusy(true);
+    try {
+      if (!shelfItem) {
+        const item = await addToShelf({ itemType: 'BOOK', targetId: id });
+        setShelfItem(item);
+        message.success('Đã lưu vào tủ sách cá nhân');
+      } else {
+        await deleteShelfItem(shelfItem._id);
+        setShelfItem(null);
+        message.success('Đã xóa khỏi tủ sách cá nhân');
+      }
+    } catch (err) {
+      message.error(err.message || 'Không thể cập nhật tủ sách cá nhân');
+    } finally {
+      setShelfBusy(false);
+    }
+  };
 
   if (loading) {
     return (
@@ -212,10 +260,45 @@ export default function BookDetailPage() {
                 <Title level={3} className="mt-0! mb-2!">
                   {book.title}
                 </Title>
-                <Text className="block mb-5 text-sm text-slate-600 dark:text-slate-300">
+                <Text className="block mb-3 text-sm text-slate-600 dark:text-slate-300">
                   Tác giả:{' '}
                   <Text strong>{(book.authors || []).join(', ') || 'Chưa rõ'}</Text>
                 </Text>
+
+                <Space wrap size={8} className="mb-5">
+                  <Button
+                    type={shelfItem ? 'default' : 'primary'}
+                    ghost={!shelfItem}
+                    loading={shelfBusy}
+                    icon={
+                      shelfItem ? (
+                        <HeartFilled className="text-rose-500" />
+                      ) : (
+                        <HeartOutlined />
+                      )
+                    }
+                    onClick={handleToggleShelf}
+                  >
+                    {shelfItem ? 'Đã lưu' : 'Lưu vào tủ sách'}
+                  </Button>
+                  {shelfItem && (
+                    <Link to="/shelf">
+                      <Button>Mở tủ sách</Button>
+                    </Link>
+                  )}
+                  <Button
+                    icon={<FlagOutlined />}
+                    onClick={() =>
+                      navigate(
+                        `/support?type=ERROR&itemType=BOOK&targetId=${id}&title=${encodeURIComponent(
+                          book.title || ''
+                        )}`
+                      )
+                    }
+                  >
+                    Báo lỗi tài liệu
+                  </Button>
+                </Space>
 
                 <Descriptions
                   size="small"
@@ -440,6 +523,8 @@ export default function BookDetailPage() {
           </Card>
         </div>
       </div>
+
+      <ReviewSection itemType="BOOK" targetId={id} />
     </div>
   );
 }

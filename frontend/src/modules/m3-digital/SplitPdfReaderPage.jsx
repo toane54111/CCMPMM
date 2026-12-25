@@ -9,6 +9,7 @@ import {
   Empty,
   InputNumber,
   List,
+  Modal,
   Select,
   Space,
   Spin,
@@ -26,6 +27,9 @@ import {
   CompressOutlined,
   EyeOutlined,
   FileOutlined,
+  FlagOutlined,
+  HeartFilled,
+  HeartOutlined,
   HighlightOutlined,
   LeftOutlined,
   LockOutlined,
@@ -36,6 +40,7 @@ import {
   PushpinOutlined,
   RightOutlined,
   RobotOutlined,
+  StarOutlined,
   ZoomInOutlined,
   ZoomOutOutlined,
 } from '@ant-design/icons';
@@ -43,6 +48,12 @@ import PdfPageSlot from './PdfPageSlot';
 import { useAuth } from '../../shared/context/AuthContext';
 import { useSocket } from '../../shared/context/SocketContext';
 import { usePdfReaderBridge } from '../../shared/context/PdfReaderBridgeContext';
+import {
+  addToShelf,
+  deleteShelfItem,
+  lookupShelf,
+} from '../../shared/api/engagementApi';
+import ReviewSection from '../../shared/components/ReviewSection';
 import {
   getDigitalDoc,
   getDocumentVersions,
@@ -99,6 +110,9 @@ export default function SplitPdfReaderPage() {
   const [previewOnlyMode, setPreviewOnlyMode] = useState(false);
   const [watermarkTime, setWatermarkTime] = useState(() => dayjs().format('YYYY-MM-DD HH:mm'));
   const [selectionPopup, setSelectionPopup] = useState(null);
+  const [shelfItem, setShelfItem] = useState(null);
+  const [shelfBusy, setShelfBusy] = useState(false);
+  const [reviewModalOpen, setReviewModalOpen] = useState(false);
 
   const pdfScrollRef = useRef(null);
   const pageBoxRef = useRef(null);
@@ -467,6 +481,47 @@ export default function SplitPdfReaderPage() {
     message.success(`Đã gửi đoạn văn trang ${selectionPopup.pageNumber} sang Trợ lý AI`);
   };
 
+  useEffect(() => {
+    let active = true;
+    if (!token || user?.role !== 'READER' || !doc?._id) {
+      setShelfItem(null);
+      return undefined;
+    }
+    lookupShelf({ itemType: 'DOCUMENT', targetId: doc._id })
+      .then((item) => {
+        if (active) setShelfItem(item);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [doc?._id, token, user?.role]);
+
+  const handleToggleShelf = async () => {
+    if (!token || !user) {
+      message.info('Vui lòng đăng nhập bằng tài khoản bạn đọc để lưu vào tủ sách cá nhân');
+      return;
+    }
+    if (user.role !== 'READER') return;
+    if (!doc?._id) return;
+    setShelfBusy(true);
+    try {
+      if (!shelfItem) {
+        const item = await addToShelf({ itemType: 'DOCUMENT', targetId: doc._id });
+        setShelfItem(item);
+        message.success('Đã lưu tài liệu vào tủ sách cá nhân');
+      } else {
+        await deleteShelfItem(shelfItem._id);
+        setShelfItem(null);
+        message.success('Đã xóa tài liệu khỏi tủ sách cá nhân');
+      }
+    } catch (err) {
+      message.error(err.message || 'Không thể cập nhật tủ sách cá nhân');
+    } finally {
+      setShelfBusy(false);
+    }
+  };
+
   const watermarkText = useMemo(() => {
     const fullName = user?.fullName || 'Độc giả SmartLib';
     const studentCode = user?.studentCode || user?.email || 'Khách';
@@ -673,6 +728,51 @@ export default function SplitPdfReaderPage() {
                   </Button>
                 </Link>
               </Tooltip>
+            )}
+
+            {!isGuest && user?.role === 'READER' && (
+              <>
+                <Tooltip
+                  title={shelfItem ? 'Đã lưu — bấm để xóa khỏi tủ sách' : 'Lưu vào tủ sách cá nhân'}
+                >
+                  <Button
+                    size="small"
+                    type={shelfItem ? 'default' : 'primary'}
+                    ghost={!shelfItem}
+                    loading={shelfBusy}
+                    icon={
+                      shelfItem ? (
+                        <HeartFilled className="text-rose-500" />
+                      ) : (
+                        <HeartOutlined />
+                      )
+                    }
+                    onClick={handleToggleShelf}
+                  >
+                    {shelfItem ? 'Đã lưu' : 'Lưu vào tủ sách'}
+                  </Button>
+                </Tooltip>
+                <Button
+                  size="small"
+                  icon={<StarOutlined />}
+                  onClick={() => setReviewModalOpen(true)}
+                >
+                  Đánh giá
+                </Button>
+                <Button
+                  size="small"
+                  icon={<FlagOutlined />}
+                  onClick={() =>
+                    navigate(
+                      `/support?type=ERROR&itemType=DOCUMENT&targetId=${doc._id}&title=${encodeURIComponent(
+                        doc.title || ''
+                      )}`
+                    )
+                  }
+                >
+                  Báo lỗi
+                </Button>
+              </>
             )}
 
             {isGuest && (
@@ -1038,6 +1138,19 @@ export default function SplitPdfReaderPage() {
           )}
         </div>
       </div>
+
+      {!isGuest && user?.role === 'READER' && (
+        <Modal
+          open={reviewModalOpen}
+          onCancel={() => setReviewModalOpen(false)}
+          footer={null}
+          title="Đánh giá tài liệu"
+          width={720}
+          destroyOnClose
+        >
+          <ReviewSection itemType="DOCUMENT" targetId={doc._id} />
+        </Modal>
+      )}
     </div>
   );
 }

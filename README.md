@@ -6,7 +6,7 @@
 
 ## Kiến trúc & Công nghệ
 - **Frontend**: React 18 (Vite), Ant Design 5, TailwindCSS, Giao diện Sáng/Tối đồng bộ (`ThemeContext` — Light/Dark Mode), TanStack Query, Socket.IO Client, `react-pdf` (`pdfjs-dist`), `qrcode.react`, `html5-qrcode`.
-- **Backend**: Node.js (CommonJS), Express.js, Mongoose 8 (**19 Mongoose models**, bao gồm `AuditLog` và dịch vụ kiểm toán `audit.service.js`), Zod, Socket.IO, `node-cron`, `multer`, `pdfjs-dist`, `pdf-lib`, `mammoth`, `@google/genai`.
+- **Backend**: Node.js (CommonJS), Express.js, Mongoose 8 (**22 Mongoose models**, bao gồm `AuditLog`, `ShelfItem`, `Review`, `SupportTicket` và dịch vụ kiểm toán `audit.service.js`), Zod, Socket.IO, `node-cron`, `multer`, `pdfjs-dist`, `pdf-lib`, `mammoth`, `@google/genai`.
 - **Database**: MongoDB (**15 thực thể**, tương thích cả **Standalone** `mongodb://127.0.0.1:27017/smartlib_ck` và **MongoDB Atlas / Replica Set** thông qua `withSafeTransaction` + Unique Partial Indexes + Hybrid Cosine/BM25 Engine).
 
 ---
@@ -16,6 +16,7 @@
 2. **M3 — Kho Tài liệu số & Trình đọc Trực tuyến (chống tải xuống)**: Chống trùng SHA-256, Metadata mở rộng (`ISBN`, `NXB`, `Ngôn ngữ`), quản lý phiên bản không phá hủy (`v+1`, giữ nguyên tiến độ đọc cũ), **chỉ phục vụ ảnh trang JPEG render từ PDF phía máy chủ kèm watermark động (họ tên + mã người đọc + thời gian)** — không có endpoint tải hoặc trả file PDF gốc; phân quyền 2 cấp (`PUBLIC_PREVIEW`, `STREAM_ONLY`) kết hợp phân quyền theo vai trò/khoa/thời hạn & thu hồi tức thì (`isRevoked`), phát hiện PDF bản scan ít chữ (`qualityDiagnostics`), giới hạn tần suất tải ảnh trang & nhật ký truy cập (`AuditLog`), liên kết sách giấy - bản số, Split-Screen PDF Bridge (`goToPdfPage`) và Modal Đối chiếu Đa tài liệu bằng AI (`POST /ai-reader/compare`).
 4. **M4 — AI Trợ lý Đọc hiểu & Trích dẫn Số trang (RAG)**: Bóc tách chuẩn `pdfPageNumber` vật lý (khắc phục lệch mục lục La Mã), giải thích thích ứng 3 trình độ (`Cơ bản / Trung cấp / Chuyên sâu`), điểm độ tin cậy trích dẫn (`confidenceLevel` / `confidenceScore`), phản hồi chất lượng câu trả lời 👍/👎 (`POST /ai-reader/:docId/feedback`), hỏi đáp kèm trích dẫn nhảy đúng trang & từ chối ngoài phạm vi, tóm tắt chương có cache & tóm tắt toàn sách kèm xuất ghi chú `.md`, tạo Quiz trắc nghiệm sửa sai theo trang và Tab Flashcard tương tác gắn trang PDF.
 3. **M5 — AI Gợi ý Sách từ Đề cương & Phân hệ Thủ thư/Thống kê**: Bóc tách đề cương `.pdf`/`.docx`/`.txt`, đối chiếu đa tầng kho thư viện (còn kệ / ngày dự kiến trả / bản PDF số / sách thay thế), dự báo số lượng sách cần mua bổ sung theo công thức định lượng (`0.5×Miss + Cao tải`), tra cứu số liệu bằng ngôn ngữ tự nhiên an toàn (`POST /admin/analytics/natural-query`), thống kê chất lượng Trợ lý AI (`aiQualityStats`), xuất báo cáo `.CSV` chuẩn UTF-8 BOM, cấu hình `SystemPolicy` động & Dashboard điều hành.
+5. **Bổ sung trải nghiệm bạn đọc & kiểm soát vận hành**: **Tủ sách cá nhân** (lưu tài liệu yêu thích và ghi chú cá nhân; chỉ chủ tài khoản xem, không phải đặt giữ), **Đánh giá tài liệu & Hỗ trợ bạn đọc** (1 đánh giá/bạn đọc/tài liệu, kiểm duyệt ẩn/hiện; báo lỗi và ticket trạng thái *Mới → Đang xử lý → Đã xử lý*, không tự khóa tài liệu; tùy chọn chọn tài liệu liên quan và đính kèm 1 ảnh minh họa ≤ 2MB), **Nhật ký kiểm toán Admin** (chỉ ghi thêm, không sửa/xóa; ghi thao tác sách/chính sách/tài khoản/kiểm duyệt/ticket; chỉ Admin xem).
 
 ---
 
@@ -121,18 +122,21 @@ Lệnh này **an toàn khi chạy lại nhiều lần (idempotent)** và sẽ t�
 
 ---
 
-## Chạy Bộ Test Tự động (11 Bẫy & Kịch bản Nghiệp vụ Lõi `[T2]`–`[T5]`, `[T10]`–`[T16]`)
+## Chạy Bộ Test Tự động (14 Bẫy & Kịch bản Nghiệp vụ Lõi `[T2]`–`[T5]`, `[T10]`–`[T19]`)
 Tại thư mục `backend/`, chạy:
 ```bash
 npm test
 ```
-Lệnh này chạy `node --test tests/business-logic.test.js` với `supertest` kiểm tra tự động trọn vẹn **11 bẫy & kịch bản nghiệp vụ lõi (`11/11 pass`)**:
+Lệnh này chạy `node --test tests/business-logic.test.js` với `supertest` kiểm tra tự động trọn vẹn **14 bẫy & kịch bản nghiệp vụ lõi** (11 kịch bản `[T2]`–`[T5]`, `[T10]`–`[T16]` và 3 kịch bản mới `[T17]`–`[T19]`):
 - **`[T2]`–`[T5]` (M1 — Mượn/Trả & Sổ phạt)**: Chặn mượn trùng đầu sách, `REFERENCE_ONLY`, quá quota, nợ quá hạn/vượt trần phạt (`[T2]`); thẻ QR động 60s chống giả mạo/hết hạn (`[T3]`); trả lẻ không cần QR sinh viên, tính phạt trừ Chủ nhật & ngày lễ kèm trần phạt `fineCapPercent` & thanh toán `FineLedger`/VietQR (`[T4]`); chặn gia hạn khi hết lượt hoặc quá hạn (`[T5]`).
 - **`[T10]`–`[T12]` (M3, M4, M5 — Cốt lõi Tài liệu số & AI)**: Chỉ trả ảnh trang JPEG có watermark (không còn endpoint `/stream` hay `/download`), chặn vượt giới hạn trang `PUBLIC_PREVIEW`, bắt đăng nhập với `STREAM_ONLY` & chống trùng SHA-256 (`[T10]`); AI RAG trích dẫn chính xác `pdfPageNumber` vật lý sau trang La Mã & từ chối câu hỏi ngoài phạm vi (`[T11]`); đối chiếu đề cương 3 tầng + tăng `demandMissCount` + áp dụng `SystemPolicy` động tức thì (`[T12]`).
 - **`[T13]` (M3 Nâng cao — Versioning, ACL & AuditLog)**: Metadata mở rộng (`ISBN`, `publisher`, `language`), nâng cấp phiên bản không phá hủy (`v+1` bảo toàn tiến độ đọc), phân quyền vai trò/khoa/thời hạn, thu hồi tức thì (`isRevoked`) và ghi nhận `AuditLog` qua `audit.service.js`.
 - **`[T14]` (M4 Nâng cao — Adaptive RAG, Flashcards & Multi-Doc Compare)**: Giải thích thích ứng 3 trình độ, điểm độ tin cậy trích dẫn (`confidenceLevel` / `confidenceScore`), phản hồi 👍/👎, tóm tắt toàn sách, sinh Flashcard gắn trang PDF và đối chiếu đa tài liệu (`POST /ai-reader/compare`).
 - **`[T15]` (M5 Nâng cao — NL Analytics, Dự báo Định lượng & CSV)**: Tra cứu thống kê bằng ngôn ngữ tự nhiên an toàn, công thức dự báo mua bổ sung (`0.5×Miss + Cao tải`), thống kê `aiQualityStats` và xuất báo cáo `.CSV` chuẩn UTF-8 BOM.
 - **`[T16]` (M1 & Auth Nâng cao)**: Gợi ý học liệu cá nhân hóa, AI tự động gợi ý phân loại & từ khóa sách, lọc sách thiếu Metadata, cron nhắc hạn trả trước 24h (`LOAN_DUE_SOON`) và đổi mật khẩu an toàn (`PATCH /auth/change-password`).
+- **`[T17]` (Tủ sách cá nhân)**: Bắt buộc đăng nhập, dữ liệu riêng tư theo tài khoản, lưu tài liệu yêu thích, ghi chú cá nhân, không tạo đặt giữ và không thay đổi tồn kho.
+- **`[T18]` (Đánh giá & Hỗ trợ bạn đọc)**: Mỗi bạn đọc 1 đánh giá/tài liệu (được sửa), đánh giá công khai không lộ email/mã số, Thủ thư ẩn/hiện kèm lý do; ticket trạng thái *Mới → Đang xử lý → Đã xử lý* (chặn chuyển ngược), báo lỗi không tự khóa tài liệu, có ghi `AuditLog`.
+- **`[T19]` (Nhật ký kiểm toán Admin)**: Chỉ Admin xem, ghi nhận thao tác sách/chính sách/tài khoản/kiểm duyệt/ticket, và nhật ký chỉ ghi thêm (mọi lệnh sửa/xóa bị từ chối).
 
 > Lưu ý: Sau khi chạy `npm test`, nên chạy lại `npm run seed` nếu muốn đưa dữ liệu DB về trạng thái demo ban đầu sạch sẽ.
 

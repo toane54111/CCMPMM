@@ -4,12 +4,30 @@ import AdminPolicyPage from './AdminPolicyPage';
 import AdminUsersPage from './AdminUsersPage';
 import AdminAuditLogsPage from './AdminAuditLogsPage';
 import AnalyticsDashboardPage from './AnalyticsDashboardPage';
+import PersonalShelfPage from './PersonalShelfPage';
+import ReaderSupportPage from './ReaderSupportPage';
+import StaffFeedbackPage from './StaffFeedbackPage';
 
 export const routes = [
   {
     path: '/syllabus',
     element: <SyllabusMatcherPage />,
     roles: ['READER'],
+  },
+  {
+    path: '/shelf',
+    element: <PersonalShelfPage />,
+    roles: ['READER'],
+  },
+  {
+    path: '/support',
+    element: <ReaderSupportPage />,
+    roles: ['READER'],
+  },
+  {
+    path: '/staff/feedback',
+    element: <StaffFeedbackPage />,
+    roles: ['LIBRARIAN', 'ADMIN'],
   },
   {
     path: '/admin/analytics',

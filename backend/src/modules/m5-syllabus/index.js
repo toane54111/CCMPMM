@@ -4,7 +4,7 @@ const express = require('express');
 const multer = require('multer');
 const env = require('../../config/env');
 const { sendSuccess, asyncHandler, AppError } = require('../../shared/utils/apiResponse');
-const { authenticate } = require('../../shared/middlewares/auth.middleware');
+const { authenticate, optionalAuthenticate } = require('../../shared/middlewares/auth.middleware');
 const { authorize } = require('../../shared/middlewares/rbac.middleware');
 const { validate } = require('../../shared/middlewares/validate.middleware');
 const {
@@ -12,8 +12,21 @@ const {
   updateUserStatusSchema,
   naturalQuerySchema,
 } = require('./syllabus.validator');
+const {
+  shelfAddSchema,
+  shelfLookupQuerySchema,
+  shelfNoteSchema,
+  reviewUpsertSchema,
+  reviewListQuerySchema,
+  staffReviewQuerySchema,
+  reviewModerateSchema,
+  ticketCreateSchema,
+  ticketStatusSchema,
+  staffTicketQuerySchema,
+} = require('./engagement.validator');
 const syllabusService = require('./syllabus.service');
 const adminService = require('./admin.service');
+const engagementService = require('./engagement.service');
 
 if (!fs.existsSync(env.uploadsDir)) {
   fs.mkdirSync(env.uploadsDir, { recursive: true });
@@ -37,6 +50,22 @@ const upload = multer({
       return cb(null, true);
     }
     return cb(new AppError('Chỉ hỗ trợ file .pdf, .docx, .txt hoặc .md', 400, 'INVALID_FILE_TYPE'));
+  },
+});
+
+const uploadTicketImage = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 2 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const allowedExt = ['.jpg', '.jpeg', '.png', '.webp'];
+    const isImageMime = String(file.mimetype || '').startsWith('image/');
+    if (!allowedExt.includes(ext) && !isImageMime) {
+      return cb(
+        new AppError('Ảnh minh họa chỉ hỗ trợ JPG, PNG hoặc WebP (tối đa 2MB)', 400, 'INVALID_IMAGE')
+      );
+    }
+    return cb(null, true);
   },
 });
 
@@ -102,6 +131,187 @@ router.delete(
   asyncHandler(async (req, res) => {
     const result = await syllabusService.deleteSyllabusById(req.params.id, req.user);
     return sendSuccess(res, result, 'Đã xóa lịch sử gợi ý đề cương');
+  })
+);
+
+// ==========================================
+// Personal Shelf (Tủ sách cá nhân - READER)
+// ==========================================
+router.get(
+  '/shelf',
+  authenticate,
+  authorize('READER'),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.listShelf(req.user._id);
+    return sendSuccess(res, data, 'Lấy tủ sách cá nhân thành công');
+  })
+);
+
+router.get(
+  '/shelf/lookup',
+  authenticate,
+  authorize('READER'),
+  validate(shelfLookupQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const item = await engagementService.getShelfItemByTarget(req.user._id, req.query);
+    return sendSuccess(res, { item }, 'Lấy trạng thái tủ sách thành công');
+  })
+);
+
+router.post(
+  '/shelf',
+  authenticate,
+  authorize('READER'),
+  validate(shelfAddSchema),
+  asyncHandler(async (req, res) => {
+    const item = await engagementService.addToShelf(req.user._id, req.body);
+    return sendSuccess(res, item, 'Đã lưu vào tủ sách cá nhân', 201);
+  })
+);
+
+router.delete(
+  '/shelf/:id',
+  authenticate,
+  authorize('READER'),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.removeShelfItem(req.user._id, req.params.id);
+    return sendSuccess(res, data, 'Đã xóa khỏi tủ sách cá nhân');
+  })
+);
+
+router.post(
+  '/shelf/:id/notes',
+  authenticate,
+  authorize('READER'),
+  validate(shelfNoteSchema),
+  asyncHandler(async (req, res) => {
+    const item = await engagementService.addShelfNote(req.user._id, req.params.id, req.body);
+    return sendSuccess(res, item, 'Đã thêm ghi chú', 201);
+  })
+);
+
+router.delete(
+  '/shelf/:id/notes/:noteId',
+  authenticate,
+  authorize('READER'),
+  asyncHandler(async (req, res) => {
+    const item = await engagementService.removeShelfNote(
+      req.user._id,
+      req.params.id,
+      req.params.noteId
+    );
+    return sendSuccess(res, item, 'Đã xóa ghi chú');
+  })
+);
+
+// ==========================================
+// Reviews & Reader Feedback
+// ==========================================
+router.get(
+  '/reviews',
+  optionalAuthenticate,
+  validate(reviewListQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.listReviews({
+      ...req.query,
+      currentUserId: req.user?._id || null,
+    });
+    return sendSuccess(res, data, 'Lấy đánh giá tài liệu thành công');
+  })
+);
+
+router.post(
+  '/reviews',
+  authenticate,
+  authorize('READER'),
+  validate(reviewUpsertSchema),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.upsertReview(req.user._id, req.body);
+    return sendSuccess(
+      res,
+      data,
+      data.updated ? 'Cập nhật đánh giá thành công' : 'Gửi đánh giá thành công',
+      data.updated ? 200 : 201
+    );
+  })
+);
+
+router.get(
+  '/staff/reviews',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(staffReviewQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.listReviewsForStaff(req.query);
+    return sendSuccess(res, data, 'Lấy danh sách đánh giá thành công');
+  })
+);
+
+router.patch(
+  '/staff/reviews/:id/hide',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(reviewModerateSchema),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.moderateReview(
+      req.params.id,
+      req.body,
+      req.user,
+      req
+    );
+    return sendSuccess(res, data, req.body.hidden ? 'Đã ẩn đánh giá' : 'Đã hiển thị lại đánh giá');
+  })
+);
+
+// ==========================================
+// Reader Support & Error Reports
+// ==========================================
+router.post(
+  '/support-tickets',
+  authenticate,
+  authorize('READER'),
+  uploadTicketImage.single('attachment'),
+  validate(ticketCreateSchema),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.createTicket(req.user._id, req.body, req);
+    return sendSuccess(res, data, 'Đã gửi yêu cầu hỗ trợ', 201);
+  })
+);
+
+router.get(
+  '/support-tickets/my',
+  authenticate,
+  authorize('READER'),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.listMyTickets(req.user._id);
+    return sendSuccess(res, data, 'Lấy danh sách yêu cầu của bạn thành công');
+  })
+);
+
+router.get(
+  '/support-tickets',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(staffTicketQuerySchema, 'query'),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.listTicketsForStaff(req.query);
+    return sendSuccess(res, data, 'Lấy danh sách yêu cầu hỗ trợ thành công');
+  })
+);
+
+router.patch(
+  '/support-tickets/:id/status',
+  authenticate,
+  authorize('LIBRARIAN', 'ADMIN'),
+  validate(ticketStatusSchema),
+  asyncHandler(async (req, res) => {
+    const data = await engagementService.updateTicketStatus(
+      req.params.id,
+      req.body,
+      req.user,
+      req
+    );
+    return sendSuccess(res, data, 'Cập nhật trạng thái yêu cầu thành công');
   })
 );
 

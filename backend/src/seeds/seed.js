@@ -21,6 +21,9 @@ const {
   SyllabusAnalysis,
   Notification,
   AuditLog,
+  ShelfItem,
+  Review,
+  SupportTicket,
 } = require('../models');
 const { embedText } = require('../shared/services/aiProvider.service');
 const { formatLocalDate } = require('../shared/utils/datePolicy');
@@ -1780,17 +1783,26 @@ async function seedDigitalDocuments(userMap, bookByIsbn) {
     const spec = realSample ? { ...baseSpec, ...realSample } : baseSpec;
     const filePath = path.join(env.storagePdfsDir, spec.key);
     let meta;
+    let usedRealSample = false;
     if (realSample) {
       const samplePath = path.join(__dirname, 'samples', 'real', realSample.sampleFile);
-      const pdfBytes = await fs.promises.readFile(samplePath);
-      await fs.promises.writeFile(filePath, pdfBytes);
-      const pdfDoc = await PDFDocument.load(pdfBytes);
-      meta = {
-        fileHashSha256: crypto.createHash('sha256').update(pdfBytes).digest('hex'),
-        fileSizeBytes: pdfBytes.length,
-        pageCount: pdfDoc.getPageCount(),
-      };
-    } else {
+      try {
+        const pdfBytes = await fs.promises.readFile(samplePath);
+        await fs.promises.writeFile(filePath, pdfBytes);
+        const pdfDoc = await PDFDocument.load(pdfBytes);
+        meta = {
+          fileHashSha256: crypto.createHash('sha256').update(pdfBytes).digest('hex'),
+          fileSizeBytes: pdfBytes.length,
+          pageCount: pdfDoc.getPageCount(),
+        };
+        usedRealSample = true;
+      } catch (err) {
+        console.warn(
+          `[Seed] Real sample ${realSample.sampleFile} not found, generating structured PDF for ${spec.key}`
+        );
+      }
+    }
+    if (!usedRealSample) {
       meta = await generateStructuredPdf(filePath, spec);
     }
     const linkedBook = spec.linkedBookIsbn ? bookByIsbn.get(spec.linkedBookIsbn) : null;
@@ -2469,6 +2481,422 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
   }
 }
 
+async function seedEngagementData(userMap) {
+  const sv1 = userMap.get('sv1@smartlib.edu.vn');
+  const sv2 = userMap.get('sv2@smartlib.edu.vn');
+  const sv3 = userMap.get('sv3@smartlib.edu.vn');
+  const user4 = userMap.get('user4@smartlib.edu.vn');
+  const librarian = userMap.get('librarian@smartlib.edu.vn');
+  if (!sv1 || !sv2 || !sv3 || !user4 || !librarian) return;
+
+  const now = new Date();
+  const DAY = 86400000;
+  const HOUR = 3600000;
+
+  const book1 =
+    (await BookTitle.findOne({ isbn: '9786040001016' }).lean()) ||
+    (await BookTitle.findOne({}).lean());
+  const book2 =
+    (await BookTitle.findOne({ isbn: '9786040002020' }).lean()) ||
+    (await BookTitle.findOne({ isbn: { $ne: book1?.isbn } }).lean()) ||
+    book1;
+  const book3 =
+    (await BookTitle.findOne({ isbn: '9786040003034' }).lean()) ||
+    (await BookTitle.findOne({ isbn: { $nin: [book1?.isbn, book2?.isbn].filter(Boolean) } }).lean()) ||
+    book1;
+
+  const doc1 =
+    (await DigitalDocument.findOne({ fileStorageKey: 'os-architecture-standard.pdf' }).lean()) ||
+    (await DigitalDocument.findOne({ isArchived: false, isRevoked: false }).lean());
+  const doc2 =
+    (await DigitalDocument.findOne({ fileStorageKey: 'ai-rag-systems.pdf' }).lean()) ||
+    (await DigitalDocument.findOne({
+      _id: { $ne: doc1?._id },
+      isArchived: false,
+      isRevoked: false,
+    }).lean()) ||
+    doc1;
+
+  // 1) Personal shelves (favorites, reading statuses, manual/highlight/AI notes)
+  const shelfSpecs = [];
+  if (book1) {
+    shelfSpecs.push(
+      {
+        user: sv1,
+        itemType: 'BOOK',
+        item: book1,
+        notes: [
+          {
+            text: 'Ôn kỹ Chương 2: Deadlock và Two-Phase Locking trước buổi thảo luận nhóm.',
+            createdAt: new Date(now - 3 * HOUR),
+          },
+        ],
+      },
+      {
+        user: sv2,
+        itemType: 'BOOK',
+        item: book1,
+        notes: [],
+      },
+      {
+        user: sv3,
+        itemType: 'BOOK',
+        item: book1,
+        notes: [
+          {
+            text: 'Đã đọc xong, phần bài tập cuối chương khá sát đề thi cuối kỳ.',
+            createdAt: new Date(now - 6 * DAY),
+          },
+        ],
+      }
+    );
+  }
+  if (book2) {
+    shelfSpecs.push(
+      {
+        user: sv1,
+        itemType: 'BOOK',
+        item: book2,
+        notes: [],
+      },
+      {
+        user: user4,
+        itemType: 'BOOK',
+        item: book2,
+        notes: [
+          {
+            text: 'Tham khảo thêm phần kiến trúc Microservices để làm đồ án.',
+            createdAt: new Date(now - 2 * DAY),
+          },
+        ],
+      }
+    );
+  }
+  if (book3) {
+    shelfSpecs.push({
+      user: sv2,
+      itemType: 'BOOK',
+      item: book3,
+      notes: [],
+    });
+  }
+  if (doc1) {
+    shelfSpecs.push(
+      {
+        user: sv1,
+        itemType: 'DOCUMENT',
+        item: doc1,
+        notes: [
+          {
+            text: 'Round-Robin (RR): mỗi tiến trình nhận một lượng thời gian cố định gọi là time quantum.',
+            createdAt: new Date(now - 5 * HOUR),
+          },
+          {
+            text: 'Hỏi: So sánh FCFS, SJF và Round-Robin?\n\nĐáp: FCFS đơn giản nhưng dễ gặp Convoy Effect; SJF tối thiểu thời gian chờ trung bình; Round-Robin đảm bảo công bằng nhờ time quantum.',
+            createdAt: new Date(now - 4 * HOUR),
+          },
+        ],
+      },
+      {
+        user: sv2,
+        itemType: 'DOCUMENT',
+        item: doc1,
+        notes: [
+          {
+            text: 'Tóm tắt chương 1 rất dễ hiểu, nên đọc kèm phần trắc nghiệm để nhớ lâu.',
+            createdAt: new Date(now - 4 * DAY),
+          },
+        ],
+      },
+      {
+        user: sv3,
+        itemType: 'DOCUMENT',
+        item: doc1,
+        notes: [],
+      }
+    );
+  }
+  if (doc2) {
+    shelfSpecs.push({
+      user: sv1,
+      itemType: 'DOCUMENT',
+      item: doc2,
+      notes: [],
+    });
+  }
+
+  for (const spec of shelfSpecs) {
+    const targetKey = `${spec.itemType}:${spec.item._id}`;
+    await ShelfItem.findOneAndUpdate(
+      { userId: spec.user._id, targetKey },
+      {
+        $setOnInsert: {
+          userId: spec.user._id,
+          itemType: spec.itemType,
+          targetKey,
+          bookTitleId: spec.itemType === 'BOOK' ? spec.item._id : null,
+          digitalDocumentId: spec.itemType === 'DOCUMENT' ? spec.item._id : null,
+          status: spec.status,
+          isFavorite: spec.isFavorite,
+          notes: spec.notes,
+        },
+      },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+  }
+
+  // 2) Document reviews (public reviews + one hidden review for moderation demo)
+  const reviewSpecs = [
+    {
+      user: sv1,
+      itemType: 'BOOK',
+      item: book1,
+      rating: 5,
+      comment: 'Giáo trình trình bày dễ hiểu, ví dụ về PCB và Context Switch rất trực quan.',
+    },
+    {
+      user: sv2,
+      itemType: 'BOOK',
+      item: book1,
+      rating: 4,
+      comment: 'Nội dung đầy đủ, phù hợp ôn thi cuối kỳ. Mong có thêm bài giải chi tiết.',
+    },
+    {
+      user: sv3,
+      itemType: 'BOOK',
+      item: book1,
+      rating: 5,
+      comment: 'Tài liệu gợi ý của thư viện rất sát chương trình học.',
+    },
+    {
+      user: user4,
+      itemType: 'BOOK',
+      item: book1,
+      rating: 2,
+      comment: 'Một số trang bị mờ, khó đọc khi mượn bản in.',
+      isHidden: true,
+      hiddenReason: 'Nội dung không phù hợp (dữ liệu minh họa kiểm duyệt)',
+    },
+    {
+      user: sv1,
+      itemType: 'BOOK',
+      item: book2,
+      rating: 4,
+      comment: 'Kiến trúc Microservices được giải thích rõ ràng, có ví dụ thực tế.',
+    },
+    {
+      user: user4,
+      itemType: 'BOOK',
+      item: book2,
+      rating: 5,
+      comment: 'Rất hữu ích cho đồ án môn Công nghệ phần mềm mới.',
+    },
+    {
+      user: sv2,
+      itemType: 'BOOK',
+      item: book3,
+      rating: 4,
+      comment: 'Phần giao dịch ACID và khóa hai pha trình bày dễ theo dõi.',
+    },
+  ];
+  if (doc1) {
+    reviewSpecs.push(
+      {
+        user: sv1,
+        itemType: 'DOCUMENT',
+        item: doc1,
+        rating: 5,
+        comment: 'Bản PDF rõ nét, trích dẫn trang chính xác khi hỏi Trợ lý AI.',
+      },
+      {
+        user: sv2,
+        itemType: 'DOCUMENT',
+        item: doc1,
+        rating: 4,
+        comment: 'Đọc trực tuyến tiện, tìm nhanh được nội dung trọng tâm.',
+      }
+    );
+  }
+  if (doc2) {
+    reviewSpecs.push({
+      user: sv3,
+      itemType: 'DOCUMENT',
+      item: doc2,
+      rating: 5,
+      comment: 'Rất thích tính năng tóm tắt chương và thẻ ghi nhớ của Trợ lý AI.',
+    });
+  }
+
+  for (const spec of reviewSpecs) {
+    if (!spec.item) continue;
+    const targetKey = `${spec.itemType}:${spec.item._id}`;
+    const isHidden = Boolean(spec.isHidden);
+    await Review.findOneAndUpdate(
+      { userId: spec.user._id, targetKey },
+      {
+        $setOnInsert: {
+          userId: spec.user._id,
+          itemType: spec.itemType,
+          targetKey,
+          bookTitleId: spec.itemType === 'BOOK' ? spec.item._id : null,
+          digitalDocumentId: spec.itemType === 'DOCUMENT' ? spec.item._id : null,
+          rating: spec.rating,
+          comment: spec.comment,
+          isHidden,
+          hiddenReason: isHidden ? spec.hiddenReason || '' : '',
+          hiddenById: isHidden ? librarian._id : null,
+          hiddenAt: isHidden ? new Date(now - 2 * DAY) : null,
+        },
+      },
+      { upsert: true, setDefaultsOnInsert: true }
+    );
+  }
+
+  // 3) Support tickets & error reports across all workflow statuses
+  const ticketSpecs = [
+    {
+      ticketCode: 'SP-SEED-001',
+      user: sv1,
+      type: 'ERROR',
+      title: 'Trang 8 hiển thị mờ khi đọc PDF',
+      description: 'Trang 8 của bản PDF trông bị mờ, khó đọc phần chữ nhỏ ở cuối trang.',
+      itemType: 'DOCUMENT',
+      item: doc1,
+      status: 'IN_PROGRESS',
+      handledById: librarian._id,
+      resolutionNote: 'Thư viện đã ghi nhận và đang render lại trang 8 để kiểm tra.',
+      createdAt: new Date(now - 1 * DAY),
+      resolvedAt: null,
+    },
+    {
+      ticketCode: 'SP-SEED-002',
+      user: sv2,
+      type: 'SUPPORT',
+      title: 'Không gia hạn được sách',
+      description: 'Mình bấm gia hạn nhưng hệ thống báo đã hết lượt gia hạn, nhờ thư viện kiểm tra giúp.',
+      itemType: null,
+      item: null,
+      status: 'NEW',
+      handledById: null,
+      resolutionNote: '',
+      createdAt: new Date(now - 5 * HOUR),
+      resolvedAt: null,
+    },
+    {
+      ticketCode: 'SP-SEED-003',
+      user: sv3,
+      type: 'ERROR',
+      title: 'Một số trang sách in bị thiếu',
+      description: 'Bản sách in mình mượn bị thiếu trang phần bài tập cuối chương.',
+      itemType: 'BOOK',
+      item: book1,
+      status: 'RESOLVED',
+      handledById: librarian._id,
+      resolutionNote: 'Đã ghi nhận và bố trí bản sao khác còn nguyên vẹn cho bạn đọc.',
+      createdAt: new Date(now - 5 * DAY),
+      resolvedAt: new Date(now - 3 * DAY),
+    },
+    {
+      ticketCode: 'SP-SEED-004',
+      user: user4,
+      type: 'SUPPORT',
+      title: 'Hỏi cách lưu trích dẫn vào tủ sách cá nhân',
+      description: 'Làm sao để lưu đoạn văn đang đọc vào tủ sách cá nhân?',
+      itemType: null,
+      item: null,
+      status: 'RESOLVED',
+      handledById: librarian._id,
+      resolutionNote:
+        'Bạn bôi đen đoạn văn trong trình đọc PDF rồi chọn “Lưu trích dẫn”, hoặc dùng nút lưu câu trả lời AI vào tủ sách.',
+      createdAt: new Date(now - 3 * DAY),
+      resolvedAt: new Date(now - 1 * DAY),
+    },
+  ];
+
+  for (const spec of ticketSpecs) {
+    await SupportTicket.findOneAndUpdate(
+      { ticketCode: spec.ticketCode },
+      {
+        $setOnInsert: {
+          ticketCode: spec.ticketCode,
+          userId: spec.user._id,
+          type: spec.type,
+          title: spec.title,
+          description: spec.description,
+          itemType: spec.itemType,
+          bookTitleId: spec.itemType === 'BOOK' ? spec.item?._id || null : null,
+          digitalDocumentId: spec.itemType === 'DOCUMENT' ? spec.item?._id || null : null,
+          relatedLabel: spec.item?.title || '',
+          status: spec.status,
+          handledById: spec.handledById,
+          resolutionNote: spec.resolutionNote,
+          resolvedAt: spec.resolvedAt,
+          createdAt: spec.createdAt,
+          updatedAt: spec.resolvedAt || spec.createdAt,
+        },
+      },
+      { upsert: true, setDefaultsOnInsert: true, timestamps: false }
+    );
+  }
+
+  // 4) Audit log samples for new moderation & ticket workflows
+  const hiddenReview = book1
+    ? await Review.findOne({
+        userId: user4._id,
+        targetKey: `BOOK:${book1._id}`,
+        isHidden: true,
+      }).lean()
+    : null;
+  if (hiddenReview) {
+    const exists = await AuditLog.findOne({
+      action: 'REVIEW_HIDE',
+      targetId: hiddenReview._id,
+    }).lean();
+    if (!exists) {
+      await AuditLog.create({
+        actorId: librarian._id,
+        action: 'REVIEW_HIDE',
+        targetType: 'Review',
+        targetId: hiddenReview._id,
+        metadata: {
+          rating: hiddenReview.rating,
+          targetKey: hiddenReview.targetKey,
+          reason: hiddenReview.hiddenReason,
+        },
+        ipAddress: '172.16.4.21',
+        createdAt: new Date(now - 2 * DAY),
+      });
+    }
+  }
+
+  const resolvedTicket = await SupportTicket.findOne({ ticketCode: 'SP-SEED-003' }).lean();
+  if (resolvedTicket) {
+    const exists = await AuditLog.findOne({
+      action: 'TICKET_STATUS_UPDATE',
+      targetId: resolvedTicket._id,
+    }).lean();
+    if (!exists) {
+      await AuditLog.create({
+        actorId: librarian._id,
+        action: 'TICKET_STATUS_UPDATE',
+        targetType: 'SupportTicket',
+        targetId: resolvedTicket._id,
+        metadata: {
+          ticketCode: resolvedTicket.ticketCode,
+          status: resolvedTicket.status,
+          type: resolvedTicket.type,
+        },
+        ipAddress: '172.16.4.21',
+        createdAt: new Date(now - 3 * DAY),
+      });
+    }
+  }
+
+  console.log(
+    `[Seed] Seeded engagement data: ${shelfSpecs.length} shelf items, ${reviewSpecs.length} reviews, ${ticketSpecs.length} support tickets`
+  );
+}
+
 async function runSeed() {
   console.log('[Seed] Connecting to MongoDB...');
   await connectDB();
@@ -2500,6 +2928,8 @@ async function runSeed() {
   console.log('[Seed] Seeded Notifications, AuditLogs, Fine varieties & Reader AI/Progress data');
 
   await seedUteExpansion();
+
+  await seedEngagementData(userMap);
 
   const { markOverdueLoans } = require('../modules/m1-loans/m1.cron');
   await markOverdueLoans();

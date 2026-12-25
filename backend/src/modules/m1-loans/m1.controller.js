@@ -1,5 +1,6 @@
 const { sendSuccess, asyncHandler, AppError } = require('../../shared/utils/apiResponse');
 const { uploadImageToImageKit } = require('../../shared/services/imagekit.service');
+const { logAudit } = require('../../shared/services/audit.service');
 const booksService = require('./m1.books.service');
 const loansService = require('./m1.loans.service');
 
@@ -27,6 +28,13 @@ const getBookDetail = asyncHandler(async (req, res) => {
 
 const createBook = asyncHandler(async (req, res) => {
   const book = await booksService.createBook(req.body);
+  await logAudit({
+    action: 'BOOK_CREATE',
+    targetType: 'BookTitle',
+    targetId: book?._id || null,
+    metadata: { title: book?.title || '', isbn: book?.isbn || '' },
+    req,
+  });
   return sendSuccess(res, book, 'Tạo đầu sách mới thành công', 201);
 });
 
@@ -44,6 +52,13 @@ const uploadBookCover = asyncHandler(async (req, res) => {
 
 const updateBook = asyncHandler(async (req, res) => {
   const book = await booksService.updateBook(req.params.id, req.body);
+  await logAudit({
+    action: 'BOOK_UPDATE',
+    targetType: 'BookTitle',
+    targetId: book?._id || req.params.id,
+    metadata: { title: book?.title || '', updatedFields: Object.keys(req.body || {}) },
+    req,
+  });
   return sendSuccess(res, book, 'Cập nhật đầu sách thành công');
 });
 

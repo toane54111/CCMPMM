@@ -27,6 +27,9 @@ const ACTION_META = {
   USER_STATUS_CHANGE: { label: 'Cập nhật tài khoản / thẻ', color: 'volcano' },
   BOOK_CREATE: { label: 'Thêm đầu sách mới', color: 'blue' },
   BOOK_UPDATE: { label: 'Chỉnh sửa đầu sách', color: 'geekblue' },
+  REVIEW_HIDE: { label: 'Ẩn đánh giá tài liệu', color: 'orange' },
+  REVIEW_UNHIDE: { label: 'Hiển thị lại đánh giá', color: 'lime' },
+  TICKET_STATUS_UPDATE: { label: 'Xử lý yêu cầu hỗ trợ', color: 'gold' },
   DOC_UPLOAD: { label: 'Tải lên tài liệu số', color: 'cyan' },
   DOC_CREATE: { label: 'Tải lên tài liệu số', color: 'cyan' },
   DOC_UPDATE: { label: 'Cập nhật / phân quyền tài liệu', color: 'geekblue' },
@@ -55,6 +58,9 @@ const TARGET_LABELS = {
   LoanItem: 'Chi tiết mượn',
   FineLedger: 'Sổ phạt',
   Analytics: 'Báo cáo thống kê',
+  Review: 'Đánh giá tài liệu',
+  SupportTicket: 'Yêu cầu hỗ trợ',
+  ShelfItem: 'Tủ sách cá nhân',
 };
 
 const ROLE_TAGS = {
@@ -101,6 +107,8 @@ function summarizeMetadata(meta) {
   }
   if (meta.reason) parts.push(`${meta.reason}`);
   if (meta.query) parts.push(`"${meta.query}"`);
+  if (meta.ticketCode) parts.push(`Mã yêu cầu: ${meta.ticketCode}`);
+  if (meta.title) parts.push(`Tên: ${meta.title}`);
 
   if (parts.length > 0) return parts.join(' • ');
   return 'Không có chi tiết bổ sung';
