@@ -99,6 +99,124 @@ function parsePageLabelCandidate(raw = '') {
   return '';
 }
 
+const HEADING_START_RE =
+  /^(?:chương|chuong|chapter|phần|phan|bài|bai|tuần|tuan|week|hình|hinh|bảng|bang|mục|muc|\d+(?:\.\d+)*[.)]\s|\(\d+\)\s)/i;
+
+const BLOCK_START_RE =
+  /^(?:chương|chuong|chapter|phần|phan|bài|bai|tuần|tuan|week|hình|hinh|bảng|bang|mục|muc|\d+(?:\.\d+)*[.)]\s|\(\d+\)\s|[-•*–—]\s)/i;
+
+function normalizeEdgeKey(text = '') {
+  return String(text || '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
+}
+
+function isStandalonePageNumberLine(text = '') {
+  return Boolean(parsePageLabelCandidate(text));
+}
+
+/**
+ * Identify running headers/footers that repeat identically in the top/bottom edge across multiple pages.
+ */
+function detectRepeatingEdgeLines(rawPages = []) {
+  const totalPages = rawPages.length;
+  if (totalPages < 2) return new Set();
+
+  const edgeCounts = new Map();
+  for (const p of rawPages) {
+    const lines = p.positionedLines || [];
+    if (lines.length === 0) continue;
+    const seenOnPage = new Set();
+    lines.forEach((line, idx) => {
+      const isEdge =
+        line.isHeaderOrFooter || idx === 0 || idx === lines.length - 1;
+      if (!isEdge) return;
+      const key = normalizeEdgeKey(line.text);
+      if (!key || key.length > 140) return;
+      if (!seenOnPage.has(key)) {
+        seenOnPage.add(key);
+        edgeCounts.set(key, (edgeCounts.get(key) || 0) + 1);
+      }
+    });
+  }
+
+  const minPages = totalPages >= 4 ? Math.max(3, Math.ceil(totalPages * 0.45)) : 2;
+  const repeating = new Set();
+  for (const [key, count] of edgeCounts.entries()) {
+    if (count >= minPages) {
+      repeating.add(key);
+    }
+  }
+  return repeating;
+}
+
+/**
+ * Reconstruct clean paragraphs by joining wrapped lines while keeping headings, bullets, and paragraph breaks intact.
+ */
+function joinWrappedBodyLines(bodyLines = []) {
+  if (!Array.isArray(bodyLines) || bodyLines.length === 0) return '';
+  if (bodyLines.length === 1) return bodyLines[0].text;
+
+  // Estimate typical intra-paragraph line spacing via lower-half median gap
+  const positiveGaps = [];
+  for (let i = 1; i < bodyLines.length; i += 1) {
+    const gap = bodyLines[i - 1].y - bodyLines[i].y;
+    if (gap > 2 && gap < 80) {
+      positiveGaps.push(gap);
+    }
+  }
+  positiveGaps.sort((a, b) => a - b);
+  const baseLineGap =
+    positiveGaps.length > 0
+      ? positiveGaps[Math.floor(positiveGaps.length * 0.4)]
+      : 16;
+
+  const paragraphs = [];
+  let current = bodyLines[0].text;
+
+  for (let i = 1; i < bodyLines.length; i += 1) {
+    const prev = bodyLines[i - 1];
+    const curr = bodyLines[i];
+    const gap = prev.y - curr.y;
+
+    const prevText = prev.text.trim();
+    const currText = curr.text.trim();
+    const isLargeGap = baseLineGap > 0 && gap > baseLineGap * 1.45;
+    const currStartsBlock = BLOCK_START_RE.test(currText);
+    const currStartsLowercase = /^[a-zà-ỹ]/.test(currText);
+    const prevIsBulletItem = /^[-•*–—]\s/.test(prevText);
+    const prevLooksLikeHeading =
+      !prevIsBulletItem &&
+      !currStartsLowercase &&
+      prevText.length <= 90 &&
+      !/[.!?,;:]$/.test(prevText) &&
+      (HEADING_START_RE.test(prevText) ||
+        (prevText === prevText.toUpperCase() && /[A-ZÀ-Ỹ]/.test(prevText)) ||
+        (/^[A-ZÀ-Ỹ0-9][^.!?,;]*$/.test(prevText) && gap > baseLineGap * 1.15));
+    const prevEndsSentenceAndNewHeading =
+      /[.!?]$/.test(prevText) &&
+      currText.length <= 80 &&
+      !/[.!?]$/.test(currText) &&
+      HEADING_START_RE.test(currText);
+    const isTocDotted = /\.{3,}\s*[ivxlcdm\d]+\s*$/i.test(prevText) || /\.{3,}\s*[ivxlcdm\d]+\s*$/i.test(currText);
+
+    if (isLargeGap || currStartsBlock || prevLooksLikeHeading || prevEndsSentenceAndNewHeading || isTocDotted) {
+      paragraphs.push(current.trim());
+      current = currText;
+    } else if (/[A-Za-zÀ-ỹ]-$/.test(current) && /^[a-zà-ỹ]/.test(currText)) {
+      current = `${current.slice(0, -1)}${currText}`;
+    } else {
+      current = `${current} ${currText}`;
+    }
+  }
+
+  if (current.trim()) {
+    paragraphs.push(current.trim());
+  }
+
+  return paragraphs.join('\n\n').trim();
+}
 function detectPrintedPageLabel(lines = [], nativeLabel = '') {
   // Check bottom-most and top-most header/footer lines first
   const edgeLines = [
@@ -175,28 +293,55 @@ async function extractPdfPagesAndOutline(filePath) {
       }
     }
 
-    const pages = [];
+    const rawPages = [];
     for (let pageNum = 1; pageNum <= pageCount; pageNum += 1) {
       const page = await pdf.getPage(pageNum);
       const viewport = page.getViewport({ scale: 1.0 });
       const textContent = await page.getTextContent();
-      const lines = buildLinesFromTextItems(textContent?.items || [], viewport?.height || 800);
+      const positionedLines = buildLinesFromTextItems(
+        textContent?.items || [],
+        viewport?.height || 800
+      );
       const nativeLabel = Array.isArray(pageLabels) ? pageLabels[pageNum - 1] || '' : '';
-      const printedPageLabel = detectPrintedPageLabel(lines, nativeLabel);
+      const printedPageLabel = detectPrintedPageLabel(positionedLines, nativeLabel);
 
-      const text = lines
-        .map((l) => l.text)
-        .filter(Boolean)
-        .join('\n')
-        .trim();
-
-      pages.push({
+      rawPages.push({
         pdfPageNumber: pageNum,
         printedPageLabel,
-        text,
-        lines: lines.map((l) => l.text),
+        positionedLines,
       });
     }
+
+    const repeatingEdgeKeys = detectRepeatingEdgeLines(rawPages);
+
+    const pages = rawPages.map((rp) => {
+      const allLines = rp.positionedLines || [];
+      const rawLines = allLines.map((l) => l.text).filter(Boolean);
+      const rawText = rawLines.join('\n').trim();
+
+      const bodyPositioned = allLines.filter((line, idx) => {
+        const isEdge = line.isHeaderOrFooter || idx === 0 || idx === allLines.length - 1;
+        if (isEdge && isStandalonePageNumberLine(line.text)) {
+          return false;
+        }
+        if (isEdge && repeatingEdgeKeys.has(normalizeEdgeKey(line.text))) {
+          return false;
+        }
+        return true;
+      });
+
+      const bodyLines = bodyPositioned.map((l) => l.text).filter(Boolean);
+      const text = joinWrappedBodyLines(bodyPositioned);
+
+      return {
+        pdfPageNumber: rp.pdfPageNumber,
+        printedPageLabel: rp.printedPageLabel,
+        text,
+        lines: bodyLines,
+        rawLines,
+        rawText,
+      };
+    });
 
     return {
       pageCount,

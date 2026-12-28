@@ -1124,7 +1124,7 @@ export default function SplitPdfReaderPage() {
               </Button>
             </div>
           ) : AiReaderPanel ? (
-            <AiReaderPanel doc={doc} chapters={chapters} />
+            <AiReaderPanel key={doc._id} doc={doc} chapters={chapters} />
           ) : (
             <div className="p-5 flex flex-col items-center justify-center h-full text-center gap-3">
               <RobotOutlined className="text-4xl text-indigo-500" />

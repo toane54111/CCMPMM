@@ -13,13 +13,7 @@ const {
   hybridRankItems,
 } = require('../../shared/services/vectorSearch.service');
 
-let pdfjsLibPromise = null;
-async function getPdfJs() {
-  if (!pdfjsLibPromise) {
-    pdfjsLibPromise = import('pdfjs-dist/legacy/build/pdf.mjs');
-  }
-  return pdfjsLibPromise;
-}
+const { extractPdfPagesAndOutline } = require('../m4-rag-ai/pdfParser.service');
 
 const STOPWORDS = new Set([
   'va', 'cua', 'cho', 'trong', 'voi', 'cac', 'nhung', 'mot', 'tai', 'tu', 'den',
@@ -76,27 +70,50 @@ function isAdequateTopicMatch(week, rankEntry, item) {
   return coreHits >= 1 && rankEntry.keywordScore >= 1.2;
 }
 
+function stitchSyllabusLines(lines = []) {
+  const result = [];
+  const newItemRe =
+    /^(?:\[\d+\]|\d+[.)]|[-*•]|tuần|tuan|week|buổi|buoi|chương|chuong|chủ\s*đề|chu\s*de|module)\b/i;
+  const labelRe = /^[A-Za-zÀ-ỹ\s]{2,34}:\s*/;
+
+  for (const raw of lines) {
+    const line = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (!line) continue;
+
+    if (result.length === 0) {
+      result.push(line);
+      continue;
+    }
+
+    const prev = result[result.length - 1];
+    const startsNewBlock = newItemRe.test(line) || labelRe.test(line);
+    const prevEndsLabel = /:\s*$/.test(prev);
+    const looksLikeContinuation =
+      !startsNewBlock &&
+      !prevEndsLabel &&
+      prev.length >= 58 &&
+      (/^[a-zà-ỹ(]/.test(line) || /^(?:ISBN|and\b|va\b|và\b)/i.test(line));
+
+    if (looksLikeContinuation) {
+      result[result.length - 1] = `${prev} ${line}`;
+    } else {
+      result.push(line);
+    }
+  }
+  return result;
+}
+
 async function extractPdfTextFromFile(filePath) {
-  const pdfjs = await getPdfJs();
-  const rawBuffer = await fs.promises.readFile(filePath);
-  const loadingTask = pdfjs.getDocument({
-    data: new Uint8Array(rawBuffer),
-    useSystemFonts: true,
-    verbosity: 0,
-  });
-  const pdfDoc = await loadingTask.promise;
-  const pages = [];
-  const total = pdfDoc.numPages || 0;
-  for (let i = 1; i <= total; i += 1) {
-    const page = await pdfDoc.getPage(i);
-    const content = await page.getTextContent();
-    const strings = content.items.map((item) => item.str || '').filter(Boolean);
-    pages.push(strings.join(' '));
-  }
-  if (typeof pdfDoc.destroy === 'function') {
-    await pdfDoc.destroy();
-  }
-  return pages.join('\n');
+  const { pages } = await extractPdfPagesAndOutline(filePath);
+  return pages
+    .map((p) => {
+      if (Array.isArray(p.lines) && p.lines.length > 0) {
+        return stitchSyllabusLines(p.lines).join('\n');
+      }
+      return p.rawText || p.text || '';
+    })
+    .filter(Boolean)
+    .join('\n');
 }
 
 async function extractSyllabusText(file, syllabusText = '') {
@@ -159,20 +176,40 @@ function parseReferenceLine(line) {
     .trim();
   if (cleaned.length < 6) return null;
 
-  const isbnMatch = cleaned.match(/(?:ISBN(?:-1[03])?:?\s*)?((?:97[89][-\s]?)?(?:\d[-\s]?){9,12}[\dXx])/i);
+  const isbnMatch = cleaned.match(
+    /\(?\s*(?:ISBN(?:-1[03])?:?\s*)?((?:97[89][-\s]?)?(?:\d[-\s]?){9,12}[\dXx])\s*\)?/i
+  );
   const isbn = isbnMatch ? isbnMatch[1].replace(/[-\s]/g, '').toUpperCase() : '';
 
   let withoutIsbn = isbnMatch ? cleaned.replace(isbnMatch[0], '').trim() : cleaned;
-  withoutIsbn = withoutIsbn.replace(/[,;.\-\s]+$/, '').trim();
+  withoutIsbn = withoutIsbn.replace(/\(\s*\)/g, '').replace(/[,;.\-\s]+$/, '').trim();
+
+  const yearMatch = withoutIsbn.match(/\b(19\d{2}|20\d{2})\b/);
+  const publishYear = yearMatch ? Number(yearMatch[1]) : null;
 
   let authors = '';
   let rawTitle = withoutIsbn;
 
   const dashSplit = withoutIsbn.split(/\s+[–—-]\s+/);
   if (dashSplit.length >= 2) {
-    if (dashSplit[0].length <= 60 && dashSplit[1].length >= 6) {
-      authors = dashSplit[0].trim();
-      rawTitle = dashSplit.slice(1).join(' - ').trim();
+    const left = dashSplit[0].trim();
+    const right = dashSplit.slice(1).join(' - ').trim();
+    const rightLooksLikeAuthor =
+      /^(?:PGS|TS|ThS|GS|Dr|Prof)\b/i.test(right) ||
+      (right.split(/\s+/).length <= 5 &&
+        !/\b(system|systems|operating|algorithm|code|architecture|database|network|giao trinh|nguyen ly|co so|lap trinh|edition)\b/i.test(
+          normalizeText(right)
+        ) &&
+        /\b(system|systems|operating|algorithm|code|architecture|database|network|giao trinh|nguyen ly|co so|lap trinh|concepts|handbook|guide|introduction|git|structures)\b/i.test(
+          normalizeText(left)
+        ));
+
+    if (rightLooksLikeAuthor) {
+      rawTitle = left;
+      authors = right;
+    } else if (left.length <= 60 && right.length >= 6) {
+      authors = left;
+      rawTitle = right;
     }
   } else {
     const commaAuthor = withoutIsbn.match(/^([^.(]+)\s*\((?:19|20)\d{2}\)[.,:\s]+(.+)$/);
@@ -188,6 +225,7 @@ function parseReferenceLine(line) {
   return {
     rawTitle,
     authors,
+    publishYear,
     isbn,
   };
 }
@@ -322,7 +360,7 @@ function heuristicParseSyllabus(rawText, hints = {}) {
     }
 
     if (
-      /^(noi dung|ke hoach giang day|chuong trinh|chu de|weekly|schedule|course outline|phan bo)/.test(norm)
+      /^(noi dung(?! (?:tuan|chu de))|ke hoach giang day|chuong trinh|chu de(?! \d)|weekly|schedule|course outline|phan bo)/.test(norm)
     ) {
       inTopicsSection = true;
       inRefsSection = false;
@@ -414,6 +452,7 @@ async function parseSyllabusStructure(rawText, hints = {}) {
           properties: {
             rawTitle: { type: 'STRING' },
             authors: { type: 'STRING' },
+            publishYear: { type: 'INTEGER' },
             isbn: { type: 'STRING' },
           },
           required: ['rawTitle'],
@@ -439,7 +478,7 @@ async function parseSyllabusStructure(rawText, hints = {}) {
   };
 
   const systemPrompt =
-    'Bạn là trợ lý học vụ thư viện đại học. Hãy trích xuất chính xác mã môn, tên môn, danh sách giáo trình/tài liệu tham khảo (rawTitle, authors, isbn nếu có) và danh sách chủ đề từng tuần học (weekLabel, topicTitle, keywords) từ đề cương môn học. Chỉ trích xuất những gì có trong văn bản, không tự bịa thêm sách.';
+    'Bạn là trợ lý học vụ thư viện đại học. Hãy trích xuất chính xác mã môn, tên môn, danh sách giáo trình/tài liệu tham khảo (rawTitle, authors, publishYear, isbn nếu có) và danh sách chủ đề từng tuần học (weekLabel, topicTitle, keywords) từ đề cương môn học. Chỉ trích xuất những gì có trong văn bản, không tự bịa thêm sách.';
 
   const userPrompt = `Gợi ý từ người dùng: courseCode="${hints.courseCode || ''}", courseName="${hints.courseName || ''}".\n\nNội dung đề cương:\n${clipped}`;
 
@@ -475,11 +514,28 @@ async function parseSyllabusStructure(rawText, hints = {}) {
     .map((r) => ({
       rawTitle: String(r.rawTitle).trim(),
       authors: String(r.authors || '').trim(),
+      publishYear: /^(19|20)\d{2}$/.test(String(r.publishYear || '')) ? Number(r.publishYear) : null,
       isbn: String(r.isbn || '').replace(/[-\s]/g, '').trim(),
       matchedInLibrary: false,
     }));
 
-  const weeklyTopics = topicsSource
+  // ISBNs in the input take precedence over incomplete or invented model data.
+  const inputIsbns = new Set(fallback.extractedReferences.map(r => cleanIsbn(r.isbn)).filter(Boolean));
+  for (const ref of extractedReferences) {
+    const own = fallback.extractedReferences.find(r => normalizeText(r.rawTitle) === normalizeText(ref.rawTitle));
+    if (own?.isbn) ref.isbn = own.isbn;
+    if (own?.publishYear) ref.publishYear = own.publishYear;
+    if (ref.isbn && !inputIsbns.has(cleanIsbn(ref.isbn)) && !cleanIsbn(clipped).includes(cleanIsbn(ref.isbn))) {
+      ref.isbn = '';
+    }
+  }
+  for (const ref of fallback.extractedReferences) {
+    if (ref.isbn && !extractedReferences.some(r => cleanIsbn(r.isbn) === cleanIsbn(ref.isbn))) {
+      extractedReferences.push({ ...ref, matchedInLibrary: false });
+    }
+  }
+
+  const weeklyTopics = topicsSource.slice(0, 20)
     .map((t, idx) => {
       const topicTitle = sanitizeTopicLine(t?.topicTitle || '');
       return {
@@ -538,32 +594,102 @@ function buildDigitalSearchableText(doc) {
     .join(' ');
 }
 
-function computeExplicitReferenceScore(ref, item) {
+function computeAuthorOverlap(refAuthors = '', itemAuthors = []) {
+  const refTokens = tokenize(refAuthors).filter((t) => t.length >= 2 && !/^(pgs|ts|ths|gs|dr|prof|et|al)$/.test(t));
+  const itemText = Array.isArray(itemAuthors) ? itemAuthors.join(' ') : String(itemAuthors || '');
+  const itemTokenSet = new Set(tokenize(itemText).filter((t) => t.length >= 2));
+  if (refTokens.length === 0 || itemTokenSet.size === 0) {
+    return { hasBoth: false, overlap: 0, ratio: 0 };
+  }
+  let overlap = 0;
+  for (const t of refTokens) {
+    if (itemTokenSet.has(t)) overlap += 1;
+  }
+  return {
+    hasBoth: true,
+    overlap,
+    ratio: overlap / refTokens.length,
+  };
+}
+
+/**
+ * Evaluate how closely an item matches a syllabus reference WITHOUT an exact ISBN.
+ * Returns { score, isStrongMatch, yearDiffers, authorDisagrees, tokenCoverage, reverseCoverage }.
+ */
+function evaluateReferenceMatch(ref, item) {
   const normRefTitle = normalizeText(ref.rawTitle);
   const normItemTitle = normalizeText(item.title);
-  if (!normRefTitle || !normItemTitle) return 0;
-
-  if (normRefTitle === normItemTitle) return 5.0;
-  if (normItemTitle.includes(normRefTitle) || normRefTitle.includes(normItemTitle)) {
-    return 3.8;
+  if (!normRefTitle || !normItemTitle) {
+    return { score: 0, isStrongMatch: false, yearDiffers: false, authorDisagrees: false };
   }
 
-  const titleScore = computeKeywordScore(ref.rawTitle, item.title);
-  const authorText = Array.isArray(item.authors) ? item.authors.join(' ') : '';
-  const authorScore = ref.authors ? computeKeywordScore(ref.authors, authorText) : 0;
+  const refTokens = new Set(
+    tokenize(ref.rawTitle).filter((t) => !STOPWORDS.has(t) && (t.length >= 2 || SHORT_DOMAIN_TOKENS.has(t)))
+  );
+  const itemTokens = new Set(
+    tokenize(item.title).filter((t) => !STOPWORDS.has(t) && (t.length >= 2 || SHORT_DOMAIN_TOKENS.has(t)))
+  );
 
-  const refTokens = new Set(tokenize(ref.rawTitle).filter((t) => !STOPWORDS.has(t)));
-  const itemTokens = new Set(tokenize(item.title).filter((t) => !STOPWORDS.has(t)));
   let overlap = 0;
   for (const t of refTokens) {
     if (itemTokens.has(t)) overlap += 1;
   }
   const tokenCoverage = refTokens.size > 0 ? overlap / refTokens.size : 0;
+  const reverseCoverage = itemTokens.size > 0 ? overlap / itemTokens.size : 0;
+  const dice = refTokens.size + itemTokens.size > 0 ? (2 * overlap) / (refTokens.size + itemTokens.size) : 0;
 
-  if (tokenCoverage < 0.35 && titleScore < 1.2) {
-    return 0;
+  const authorCheck = computeAuthorOverlap(ref.authors, item.authors);
+  const authorDisagrees = authorCheck.hasBoth && authorCheck.overlap === 0;
+
+  const refYear = Number(ref.publishYear) || null;
+  const itemYear = Number(item.publishYear) || null;
+  const yearMatches = Boolean(refYear && itemYear && refYear === itemYear);
+  const yearDiffers = Boolean(refYear && itemYear && Math.abs(refYear - itemYear) >= 1);
+
+  if (normRefTitle === normItemTitle) {
+    if (authorDisagrees) {
+      return { score: 1.6, isStrongMatch: false, yearDiffers, authorDisagrees: true };
+    }
+    const bonus = (authorCheck.overlap > 0 ? 0.8 : 0) + (yearMatches ? 0.5 : 0);
+    return { score: 5.0 + bonus, isStrongMatch: true, yearDiffers, authorDisagrees: false };
   }
-  return titleScore + authorScore * 0.5 + tokenCoverage * 1.5;
+
+  // Substring match only counts as strong if the shorter covers at least 60% of the longer's tokens
+  const isSubstring = normItemTitle.includes(normRefTitle) || normRefTitle.includes(normItemTitle);
+  if (isSubstring && Math.min(tokenCoverage, reverseCoverage) >= 0.6 && !authorDisagrees) {
+    const bonus = (authorCheck.overlap > 0 ? 0.7 : 0) + (yearMatches ? 0.5 : 0);
+    return { score: 3.8 + bonus, isStrongMatch: true, yearDiffers, authorDisagrees: false };
+  }
+
+  const titleScore = computeKeywordScore(ref.rawTitle, item.title);
+  const authorScore = authorCheck.hasBoth ? authorCheck.ratio * 1.4 : 0;
+  const yearAdjust = yearMatches ? 0.5 : yearDiffers ? -0.35 : 0;
+
+  if (overlap === 0 && titleScore < 1.0) {
+    return { score: 0, isStrongMatch: false, yearDiffers, authorDisagrees };
+  }
+
+  const rawScore = titleScore + authorScore + dice * 2.2 + yearAdjust;
+  const isStrongMatch =
+    !authorDisagrees &&
+    ((tokenCoverage >= 0.65 && reverseCoverage >= 0.55 && dice >= 0.6) ||
+      (tokenCoverage >= 0.55 && reverseCoverage >= 0.5 && authorCheck.overlap > 0 && rawScore >= 2.6));
+
+  return {
+    score: Number(Math.max(0, rawScore).toFixed(3)),
+    isStrongMatch,
+    yearDiffers,
+    authorDisagrees,
+    tokenCoverage,
+    reverseCoverage,
+  };
+}
+
+function computeExplicitReferenceScore(ref, item) {
+  const isbn = cleanIsbn(ref.isbn);
+  if (isbn) return cleanIsbn(item.isbn) === isbn ? 10 : 0;
+  const match = evaluateReferenceMatch(ref, item);
+  return match.isStrongMatch && !match.yearDiffers ? match.score : 0;
 }
 
 function isDigitalDocVisibleToUser(doc, user) {
@@ -600,12 +726,13 @@ function isDigitalDocVisibleToUser(doc, user) {
 }
 
 async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode, courseName, user = null }) {
+  const deadlineMs = Date.now() + 25000;
   const { rawText, sourceFileName } = await extractSyllabusText(file, syllabusText);
   const parsed = await parseSyllabusStructure(rawText, { courseCode, courseName });
 
   const [allBooks, allDigitalDocsRaw] = await Promise.all([
     BookTitle.find({}).select('-textSearchLang').lean(),
-    DigitalDocument.find({ isRevoked: { $ne: true }, isLatestVersion: { $ne: false } })
+    DigitalDocument.find({ isRevoked: { $ne: true }, isArchived: { $ne: true }, isLatestVersion: { $ne: false } })
       .select('-textSearchLang')
       .lean(),
   ]);
@@ -673,7 +800,7 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
       if (bestBook) bestBookScore = 10;
     }
 
-    if (!bestBook) {
+    if (!bestBook && !refIsbn) {
       // Try Mongo $text prefilter if available, then score with normalized Vietnamese matcher
       let textMatchedIds = new Set();
       try {
@@ -716,7 +843,10 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
 
     if (bestBook && bestBookScore >= 1.25) {
       ref.matchedInLibrary = true;
-      const linkedDoc = docByBookIdMap.get(String(bestBook._id));
+      const linkedDoc = allDigitalDocs.find(d =>
+        String(d.linkedBookTitleId) === String(bestBook._id) &&
+        (!refIsbn || !d.isbn || cleanIsbn(d.isbn) === refIsbn)
+      );
       upsertCandidate({
         key: `book:${bestBook._id}`,
         bookTitleId: bestBook._id,
@@ -731,7 +861,8 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
       });
     } else if (bestDoc && bestDocScore >= 1.25) {
       ref.matchedInLibrary = true;
-      if (bestDoc.linkedBookTitleId && bookMap.has(String(bestDoc.linkedBookTitleId))) {
+      if (bestDoc.linkedBookTitleId && bookMap.has(String(bestDoc.linkedBookTitleId)) &&
+          computeExplicitReferenceScore(ref, bookMap.get(String(bestDoc.linkedBookTitleId))) > 0) {
         const linkedBook = bookMap.get(String(bestDoc.linkedBookTitleId));
         upsertCandidate({
           key: `book:${linkedBook._id}`,
@@ -759,9 +890,14 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
   }
 
   // TIER 2: Weekly topics Hybrid Vector + Keyword RRF matching
+  const unmatchedTopics = [];
+  const storedDimension = allBooks.find(b => b.embedding?.length)?.embedding.length ||
+    allDigitalDocs.find(d => d.embedding?.length)?.embedding.length || 0;
   for (const week of parsed.weeklyTopics) {
     const queryText = [week.topicTitle, ...(week.keywords || [])].filter(Boolean).join(' ');
-    const queryEmbedding = await embedText(queryText);
+    const queryEmbedding = deadlineMs - Date.now() > 750
+      ? await embedText(queryText, { storedDimension, deadlineMs })
+      : [];
 
     const rankedBooks = hybridRankItems({
       queryText,
@@ -782,6 +918,8 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
     }).filter((r) => isAdequateTopicMatch(week, r, r.item));
 
     if (rankedBooks.length === 0 && rankedDocs.length === 0) {
+      // Private reading guidance only. It must not change procurement or circulation data.
+      unmatchedTopics.push({ topicTitle: week.topicTitle });
       continue;
     }
 
@@ -852,7 +990,7 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
       };
 
       const isAvailable = (avail.availableCopies || 0) > 0;
-      const digitalDocumentId = cand.digitalDocumentId || avail.linkedDigitalDocId || null;
+      const digitalDocumentId = cand.digitalDocumentId || null;
 
       let substituteBooks = [];
       if (!isAvailable && book) {
@@ -933,13 +1071,13 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
     extractedReferences: parsed.extractedReferences,
     weeklyTopics: parsed.weeklyTopics,
     matchedRecommendations,
-    unmatchedTopics: [],
+    unmatchedTopics,
   });
 
   return analysis.toObject();
 }
 
-async function enrichSyllabusCoverUrls(analyses) {
+async function refreshSyllabusResults(analyses, user) {
   const list = Array.isArray(analyses) ? analyses : [analyses];
   const bookIds = new Set();
   for (const a of list) {
@@ -950,28 +1088,56 @@ async function enrichSyllabusCoverUrls(analyses) {
       }
     }
   }
-  if (bookIds.size === 0) return analyses;
-
-  const books = await BookTitle.find({ _id: { $in: Array.from(bookIds) } })
-    .select('_id category coverUrl')
-    .lean();
-  const bMap = new Map(books.map((b) => [String(b._id), b]));
-
-  for (const a of list) {
-    for (const rec of a?.matchedRecommendations || []) {
-      if (rec.bookTitleId) {
-        const b = bMap.get(String(rec.bookTitleId));
-        if (b) {
-          if (!rec.coverUrl && b.coverUrl) rec.coverUrl = b.coverUrl;
-          if (!rec.matchedCategory && b.category) rec.matchedCategory = b.category;
-        }
-      }
-      for (const sub of rec.substituteBooks || []) {
-        if (sub.bookTitleId) {
-          const sb = bMap.get(String(sub.bookTitleId));
-          if (sb && !sub.coverUrl && sb.coverUrl) sub.coverUrl = sb.coverUrl;
-        }
-      }
+  const ids = [...bookIds];
+  const docIds = list.flatMap(a => a.matchedRecommendations.map(r => r.digitalDocumentId).filter(Boolean));
+  const [books, availability, docs] = await Promise.all([
+    BookTitle.find({ _id: { $in: ids } }).select('title category coverUrl authors isbn publishYear').lean(),
+    getBookAvailabilityMap(ids),
+    DigitalDocument.find({
+      $or: [{ _id: { $in: docIds } }, { linkedBookTitleId: { $in: ids } }],
+      isArchived: { $ne: true }, isLatestVersion: { $ne: false }, isRevoked: { $ne: true },
+    }).select('-embedding').lean(),
+  ]);
+  const bookMap = new Map(books.map(b => [String(b._id), b]));
+  const accessible = docs.filter(d => isDigitalDocVisibleToUser(d, user));
+  const docMap = new Map(accessible.map(d => [String(d._id), d]));
+  for (const analysis of list) {
+    const sources = [];
+    analysis.matchedRecommendations = analysis.matchedRecommendations.filter(rec => {
+      const bookId = String(rec.bookTitleId || '');
+      const book = bookMap.get(bookId);
+      const savedDoc = docMap.get(String(rec.digitalDocumentId || ''));
+      const linked = book && accessible.find(d =>
+        String(d.linkedBookTitleId) === bookId &&
+        (!book.isbn || !d.isbn || cleanIsbn(book.isbn) === cleanIsbn(d.isbn))
+      );
+      const doc = book ? linked : savedDoc;
+      if (!book && !doc) return false;
+      const stock = availability.get(bookId);
+      rec.digitalDocumentId = doc?._id || null;
+      rec.bookTitleId = book?._id || null;
+      rec.matchedTitle = book?.title || doc?.title;
+      rec.matchedCategory = book?.category || doc?.category || '';
+      rec.coverUrl = book?.coverUrl || doc?.coverUrl || '';
+      rec.availableCopiesSnapshot = stock?.availableCopies || 0;
+      rec.availabilityStatus = !book ? 'DIGITAL_ONLY' : rec.availableCopiesSnapshot ? 'IN_STOCK' : 'OUT_OF_STOCK';
+      rec.earliestReturnDate = rec.availabilityStatus === 'OUT_OF_STOCK' ? stock?.earliestReturnDate || null : null;
+      rec.shelfLocationLabel = book ? stock?.shelfLocationLabel || '' : 'Kho tài liệu số';
+      rec.substituteBooks = rec.availabilityStatus === 'OUT_OF_STOCK'
+        ? (rec.substituteBooks || []).flatMap(sub => {
+            const item = bookMap.get(String(sub.bookTitleId));
+            const info = availability.get(String(sub.bookTitleId));
+            return item && info?.availableCopies > 0 ? [{
+              ...sub, title: item.title, coverUrl: item.coverUrl, availableCopies: info.availableCopies,
+              shelfLocationLabel: info.shelfLocationLabel,
+            }] : [];
+          })
+        : [];
+      if (rec.matchSource === 'EXPLICIT_REFERENCE') sources.push(book || doc);
+      return true;
+    });
+    for (const ref of analysis.extractedReferences || []) {
+      ref.matchedInLibrary = sources.some(item => computeExplicitReferenceScore(ref, item) > 0);
     }
   }
   return analyses;
@@ -990,7 +1156,7 @@ async function getSyllabusHistory(user, { limit = 20 } = {}) {
     if (item.sourceFileName) item.sourceFileName = decodeUtf8FileName(item.sourceFileName);
     if (item.courseName) item.courseName = decodeUtf8FileName(item.courseName);
   }
-  return enrichSyllabusCoverUrls(list);
+  return refreshSyllabusResults(list, user);
 }
 
 async function getSyllabusById(id, user) {
@@ -1009,7 +1175,7 @@ async function getSyllabusById(id, user) {
 
   if (analysis.sourceFileName) analysis.sourceFileName = decodeUtf8FileName(analysis.sourceFileName);
   if (analysis.courseName) analysis.courseName = decodeUtf8FileName(analysis.courseName);
-  await enrichSyllabusCoverUrls(analysis);
+  await refreshSyllabusResults(analysis, user);
   return analysis;
 }
 

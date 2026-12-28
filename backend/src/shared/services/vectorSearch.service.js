@@ -74,7 +74,35 @@ function computeKeywordScore(queryText, itemText) {
 }
 
 /**
+ * Check whether queryEmbedding has compatible dimensions with stored item embeddings.
+ */
+function checkVectorCompatibility(queryEmbedding = [], items = [], getEmbedding = (item) => item?.embedding || []) {
+  const qDim = Array.isArray(queryEmbedding) ? queryEmbedding.length : 0;
+  if (qDim === 0 || !Array.isArray(items) || items.length === 0) {
+    return { compatible: true, queryDim: qDim, mismatchedCount: 0, storedDims: [] };
+  }
+  const storedDims = new Set();
+  let mismatchedCount = 0;
+  for (const item of items) {
+    const emb = getEmbedding(item) || [];
+    if (Array.isArray(emb) && emb.length > 0) {
+      storedDims.add(emb.length);
+      if (emb.length !== qDim) {
+        mismatchedCount += 1;
+      }
+    }
+  }
+  return {
+    compatible: mismatchedCount === 0,
+    queryDim: qDim,
+    mismatchedCount,
+    storedDims: Array.from(storedDims),
+  };
+}
+
+/**
  * Hybrid rank items combining Cosine Vector Similarity and Vietnamese-normalized Keyword BM25 via RRF.
+ * Automatically falls back to keyword-only ranking if stored embeddings have mismatched dimensions.
  */
 function hybridRankItems({
   queryText = '',
@@ -88,16 +116,20 @@ function hybridRankItems({
     return [];
   }
 
+  const compat = checkVectorCompatibility(queryEmbedding, items, getEmbedding);
+  const useVector = compat.compatible && compat.queryDim > 0;
+
   const scored = items.map((item, idx) => {
     const text = getText(item) || '';
     const emb = getEmbedding(item) || [];
-    const cosineScore = cosineSimilarity(queryEmbedding, emb);
+    const cosineScore = useVector ? cosineSimilarity(queryEmbedding, emb) : 0;
     const keywordScore = computeKeywordScore(queryText, text);
     return {
       item,
       idx,
       cosineScore,
       keywordScore,
+      vectorIncompatible: !compat.compatible,
     };
   });
 
@@ -118,7 +150,7 @@ function hybridRankItems({
   const ranked = scored.map((entry) => {
     const cRank = cosineRankMap.get(entry.idx);
     const kRank = keywordRankMap.get(entry.idx);
-    const rrfVector = entry.cosineScore > 0 ? 1 / (k + cRank) : 0;
+    const rrfVector = useVector && entry.cosineScore > 0 ? 1 / (k + cRank) : 0;
     const rrfKeyword = entry.keywordScore > 0 ? 1 / (k + kRank) : 0;
     const score = rrfVector + rrfKeyword + entry.cosineScore * 0.05 + entry.keywordScore * 0.02;
 
@@ -127,6 +159,7 @@ function hybridRankItems({
       score,
       cosineScore: entry.cosineScore,
       keywordScore: entry.keywordScore,
+      vectorIncompatible: entry.vectorIncompatible,
     };
   });
 
@@ -139,6 +172,7 @@ module.exports = {
   tokenize,
   cosineSimilarity,
   computeKeywordScore,
+  checkVectorCompatibility,
   hybridRankItems,
   hybridRankChunks: hybridRankItems,
 };

@@ -185,7 +185,18 @@ const digitalDocumentSchema = new mongoose.Schema(
       textCoverageRatio: { type: Number, default: 1 },
       emptyPageCount: { type: Number, default: 0 },
       isLikelyScannedPdf: { type: Boolean, default: false },
+      requiresOcr: { type: Boolean, default: false },
       warningMessage: { type: String, default: '' },
+    },
+    indexMetadata: {
+      indexVersion: { type: Number, default: 1 },
+      chunkStrategy: { type: String, default: 'single-page-v2' },
+      embeddingProvider: { type: String, default: 'local' },
+      embeddingModel: { type: String, default: 'local-trigram-256' },
+      embeddingDimension: { type: Number, default: 256 },
+      degradedFromGemini: { type: Boolean, default: false },
+      degradedReason: { type: String, default: '' },
+      indexedAt: { type: Date, default: null },
     },
     chapters: {
       type: [chapterSchema],
@@ -193,7 +204,7 @@ const digitalDocumentSchema = new mongoose.Schema(
     },
     ingestionStatus: {
       type: String,
-      enum: ['PENDING', 'PROCESSING', 'READY', 'FAILED'],
+      enum: ['PENDING', 'PROCESSING', 'READY', 'NO_TEXT', 'FAILED'],
       default: 'PENDING',
       index: true,
     },

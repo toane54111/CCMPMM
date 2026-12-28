@@ -29,6 +29,14 @@ const messageSchema = new mongoose.Schema(
       default: 'HIGH',
     },
     confidenceScore: { type: Number, default: null },
+    aiSource: {
+      type: String,
+      enum: ['gemini', 'local', 'none'],
+      default: 'local',
+    },
+    generatedByModel: { type: String, default: '' },
+    usedFallback: { type: Boolean, default: false },
+    retrievalWarning: { type: String, default: '' },
     feedback: {
       rating: { type: String, enum: ['UP', 'DOWN', null], default: null },
       issueType: {

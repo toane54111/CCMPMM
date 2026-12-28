@@ -85,6 +85,7 @@ const ACCESS_LEVEL_META = {
 
 const INGESTION_STATUS_META = {
   READY: { label: 'AI Sẵn sàng', color: 'success', icon: <CheckCircleOutlined /> },
+  NO_TEXT: { label: 'Cần nhận dạng chữ (OCR)', color: 'warning', icon: null },
   PROCESSING: { label: 'Đang lập chỉ mục AI', color: 'processing', icon: <SyncOutlined spin /> },
   PENDING: { label: 'Chờ lập chỉ mục', color: 'default', icon: <SyncOutlined /> },
   FAILED: { label: 'Lỗi lập chỉ mục', color: 'error', icon: null },

@@ -15,7 +15,7 @@
 1. **Auth & M1 — Kho sách & Quy trình Mượn/Trả QR**: Tách `BookTitle` & `BookCopy`, thẻ QR động 60s, đổi mật khẩu an toàn (`PATCH /auth/change-password`), gợi ý học liệu cá nhân hóa (`GET /books/recommendations`), lọc sách thiếu Metadata (`?missingMetadata=true`), AI gợi ý phân loại & từ khóa (`POST /books/ai-autofill`), trả lẻ từng cuốn, cron nhắc hạn trả trước 24h (`LOAN_DUE_SOON`), tính phí trễ hạn bỏ Chủ nhật & ngày lễ cùng trần phạt, sổ nợ `FineLedger`.
 2. **M3 — Kho Tài liệu số & Trình đọc Trực tuyến (chống tải xuống)**: Chống trùng SHA-256, Metadata mở rộng (`ISBN`, `NXB`, `Ngôn ngữ`), quản lý phiên bản không phá hủy (`v+1`, giữ nguyên tiến độ đọc cũ), **chỉ phục vụ ảnh trang JPEG render từ PDF phía máy chủ kèm watermark động (họ tên + mã người đọc + thời gian)** — không có endpoint tải hoặc trả file PDF gốc; phân quyền 2 cấp (`PUBLIC_PREVIEW`, `STREAM_ONLY`) kết hợp phân quyền theo vai trò/khoa/thời hạn & thu hồi tức thì (`isRevoked`), phát hiện PDF bản scan ít chữ (`qualityDiagnostics`), giới hạn tần suất tải ảnh trang & nhật ký truy cập (`AuditLog`), liên kết sách giấy - bản số, Split-Screen PDF Bridge (`goToPdfPage`) và Modal Đối chiếu Đa tài liệu bằng AI (`POST /ai-reader/compare`).
 4. **M4 — AI Trợ lý Đọc hiểu & Trích dẫn Số trang (RAG)**: Bóc tách chuẩn `pdfPageNumber` vật lý (khắc phục lệch mục lục La Mã), giải thích thích ứng 3 trình độ (`Cơ bản / Trung cấp / Chuyên sâu`), điểm độ tin cậy trích dẫn (`confidenceLevel` / `confidenceScore`), phản hồi chất lượng câu trả lời 👍/👎 (`POST /ai-reader/:docId/feedback`), hỏi đáp kèm trích dẫn nhảy đúng trang & từ chối ngoài phạm vi, tóm tắt chương có cache & tóm tắt toàn sách kèm xuất ghi chú `.md`, tạo Quiz trắc nghiệm sửa sai theo trang và Tab Flashcard tương tác gắn trang PDF.
-3. **M5 — AI Gợi ý Sách từ Đề cương & Phân hệ Thủ thư/Thống kê**: Bóc tách đề cương `.pdf`/`.docx`/`.txt`, đối chiếu đa tầng kho thư viện (còn kệ / ngày dự kiến trả / bản PDF số / sách thay thế), dự báo số lượng sách cần mua bổ sung theo công thức định lượng (`0.5×Miss + Cao tải`), tra cứu số liệu bằng ngôn ngữ tự nhiên an toàn (`POST /admin/analytics/natural-query`), thống kê chất lượng Trợ lý AI (`aiQualityStats`), xuất báo cáo `.CSV` chuẩn UTF-8 BOM, cấu hình `SystemPolicy` động & Dashboard điều hành.
+3. **M5 — AI Gợi ý Sách từ Đề cương & Phân hệ Thủ thư/Thống kê**: Bóc tách đề cương `.pdf`/`.docx`/`.txt`, đối chiếu đa tầng kho thư viện (còn kệ / ngày dự kiến trả / bản PDF số / sách thay thế), hiển thị chủ đề chưa khớp cho từng bạn đọc, tách nhu cầu từ đề cương cá nhân khỏi báo cáo bổ sung sách, tra cứu số liệu bằng ngôn ngữ tự nhiên an toàn (`POST /admin/analytics/natural-query`), thống kê chất lượng Trợ lý AI (`aiQualityStats`), xuất báo cáo `.CSV` chuẩn UTF-8 BOM, cấu hình `SystemPolicy` động & Dashboard điều hành.
 5. **Bổ sung trải nghiệm bạn đọc & kiểm soát vận hành**: **Tủ sách cá nhân** (lưu tài liệu yêu thích và ghi chú cá nhân; chỉ chủ tài khoản xem, không phải đặt giữ), **Đánh giá tài liệu & Hỗ trợ bạn đọc** (1 đánh giá/bạn đọc/tài liệu, kiểm duyệt ẩn/hiện; báo lỗi và ticket trạng thái *Mới → Đang xử lý → Đã xử lý*, không tự khóa tài liệu; tùy chọn chọn tài liệu liên quan và đính kèm 1 ảnh minh họa ≤ 2MB), **Nhật ký kiểm toán Admin** (chỉ ghi thêm, không sửa/xóa; ghi thao tác sách/chính sách/tài khoản/kiểm duyệt/ticket; chỉ Admin xem).
 
 ---
@@ -49,10 +49,10 @@ Copy file `.env.example` ngay tại thư mục gốc dự án thành `.env` (Bac
 
 Giải thích các biến môi trường chính trong `.env`:
 - `MONGO_URI=mongodb://127.0.0.1:27017/smartlib_ck` *(giữ nguyên nếu chạy MongoDB local, hoặc thay bằng connection string MongoDB Atlas)*.
-- `GEMINI_API_KEY=` và `AI_FALLBACK_MODE=auto`:
-  - **Không bắt buộc phải có API Key**: nếu để trống `GEMINI_API_KEY`, hệ thống tự động dùng **Deterministic Local AI Engine** để chạy đầy đủ 100% tính năng RAG trích dẫn trang, chống ảo giác, Quiz và gợi ý đề cương 3 tầng.
-  - Nếu muốn chạy LLM thật của Google, bạn có thể dán `GEMINI_API_KEY` miễn phí vào `.env` để dùng `gemini-2.5-flash` và `gemini-embedding-001`.
-- `DEMO_FAST_TIMERS=false` *(có thể đổi thành `true` nếu muốn test các cron tự động hủy giữ / `NO_SHOW` nhanh hơn)*.
+- Đặt `GEMINI_API_KEY` trong `backend/.env` nếu muốn dùng Gemini. Khi thiếu khóa, hệ thống tìm và trích nội dung cục bộ. Các câu hỏi dùng cách diễn đạt khác với sách có thể khó tìm hơn.
+- Model mặc định là `gemini-3.5-flash-lite` cho nội dung và `gemini-embedding-001` cho vector. `AI_FALLBACK_MODE=auto` cho phép xử lý cục bộ khi dịch vụ trực tuyến gặp lỗi. Trình đọc hiển thị nguồn xử lý và điểm khớp với văn bản. Điểm này không phải xác suất câu trả lời đúng.
+- Với `AI_EMBED_MODE=auto`, khi có khóa, hệ thống có thể gửi từng đoạn sách cho Gemini để lập chỉ mục. Khi truy vấn chỉ mục cục bộ 256 chiều, hệ thống dùng bộ tạo vector cục bộ tương ứng. Đặt `AI_EMBED_MODE=local` để luôn tạo vector trên máy. Biến này chỉ điều khiển phần tạo vector. Muốn mọi tác vụ AI chạy cục bộ, để trống khóa Gemini.
+- Nếu chỉ mục cũ gộp nhiều trang vào một đoạn, thủ thư nên lập lại chỉ mục để trích đúng trang. PDF không có lớp chữ vẫn đọc được, nhưng cần nhận dạng chữ trước khi dùng AI. Khi tạo trắc nghiệm theo hội thoại, hệ thống chỉ lấy các đoạn đối chiếu được với trích dẫn của tài khoản hiện tại. Số câu thực tế có thể ít hơn yêu cầu nếu nguồn quá ngắn.
 
 ### Bước 3 — Cài đặt thư viện cho Backend & Frontend
 - **macOS / Linux / Git Bash**:
@@ -122,14 +122,14 @@ Lệnh này **an toàn khi chạy lại nhiều lần (idempotent)** và sẽ t�
 
 ---
 
-## Chạy Bộ Test Tự động (14 Bẫy & Kịch bản Nghiệp vụ Lõi `[T2]`–`[T5]`, `[T10]`–`[T19]`)
+## Kiểm thử nghiệp vụ và AI
 Tại thư mục `backend/`, chạy:
 ```bash
 npm test
 ```
-Lệnh này chạy `node --test tests/business-logic.test.js` với `supertest` kiểm tra tự động trọn vẹn **14 bẫy & kịch bản nghiệp vụ lõi** (11 kịch bản `[T2]`–`[T5]`, `[T10]`–`[T16]` và 3 kịch bản mới `[T17]`–`[T19]`):
+Lệnh này chạy các ca nghiệp vụ và AI trong `tests/business-logic.test.js` cùng các phép thử kiểm chứng nguồn trong `review/check-ai-guards.cjs`. Cần MongoDB cục bộ ở cổng 27017. Bộ kiểm thử tạo DB và thư mục tạm riêng, tự dọn sau khi chạy, tắt Gemini và email.
 - **`[T2]`–`[T5]` (M1 — Mượn/Trả & Sổ phạt)**: Chặn mượn trùng đầu sách, `REFERENCE_ONLY`, quá quota, nợ quá hạn/vượt trần phạt (`[T2]`); thẻ QR động 60s chống giả mạo/hết hạn (`[T3]`); trả lẻ không cần QR sinh viên, tính phạt trừ Chủ nhật & ngày lễ kèm trần phạt `fineCapPercent` & thanh toán `FineLedger`/VietQR (`[T4]`); chặn gia hạn khi hết lượt hoặc quá hạn (`[T5]`).
-- **`[T10]`–`[T12]` (M3, M4, M5 — Cốt lõi Tài liệu số & AI)**: Chỉ trả ảnh trang JPEG có watermark (không còn endpoint `/stream` hay `/download`), chặn vượt giới hạn trang `PUBLIC_PREVIEW`, bắt đăng nhập với `STREAM_ONLY` & chống trùng SHA-256 (`[T10]`); AI RAG trích dẫn chính xác `pdfPageNumber` vật lý sau trang La Mã & từ chối câu hỏi ngoài phạm vi (`[T11]`); đối chiếu đề cương 3 tầng + tăng `demandMissCount` + áp dụng `SystemPolicy` động tức thì (`[T12]`).
+- **`[T10]`–`[T12]` (M3, M4, M5 — Cốt lõi Tài liệu số & AI)**: Chỉ trả ảnh trang JPEG có watermark (không còn endpoint `/stream` hay `/download`), chặn vượt giới hạn trang `PUBLIC_PREVIEW`, bắt đăng nhập với `STREAM_ONLY` & chống trùng SHA-256 (`[T10]`); AI RAG trích dẫn chính xác `pdfPageNumber` vật lý sau trang La Mã & từ chối câu hỏi ngoài phạm vi (`[T11]`); đối chiếu đề cương, hiển thị chủ đề thiếu, giữ nguyên `demandMissCount` và áp dụng `SystemPolicy` động tức thì (`[T12]`).
 - **`[T13]` (M3 Nâng cao — Versioning, ACL & AuditLog)**: Metadata mở rộng (`ISBN`, `publisher`, `language`), nâng cấp phiên bản không phá hủy (`v+1` bảo toàn tiến độ đọc), phân quyền vai trò/khoa/thời hạn, thu hồi tức thì (`isRevoked`) và ghi nhận `AuditLog` qua `audit.service.js`.
 - **`[T14]` (M4 Nâng cao — Adaptive RAG, Flashcards & Multi-Doc Compare)**: Giải thích thích ứng 3 trình độ, điểm độ tin cậy trích dẫn (`confidenceLevel` / `confidenceScore`), phản hồi 👍/👎, tóm tắt toàn sách, sinh Flashcard gắn trang PDF và đối chiếu đa tài liệu (`POST /ai-reader/compare`).
 - **`[T15]` (M5 Nâng cao — NL Analytics, Dự báo Định lượng & CSV)**: Tra cứu thống kê bằng ngôn ngữ tự nhiên an toàn, công thức dự báo mua bổ sung (`0.5×Miss + Cao tải`), thống kê `aiQualityStats` và xuất báo cáo `.CSV` chuẩn UTF-8 BOM.
@@ -138,7 +138,11 @@ Lệnh này chạy `node --test tests/business-logic.test.js` với `supertest` 
 - **`[T18]` (Đánh giá & Hỗ trợ bạn đọc)**: Mỗi bạn đọc 1 đánh giá/tài liệu (được sửa), đánh giá công khai không lộ email/mã số, Thủ thư ẩn/hiện kèm lý do; ticket trạng thái *Mới → Đang xử lý → Đã xử lý* (chặn chuyển ngược), báo lỗi không tự khóa tài liệu, có ghi `AuditLog`.
 - **`[T19]` (Nhật ký kiểm toán Admin)**: Chỉ Admin xem, ghi nhận thao tác sách/chính sách/tài khoản/kiểm duyệt/ticket, và nhật ký chỉ ghi thêm (mọi lệnh sửa/xóa bị từ chối).
 
-> Lưu ý: Sau khi chạy `npm test`, nên chạy lại `npm run seed` nếu muốn đưa dữ liệu DB về trạng thái demo ban đầu sạch sẽ.
+- Nhóm AI kiểm tra phạm vi chương, trích dẫn, PDF thiếu chữ, quyền tài liệu, trắc nghiệm theo hội thoại, kiểm soát nộp bài, ISBN, lịch sử gợi ý, dự phòng model và lỗi đảo số liệu/phủ định.
+
+### Thử Gemini trực tuyến
+
+Từ thư mục `backend/`, chạy `node review/check-ai-live.cjs` khi đã cấu hình khóa và bật tạo vector Gemini. Lệnh này dùng hạn mức API và một đoạn văn bản mô phỏng trong mã kiểm thử. Phần lưu trữ được giả lập nên lệnh không đọc sách hoặc ghi vào MongoDB.
 
 ---
 

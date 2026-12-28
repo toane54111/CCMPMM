@@ -464,6 +464,9 @@ export default function SyllabusMatcherPage() {
                               Chủ đề {idx + 1}:
                             </Text>{' '}
                             <span>{t.topicTitle}</span>
+                            {activeAnalysis.unmatchedTopics?.some(item => item.topicTitle === t.topicTitle) && (
+                              <Tag color="gold" className="mt-1!">Chưa tìm thấy tài liệu phù hợp</Tag>
+                            )}
                           </div>
                         ))}
                       </div>

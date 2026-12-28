@@ -1,5 +1,11 @@
 process.env.NODE_ENV = 'test';
-process.env.MONGO_URI = 'mongodb://127.0.0.1:27017/smartlib_ck_test';
+// Regression tests always use their own DB, offline AI and disposable file store.
+const testDbName = 'smartlib_test_' + require('node:crypto').randomBytes(8).toString('hex');
+process.env.MONGO_URI = 'mongodb://127.0.0.1:27017/' + testDbName;
+process.env.GEMINI_API_KEY = '';
+process.env.RESEND_API_KEY = '';
+process.env.AI_EMBED_MODE = 'local';
+process.env.AI_FALLBACK_MODE = 'auto';
 process.env.DEMO_FAST_TIMERS = 'false';
 
 const test = require('node:test');
@@ -14,6 +20,11 @@ const mongoose = require('mongoose');
 const { PDFDocument, StandardFonts } = require('pdf-lib');
 
 const env = require('../src/config/env');
+const tempRoot = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'smartlib-ai-tests-'));
+for (const key of ['storagePdfsDir', 'storagePagesDir', 'uploadsDir']) {
+  env[key] = path.join(tempRoot, key);
+  fs.mkdirSync(env[key]);
+}
 const { connectDB, disconnectDB, ensureDefaultPolicy } = require('../src/config/db');
 const models = require('../src/models');
 const app = require('../src/app');
@@ -128,7 +139,7 @@ const ctx = {
 
 test.before(async () => {
   await connectDB(process.env.MONGO_URI);
-  await mongoose.connection.dropDatabase();
+  assert.equal(mongoose.connection.name, testDbName);
   await Promise.all(Object.values(models).map((m) => m.syncIndexes()));
   await ensureDefaultPolicy();
 
@@ -318,8 +329,12 @@ test.after(async () => {
       await fs.promises.unlink(fp).catch(() => {});
     }
   }
-  await mongoose.connection.dropDatabase().catch(() => {});
-  await disconnectDB();
+  try {
+    if (mongoose.connection.name === testDbName) await mongoose.connection.dropDatabase();
+  } finally {
+    await disconnectDB();
+    fs.rmSync(tempRoot, { recursive: true, force: true });
+  }
 });
 
 test('[T2] Pre-Loan Guards block duplicate BookTitle, REFERENCE_ONLY, quota exceeded, overdue borrower, fine exceeded, and suspended user', async () => {
@@ -729,6 +744,17 @@ test('[T10] Digital Document serves watermarked page images only (no PDF stream/
   assert.equal(otherPage.status, 403);
   assert.equal(otherPage.body.errorCode, 'DOC_PRIVATE');
 
+  for (const [method, action, who] of [
+    ['get', 'status', 'sv2'], ['get', 'history', 'sv2'], ['delete', 'history', 'sv2'],
+    ['post', 'reindex', 'librarian'], ['post', 'ask', 'sv2'],
+  ]) {
+    const call = request(app)[method]('/api/v1/ai-reader/' + privateDocId + '/' + action)
+      .set('Authorization', 'Bearer ' + ctx.tokens[who]);
+    const result = await (action === 'ask' ? call.send({ question: 'What is this about?' }) : call);
+    assert.equal(result.status, 403, action);
+    assert.equal(result.body.errorCode, 'DOC_PRIVATE', action);
+  }
+
   const otherList = await request(app)
     .get('/api/v1/digital-docs')
     .set('Authorization', `Bearer ${ctx.tokens.sv2}`);
@@ -774,7 +800,7 @@ test('[T11] AI RAG cites exact physical pdfPageNumber (7 for Printed Page 1 afte
   assert.deepEqual(oosRes.body.data.citations, []);
 });
 
-test('[T12] AI Syllabus Matcher returns IN_STOCK shelf, OUT_OF_STOCK earliestReturn + PDF + substitutes + demandMissCount, and Dynamic Policy takes immediate effect', async () => {
+test('[T12] AI Syllabus Matcher returns IN_STOCK shelf, OUT_OF_STOCK earliestReturn + PDF + substitutes without procurement changes, and Dynamic Policy takes immediate effect', async () => {
   const beforeBook = await BookTitle.findById(ctx.books.osOut._id).lean();
   const prevMissCount = beforeBook.demandMissCount || 0;
 
@@ -812,9 +838,9 @@ test('[T12] AI Syllabus Matcher returns IN_STOCK shelf, OUT_OF_STOCK earliestRet
   assert.equal(inItem.availabilityStatus, 'IN_STOCK');
   assert.ok(inItem.shelfLocationLabel && inItem.shelfLocationLabel.length > 0);
 
-  assert.ok(unmatched.length >= 1, 'Expected unmatched topic recorded for missing Kyoto pottery topic');
+  assert.ok(unmatched.some(t => t.topicTitle.includes('Kyoto')), 'Reader should see which topic has no supporting material');
   const afterBook = await BookTitle.findById(ctx.books.osOut._id).lean();
-  assert.equal(afterBook.demandMissCount, prevMissCount + 1);
+  assert.equal(afterBook.demandMissCount || 0, prevMissCount, 'Private syllabus searches must not raise purchase demand');
 
   // Dynamic SystemPolicy: Admin lowers maxBorrowBooksStudent to 1 -> immediate enforcement on next checkout
   const polUpd = await request(app)
@@ -1673,4 +1699,140 @@ test('[T19] Admin Audit Log: admin-only access, book/policy actions logged, appe
   const stillThere = await AuditLog.findById(anyLog._id).lean();
   assert.ok(stillThere, 'Audit log entry must remain after rejected delete');
   assert.equal(stillThere.action, anyLog.action, 'Audit log action must remain unchanged');
+});
+
+const aiCall = (method, path, who = 'sv3', documentId = ctx.docs.osDoc._id) =>
+  request(app)[method]('/api/v1/ai-reader/' + documentId + '/' + path)
+    .set('Authorization', 'Bearer ' + ctx.tokens[who]);
+
+test('[AI1] chapter boundaries, short English term in Vietnamese and missing numeric evidence', async () => {
+  for (const [question, chapterIndex] of [
+    ['CPU giá bao nhiêu tiền?', null],
+    ['Hiện tượng Belady là gì?', 1],
+    ['Hiện tượng Belady là gì?', 99],
+    ['Hiện tượng Belady trong chương 3 là gì?', 1],
+  ]) {
+    const { body, status } = await aiCall('post', 'ask').send({ question, chapterIndex });
+    assert.equal(status, 200);
+    assert.equal(body.data.isAnsweredInBook, false, question);
+    assert.deepEqual(body.data.citations, []);
+  }
+  const answer = await aiCall('post', 'ask').send({ question: 'Hiện tượng Belady là gì?', chapterIndex: 3 });
+  assert.equal(answer.body.data.isAnsweredInBook, true);
+  assert.ok(answer.body.data.citations.some(c => c.pdfPageNumber === 12 && c.quoteSnippet.includes('Belady')));
+  const selection = await aiCall('post', 'explain-selection').send({
+    selectedText: 'The processor costs 800 USD.',
+    pdfPageNumber: 7,
+  });
+  assert.equal(selection.status, 422);
+  assert.equal(selection.body.errorCode, 'SELECTION_NOT_IN_PAGE');
+  const chunks = await models.DocumentChunk.find({ documentId: ctx.docs.osDoc._id }).lean();
+  assert.ok(chunks.length && chunks.every(c => c.pdfPageStart === c.pdfPageEnd && c.embedding.length === 256));
+});
+
+test('[AI2] quiz uses only verified chat pages, hides keys, and cannot reuse cleared messages', async () => {
+  await aiCall('delete', 'history');
+  const answer = await aiCall('post', 'ask').send({ question: 'Process Control Block (PCB) và Context Switch hoạt động như thế nào?' });
+  assert.ok(answer.body.data.citations.some(c => c.pdfPageNumber === 7));
+  const quiz = await aiCall('post', 'quiz/generate').send({ count: 3, basedOnChat: true });
+  assert.equal(quiz.status, 201);
+  assert.equal(quiz.body.data.basedOnChat, true);
+  assert.ok(quiz.body.data.questions.length > 0);
+  for (const q of quiz.body.data.questions) {
+    assert.equal(q.sourcePdfPage, 7);
+    assert.equal(q.options.length, 4);
+    assert.equal(q.correctOptionIndex, undefined);
+  }
+  const history = await aiCall('get', 'history');
+  const attempt = history.body.data.quizAttempts.find(t => t.attemptId === quiz.body.data.attemptId);
+  assert.equal(attempt.questions[0].correctOptionIndex, undefined);
+  assert.equal(attempt.questions[0].quoteSnippet, undefined);
+  await aiCall('delete', 'history');
+  const after = await aiCall('get', 'history');
+  assert.deepEqual(after.body.data.messages, []);
+  assert.ok(after.body.data.quizAttempts.some(t => t.attemptId === attempt.attemptId));
+  const submit = answers => aiCall('post','quiz/submit').send({ attemptId: attempt.attemptId, answers });
+  assert.equal((await submit([{ questionId: 'unknown', selectedOptionIndex: 0 }])).status, 400);
+  const answers = quiz.body.data.questions.map(() => 0);
+  const submissions = await Promise.all([submit(answers), submit(answers)]);
+  assert.deepEqual(submissions.map(r => r.status).sort(), [200, 409]);
+  const noHistory = await aiCall('post', 'quiz/generate').send({ count: 2, basedOnChat: true });
+  assert.equal(noHistory.status, 422);
+  assert.equal(noHistory.body.errorCode, 'QUIZ_CHAT_EVIDENCE_REQUIRED');
+  const emptyChapter = await aiCall('post', 'quiz/generate').send({ chapterIndex: 99, count: 2 });
+  assert.equal(emptyChapter.status, 422);
+});
+
+test('[AI3] PDF without extractable text stays readable but has no fabricated AI content', async () => {
+  const upload = await request(app).post('/api/v1/digital-docs')
+    .set('Authorization', 'Bearer ' + ctx.tokens.librarian)
+    .field('title', 'Trang tài liệu chưa nhận dạng').field('category', 'Tài liệu')
+    .field('docType', 'TEXTBOOK').field('accessLevel', 'STREAM_ONLY')
+    .attach('file', await createSamplePdfBytes([' ', ' ']), 'no-text.pdf');
+  assert.equal(upload.status, 201);
+  const id = upload.body.data._id;
+  let state;
+  for (let i = 0; i < 60; i++) {
+    state = (await aiCall('get', 'status', 'sv3', id)).body.data;
+    if (!['PENDING', 'PROCESSING'].includes(state.ingestionStatus)) break;
+    await new Promise(resolve => setTimeout(resolve, 75));
+  }
+  assert.equal(state.ingestionStatus, 'NO_TEXT');
+  assert.equal(state.qualityDiagnostics.requiresOcr, true);
+  assert.equal(state.chunksCount, 0);
+  const page = await request(app).get('/api/v1/digital-docs/' + id + '/pages/1')
+    .set('Authorization', 'Bearer ' + ctx.tokens.sv3);
+  assert.equal(page.status, 200);
+  const ask = await aiCall('post','ask','sv3',id).send({ question: 'Giải thích tài liệu này' });
+  assert.equal(ask.body.data.isAnsweredInBook, false);
+  assert.equal(ask.body.data.requiresOcr, true);
+  const quiz = await aiCall('post', 'quiz/generate', 'sv3', id).send({ count: 2 });
+  assert.equal(quiz.body.errorCode, 'OCR_REQUIRED');
+});
+
+test('[AI4] syllabus edition and inventory refresh respect ISBN and access changes', async () => {
+  const analyze = isbn => request(app).post('/api/v1/syllabus/analyze')
+    .set('Authorization', 'Bearer ' + ctx.tokens.sv3)
+    .send({ syllabusText: 'Tài liệu tham khảo:\n1. ' + ctx.books.osOut.title +
+      ' - PGS.TS. Nguyễn Văn An (ISBN: ' + isbn + ')\nTuần 1: Quản lý tiến trình' });
+  const wrong = await analyze('9780123456789');
+  assert.equal(wrong.status, 201);
+  assert.equal(wrong.body.data.extractedReferences[0].matchedInLibrary, false);
+  assert.ok(!wrong.body.data.matchedRecommendations.some(r => r.matchSource === 'EXPLICIT_REFERENCE'));
+  const exact = await analyze(ctx.books.osOut.isbn);
+  const findBook = data => data.matchedRecommendations.find(r => String(r.bookTitleId) === String(ctx.books.osOut._id));
+  assert.equal(String(findBook(exact.body.data).digitalDocumentId), String(ctx.docs.osDoc._id));
+  const originalCount = (await BookTitle.findById(ctx.books.osOut._id)).availableCopies;
+  try {
+    await DigitalDocument.updateOne({ _id: ctx.docs.osDoc._id }, { isRevoked: true });
+    await BookTitle.updateOne({ _id: ctx.books.osOut._id }, { availableCopies: 1 });
+    const again = await analyze(ctx.books.osOut.isbn);
+    assert.equal(findBook(again.body.data).digitalDocumentId, null);
+    const history = await request(app).get('/api/v1/syllabus/history')
+      .set('Authorization', 'Bearer ' + ctx.tokens.sv3);
+    const results = history.body.data.items || history.body.data;
+    const fresh = findBook(results.find(r => r._id === exact.body.data._id));
+    assert.equal(fresh.digitalDocumentId, null);
+    assert.equal(fresh.availabilityStatus, 'IN_STOCK');
+  } finally {
+    await DigitalDocument.updateOne({ _id: ctx.docs.osDoc._id }, { isRevoked: false });
+    await BookTitle.updateOne({ _id: ctx.books.osOut._id }, { availableCopies: originalCount });
+  }
+});
+
+test('[AI5] personal suggestions consult only the reader’s own syllabus and omit borrowed titles', async () => {
+  const load = async who => {
+    const res = await request(app).get('/api/v1/books/recommendations?limit=12')
+      .set('Authorization', 'Bearer ' + ctx.tokens[who]);
+    assert.equal(res.status, 200);
+    return res.body.data.items;
+  };
+  const label = 'Khớp đề cương bạn đã phân tích';
+  const own = await load('sv3');
+  assert.ok(own.some(book => book._id === String(ctx.books.osOut._id) && book.reasonTag === label));
+  assert.ok(!(await load('sv5')).some(book => book.reasonTag === label));
+  const active = await LoanItem.findOne({ bookTitleId: ctx.books.osOut._id, status: { $in: ['BORROWED','OVERDUE'] } }).lean();
+  assert.ok(active);
+  const borrower = Object.keys(ctx.users).find(who => String(ctx.users[who]._id) === String(active.borrowerId));
+  assert.ok(!(await load(borrower)).some(book => book._id === String(ctx.books.osOut._id)));
 });

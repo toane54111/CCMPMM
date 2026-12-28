@@ -3,13 +3,19 @@ const path = require('path');
 const env = require('../../config/env');
 const { DigitalDocument, DocumentChunk, AiChapterCache } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
-const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
+const aiProvider = require('../../shared/services/aiProvider.service');
+const {
+  LOCAL_EMBEDDING_MODEL,
+  LOCAL_EMBEDDING_DIM,
+} = aiProvider;
 const { emitDocIngestionUpdated } = require('../../shared/services/socket.service');
 const { extractPdfPagesAndOutline } = require('./pdfParser.service');
 
-const TARGET_MIN_TOKENS = 500;
-const TARGET_MAX_TOKENS = 700;
-const OVERLAP_TOKENS = 100;
+const CURRENT_INDEX_VERSION = 2;
+const CHUNK_STRATEGY = 'single-page-v2';
+const TARGET_MIN_TOKENS = 420;
+const TARGET_MAX_TOKENS = 650;
+const OVERLAP_TOKENS = 80;
 
 function estimateTokens(text = '') {
   const words = String(text || '').trim().split(/\s+/).filter(Boolean).length;
@@ -161,7 +167,7 @@ async function detectChapters({ doc, pages, outlineChapters }) {
     required: ['chapters'],
   };
 
-  const aiResult = await generateStructuredJson({
+  const aiResult = await aiProvider.generateStructuredJson({
     systemPrompt:
       'Bạn là chuyên gia cấu trúc mục lục giáo trình PDF. Hãy trích xuất danh sách các chương chính dựa vào số trang PDF vật lý [Trang PDF X] được cung cấp. Không bịa số trang ngoài phạm vi tài liệu.',
     userPrompt: `Tài liệu: "${doc.title}" (tổng ${pageCount} trang PDF).\nDữ liệu 15 trang đầu:\n${first15Text}`,
@@ -248,76 +254,56 @@ function buildOverlapPrefix(text = '', overlapTokens = OVERLAP_TOKENS) {
 }
 
 /**
- * Page-aware chunking (~500-700 tokens, ~100 token overlap) respecting chapter boundaries.
+ * Strict single-page chunking: every chunk stays strictly within ONE physical PDF page
+ * (`pdfPageStart === pdfPageEnd`), overlap only happens within the same page,
+ * and blank/scanned PDFs produce 0 chunks (never indexing synthetic error strings).
  */
-function chunkPagesAware({ pages = [], chapters = [], docTitle = '' }) {
-  const groupedByChapter = new Map();
-
-  for (const page of pages) {
-    if (!page.text || !page.text.trim()) continue;
-    const chapterIndex = findChapterIndexForPage(page.pdfPageNumber, chapters);
-    if (!groupedByChapter.has(chapterIndex)) {
-      groupedByChapter.set(chapterIndex, []);
-    }
-    groupedByChapter.get(chapterIndex).push(page);
-  }
-
+function chunkPagesAware({ pages = [], chapters = [] }) {
   const chunks = [];
   let chunkIndex = 0;
 
-  const sortedChapterKeys = Array.from(groupedByChapter.keys()).sort((a, b) => a - b);
+  for (const page of pages) {
+    const cleanText = String(page.text || '').trim();
+    if (!cleanText) continue;
 
-  for (const chapterIndex of sortedChapterKeys) {
-    const chapterPages = groupedByChapter.get(chapterIndex);
-    const allSegments = chapterPages.flatMap(splitPageIntoSegments);
-    if (allSegments.length === 0) continue;
+    const chapterIndex = findChapterIndexForPage(page.pdfPageNumber, chapters);
+    const segments = splitPageIntoSegments(page);
+    if (segments.length === 0) continue;
 
     let currentSegments = [];
     let currentTokens = 0;
     let overlapText = '';
-    let overlapPage = null;
-    let overlapPrinted = '';
 
     const flushChunk = () => {
       if (currentSegments.length === 0) return;
 
       const bodyText = currentSegments.map((s) => s.text).join('\n\n').trim();
       const content = overlapText ? `${overlapText}\n\n${bodyText}` : bodyText;
-      const pdfPageStart = currentSegments[0].pdfPageNumber;
-      const pdfPageEnd = currentSegments[currentSegments.length - 1].pdfPageNumber;
-      const startLabel = currentSegments[0].printedPageLabel || '';
-      const endLabel = currentSegments[currentSegments.length - 1].printedPageLabel || '';
-      const printedPageLabel =
-        startLabel && endLabel && startLabel !== endLabel
-          ? `${startLabel}-${endLabel}`
-          : startLabel || endLabel || (overlapPage === pdfPageStart ? overlapPrinted : '');
 
       chunks.push({
         chapterIndex,
         chunkIndex,
-        pdfPageStart,
-        pdfPageEnd,
-        printedPageLabel,
+        pdfPageStart: page.pdfPageNumber,
+        pdfPageEnd: page.pdfPageNumber,
+        printedPageLabel: page.printedPageLabel || '',
         content,
         tokenEstimate: estimateTokens(content),
       });
       chunkIndex += 1;
 
       overlapText = buildOverlapPrefix(bodyText, OVERLAP_TOKENS);
-      overlapPage = pdfPageEnd;
-      overlapPrinted = endLabel;
       currentSegments = [];
       currentTokens = 0;
     };
 
-    for (const seg of allSegments) {
+    for (const seg of segments) {
       const segTokens = estimateTokens(seg.text);
       const effectiveOverlap = overlapText ? estimateTokens(overlapText) : 0;
 
       if (
         currentSegments.length > 0 &&
         currentTokens + segTokens + effectiveOverlap > TARGET_MAX_TOKENS &&
-        currentTokens >= TARGET_MIN_TOKENS * 0.55
+        currentTokens >= TARGET_MIN_TOKENS * 0.5
       ) {
         flushChunk();
       }
@@ -333,21 +319,6 @@ function chunkPagesAware({ pages = [], chapters = [], docTitle = '' }) {
     flushChunk();
   }
 
-  if (chunks.length === 0) {
-    const fallbackContent = docTitle
-      ? `Tài liệu: ${docTitle}. Không có văn bản trích xuất được từ tệp PDF.`
-      : 'Tài liệu PDF chưa có văn bản trích xuất được.';
-    chunks.push({
-      chapterIndex: chapters[0]?.chapterIndex || 1,
-      chunkIndex: 0,
-      pdfPageStart: 1,
-      pdfPageEnd: Math.max(1, pages.length),
-      printedPageLabel: pages[0]?.printedPageLabel || '',
-      content: fallbackContent,
-      tokenEstimate: estimateTokens(fallbackContent),
-    });
-  }
-
   return chunks;
 }
 
@@ -356,14 +327,110 @@ async function embedChunksInBatches(chunks = [], batchSize = 5) {
   for (let i = 0; i < chunks.length; i += batchSize) {
     const batch = chunks.slice(i, i + batchSize);
     const embeddedBatch = await Promise.all(
-      batch.map(async (chunk) => ({
-        ...chunk,
-        embedding: await embedText(chunk.content),
-      }))
+      batch.map(async (chunk) => {
+        const embRes = await aiProvider.embedTextWithMeta(chunk.content);
+        return {
+          ...chunk,
+          embedding: embRes.vector,
+          embeddingProvider: embRes.provider,
+          embeddingModel: embRes.model,
+          embeddingDimension: Array.isArray(embRes.vector) ? embRes.vector.length : embRes.dimensions,
+          usedFallback: Boolean(embRes.usedFallback),
+          fallbackReason: embRes.fallbackReason || '',
+        };
+      })
     );
     results.push(...embeddedBatch);
   }
-  return results;
+
+  // G5: If Gemini produced partial results (some gemini, some local fallback), retry ONLY the failed chunks once
+  const hasGemini = results.some((c) => c.embeddingProvider === 'gemini');
+  const degradedIndices = results
+    .map((c, idx) => (c.embeddingProvider !== 'gemini' && (hasGemini || c.usedFallback) ? idx : -1))
+    .filter((idx) => idx >= 0);
+
+  if (degradedIndices.length > 0 && hasGemini) {
+    for (const idx of degradedIndices) {
+      const retryRes = await aiProvider.embedTextWithMeta(results[idx].content);
+      if (retryRes.provider === 'gemini' && Array.isArray(retryRes.vector) && retryRes.vector.length > 0) {
+        results[idx] = {
+          ...results[idx],
+          embedding: retryRes.vector,
+          embeddingProvider: retryRes.provider,
+          embeddingModel: retryRes.model,
+          embeddingDimension: retryRes.vector.length,
+          usedFallback: false,
+          fallbackReason: '',
+        };
+      }
+    }
+  }
+
+  // Verify strict homogeneity across ALL chunks (same provider, model, and exact vector length > 0)
+  const distinctSignatures = new Set(
+    results.map((c) => `${c.embeddingProvider}|${c.embeddingModel}|${c.embeddingDimension}`)
+  );
+  const anyFallback = results.some((c) => c.usedFallback);
+  const anyEmpty = results.some((c) => !Array.isArray(c.embedding) || c.embedding.length === 0);
+  const geminiIntended = aiProvider.useGeminiEmbedding() || hasGemini || anyFallback;
+
+  if (results.length === 0) {
+    return {
+      embeddedChunks: [],
+      embeddingMeta: {
+        provider: 'local',
+        model: LOCAL_EMBEDDING_MODEL,
+        dimensions: LOCAL_EMBEDDING_DIM,
+        degradedFromGemini: false,
+        degradedReason: '',
+      },
+    };
+  }
+
+  if (distinctSignatures.size === 1 && !anyEmpty) {
+    const first = results[0];
+    const degradedFromGemini = Boolean(geminiIntended && first.embeddingProvider !== 'gemini');
+    return {
+      embeddedChunks: results,
+      embeddingMeta: {
+        provider: first.embeddingProvider,
+        model: first.embeddingModel,
+        dimensions: first.embeddingDimension,
+        degradedFromGemini,
+        degradedReason: degradedFromGemini
+          ? results.find((c) => c.fallbackReason)?.fallbackReason || 'GEMINI_EMBED_FALLBACK'
+          : '',
+      },
+    };
+  }
+
+  // Partial/mixed dimensions detected: NEVER store mixed 256+3072 vectors in the same document!
+  // Re-embed homogeneously with deterministic 256-dim local vectors and mark degradedFromGemini=true honestly.
+  const firstFailureReason =
+    results.find((c) => c.fallbackReason)?.fallbackReason ||
+    'MIXED_OR_PARTIAL_GEMINI_EMBEDDING_FAILURE';
+  const homogeneousLocal = results.map((c) => {
+    const vec = aiProvider.buildDeterministicEmbedding(c.content);
+    return {
+      ...c,
+      embedding: vec,
+      embeddingProvider: 'local',
+      embeddingModel: LOCAL_EMBEDDING_MODEL,
+      embeddingDimension: vec.length,
+      usedFallback: true,
+    };
+  });
+
+  return {
+    embeddedChunks: homogeneousLocal,
+    embeddingMeta: {
+      provider: 'local',
+      model: LOCAL_EMBEDDING_MODEL,
+      dimensions: LOCAL_EMBEDDING_DIM,
+      degradedFromGemini: true,
+      degradedReason: firstFailureReason,
+    },
+  };
 }
 
 async function runIngestionPipeline(documentId) {
@@ -394,38 +461,31 @@ async function runIngestionPipeline(documentId) {
     const emptyPageCount = pages.filter((p) => String(p.text || '').trim().length < 15).length;
     const textCoverageRatio =
       pageCount > 0 ? Number((Math.max(0, pageCount - emptyPageCount) / pageCount).toFixed(2)) : 0;
-    const isLikelyScannedPdf = pageCount > 0 && textCoverageRatio < 0.25;
-    const warningMessage = isLikelyScannedPdf
-      ? 'Tài liệu có tỷ lệ văn bản trích xuất thấp (nghi ngờ PDF bản scan ảnh). Trợ lý AI có thể bị giới hạn ngữ cảnh.'
-      : '';
+    const totalExtractedChars = pages.reduce((sum, p) => sum + String(p.text || '').trim().length, 0);
+    const hasExtractableText = totalExtractedChars >= 15;
+    const isLikelyScannedPdf = pageCount > 0 && (textCoverageRatio < 0.25 || !hasExtractableText);
+    const requiresOcr = !hasExtractableText;
+    const warningMessage = requiresOcr
+      ? 'Tài liệu PDF không có văn bản trích xuất được (PDF trắng hoặc ảnh scan). Bạn vẫn có thể đọc PDF, nhưng các chức năng AI cần xử lý OCR trước.'
+      : isLikelyScannedPdf
+        ? 'Tài liệu có tỷ lệ văn bản trích xuất thấp (nghi ngờ PDF bản scan ảnh). Trợ lý AI có thể bị giới hạn ngữ cảnh.'
+        : '';
     const qualityDiagnostics = {
       textCoverageRatio,
       emptyPageCount,
       isLikelyScannedPdf,
+      requiresOcr,
       warningMessage,
     };
 
-    const chapters = await detectChapters({ doc, pages, outlineChapters });
-    const rawChunks = chunkPagesAware({ pages, chapters, docTitle: doc.title });
-    const embeddedChunks = await embedChunksInBatches(rawChunks, 5);
-
-    const chunkDocs = embeddedChunks.map((c) => ({
-      documentId: doc._id,
-      chapterIndex: c.chapterIndex,
-      chunkIndex: c.chunkIndex,
-      pdfPageStart: c.pdfPageStart,
-      pdfPageEnd: c.pdfPageEnd,
-      printedPageLabel: c.printedPageLabel || '',
-      content: c.content,
-      tokenEstimate: c.tokenEstimate,
-      embedding: c.embedding,
-    }));
-
-    await DocumentChunk.deleteMany({ documentId: doc._id });
-    if (chunkDocs.length > 0) {
-      await DocumentChunk.insertMany(chunkDocs);
-    }
-    await AiChapterCache.deleteMany({ documentId: doc._id });
+    const chapters = hasExtractableText
+      ? await detectChapters({ doc, pages, outlineChapters })
+      : [];
+    const rawChunks = hasExtractableText
+      ? chunkPagesAware({ pages, chapters, docTitle: doc.title })
+      : [];
+    const { embeddedChunks: initialEmbeddedChunks, embeddingMeta: initialMeta } =
+      await embedChunksInBatches(rawChunks, 5);
 
     const summarySeed = [
       doc.title,
@@ -439,7 +499,149 @@ async function runIngestionPipeline(documentId) {
       .join(' ')
       .slice(0, 2000);
 
-    const docEmbedding = await embedText(summarySeed);
+    let embeddedChunks = initialEmbeddedChunks;
+    let embeddingMeta = { ...initialMeta };
+    let docEmbRes = await aiProvider.embedTextWithMeta(summarySeed, { storedDimension: embeddingMeta.dimensions });
+
+    // G5: Keep document-level embedding strictly aligned in provider/dimension with chunk embeddings!
+    if (embeddedChunks.length > 0) {
+      if (embeddingMeta.provider === 'gemini' && (docEmbRes.provider !== 'gemini' || docEmbRes.dimensions !== embeddingMeta.dimensions)) {
+        // Retry summary embedding once before degrading whole document
+        const retryDocEmb = await aiProvider.embedTextWithMeta(summarySeed);
+        if (retryDocEmb.provider === 'gemini' && retryDocEmb.dimensions === embeddingMeta.dimensions) {
+          docEmbRes = retryDocEmb;
+        } else {
+          // Degrade homogeneously to 256-dim local so doc & chunks never mix dimensions
+          embeddedChunks = embeddedChunks.map((c) => {
+            const vec = aiProvider.buildDeterministicEmbedding(c.content);
+            return {
+              ...c,
+              embedding: vec,
+              embeddingProvider: 'local',
+              embeddingModel: LOCAL_EMBEDDING_MODEL,
+              embeddingDimension: vec.length,
+            };
+          });
+          const localDocVec = aiProvider.buildDeterministicEmbedding(summarySeed);
+          docEmbRes = {
+            vector: localDocVec,
+            provider: 'local',
+            model: LOCAL_EMBEDDING_MODEL,
+            dimensions: localDocVec.length,
+            usedFallback: true,
+          };
+          embeddingMeta = {
+            provider: 'local',
+            model: LOCAL_EMBEDDING_MODEL,
+            dimensions: LOCAL_EMBEDDING_DIM,
+            degradedFromGemini: true,
+            degradedReason:
+              retryDocEmb.fallbackReason || docEmbRes.fallbackReason || 'DOC_EMBEDDING_DEGRADED',
+          };
+        }
+      } else if (embeddingMeta.provider === 'local' && docEmbRes.provider !== 'local') {
+        const localDocVec = aiProvider.buildDeterministicEmbedding(summarySeed);
+        docEmbRes = {
+          vector: localDocVec,
+          provider: 'local',
+          model: LOCAL_EMBEDDING_MODEL,
+          dimensions: localDocVec.length,
+          usedFallback: Boolean(embeddingMeta.degradedFromGemini),
+        };
+      }
+    }
+
+    // G5: If re-indexing degraded from Gemini while the document ALREADY had a valid homogeneous v2 Gemini index, preserve existing good index!
+    if (
+      embeddingMeta.degradedFromGemini &&
+      Number(doc.indexMetadata?.indexVersion || 0) >= CURRENT_INDEX_VERSION &&
+      doc.indexMetadata?.embeddingProvider === 'gemini' &&
+      !doc.indexMetadata?.degradedFromGemini
+    ) {
+      const existingChunkSummary = await DocumentChunk.aggregate([
+        { $match: { documentId: doc._id } },
+        {
+          $group: {
+            _id: null,
+            count: { $sum: 1 },
+            multiPage: { $sum: { $cond: [{ $ne: ['$pdfPageStart', '$pdfPageEnd'] }, 1, 0] } },
+            dims: { $addToSet: { $size: { $ifNull: ['$embedding', []] } } },
+            providers: { $addToSet: '$embeddingProvider' },
+          },
+        },
+      ]);
+      const summary = existingChunkSummary[0];
+      const existingIsHealthyGemini =
+        summary &&
+        summary.count > 0 &&
+        summary.multiPage === 0 &&
+        summary.dims.length === 1 &&
+        summary.dims[0] === Number(doc.indexMetadata.embeddingDimension) &&
+        summary.providers.length === 1 &&
+        summary.providers[0] === 'gemini';
+      if (existingIsHealthyGemini) {
+        const restoredDoc = await DigitalDocument.findByIdAndUpdate(
+          doc._id,
+          {
+            $set: {
+              ingestionStatus: 'READY',
+              ingestionError: `Giữ nguyên chỉ mục Gemini tốt trước đó do lượt lập chỉ mục lại bị suy giảm (${embeddingMeta.degradedReason}).`,
+            },
+          },
+          { new: true }
+        );
+        emitDocIngestionUpdated({
+          documentId: String(doc._id),
+          ingestionStatus: 'READY',
+          pageCount: restoredDoc.pageCount,
+          chaptersCount: restoredDoc.chapters?.length || 0,
+        });
+        return {
+          document: restoredDoc,
+          pageCount: restoredDoc.pageCount,
+          chaptersCount: restoredDoc.chapters?.length || 0,
+          chunksCount: summary.count,
+          qualityDiagnostics: restoredDoc.qualityDiagnostics,
+          indexMetadata: restoredDoc.indexMetadata,
+          preservedPreviousIndex: true,
+        };
+      }
+    }
+
+    const chunkDocs = embeddedChunks.map((c) => ({
+      documentId: doc._id,
+      chapterIndex: c.chapterIndex,
+      chunkIndex: c.chunkIndex,
+      pdfPageStart: c.pdfPageStart,
+      pdfPageEnd: c.pdfPageEnd,
+      printedPageLabel: c.printedPageLabel || '',
+      content: c.content,
+      tokenEstimate: c.tokenEstimate,
+      embedding: c.embedding,
+      indexVersion: CURRENT_INDEX_VERSION,
+      embeddingProvider: c.embeddingProvider || embeddingMeta.provider,
+      embeddingModel: c.embeddingModel || embeddingMeta.model,
+      embeddingDimension: c.embeddingDimension || embeddingMeta.dimensions,
+    }));
+
+    // Replace page chunks without modifying the reader's saved progress.
+    await DocumentChunk.deleteMany({ documentId: doc._id });
+    if (chunkDocs.length > 0) {
+      await DocumentChunk.insertMany(chunkDocs);
+    }
+    await AiChapterCache.deleteMany({ documentId: doc._id });
+
+    const nextIngestionStatus = chunkDocs.length > 0 ? 'READY' : 'NO_TEXT';
+    const indexMetadata = {
+      indexVersion: CURRENT_INDEX_VERSION,
+      chunkStrategy: CHUNK_STRATEGY,
+      embeddingProvider: chunkDocs.length > 0 ? embeddingMeta.provider : docEmbRes.provider,
+      embeddingModel: chunkDocs.length > 0 ? embeddingMeta.model : docEmbRes.model,
+      embeddingDimension: chunkDocs.length > 0 ? embeddingMeta.dimensions : docEmbRes.dimensions,
+      degradedFromGemini: Boolean(embeddingMeta.degradedFromGemini),
+      degradedReason: embeddingMeta.degradedReason || '',
+      indexedAt: new Date(),
+    };
 
     const updatedDoc = await DigitalDocument.findByIdAndUpdate(
       doc._id,
@@ -447,10 +649,11 @@ async function runIngestionPipeline(documentId) {
         $set: {
           pageCount,
           chapters,
-          embedding: docEmbedding,
+          embedding: docEmbRes.vector,
           qualityDiagnostics,
-          ingestionStatus: 'READY',
-          ingestionError: '',
+          indexMetadata,
+          ingestionStatus: nextIngestionStatus,
+          ingestionError: requiresOcr ? warningMessage : '',
         },
       },
       { new: true }
@@ -458,7 +661,7 @@ async function runIngestionPipeline(documentId) {
 
     emitDocIngestionUpdated({
       documentId: String(doc._id),
-      ingestionStatus: 'READY',
+      ingestionStatus: nextIngestionStatus,
       pageCount,
       chaptersCount: chapters.length,
     });
@@ -469,6 +672,7 @@ async function runIngestionPipeline(documentId) {
       chaptersCount: chapters.length,
       chunksCount: chunkDocs.length,
       qualityDiagnostics,
+      indexMetadata,
     };
   } catch (err) {
     await DigitalDocument.updateOne(
@@ -540,9 +744,10 @@ async function recoverStaleIngestions({ staleMs = 2 * 60 * 1000 } = {}) {
 }
 
 module.exports = {
+  recoverStaleIngestions,
+  CURRENT_INDEX_VERSION,
   triggerDocumentIngestion,
   runIngestionPipeline,
-  recoverStaleIngestions,
   extractChaptersByRegex,
   chunkPagesAware,
 };

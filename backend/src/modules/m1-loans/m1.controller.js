@@ -5,7 +5,7 @@ const booksService = require('./m1.books.service');
 const loansService = require('./m1.loans.service');
 
 const listBooks = asyncHandler(async (req, res) => {
-  const data = await booksService.listBooks(req.query);
+  const data = await booksService.listBooks(req.query, req.user);
   return sendSuccess(res, data, 'Lấy danh sách đầu sách thành công');
 });
 

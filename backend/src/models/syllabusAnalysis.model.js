@@ -58,6 +58,7 @@ const syllabusAnalysisSchema = new mongoose.Schema(
       {
         rawTitle: { type: String, required: true },
         authors: { type: String, default: '' },
+        publishYear: { type: Number, default: null },
         isbn: { type: String, default: '' },
         matchedInLibrary: { type: Boolean, default: false },
       },

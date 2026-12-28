@@ -94,6 +94,19 @@ function normalizeSelectedSnippet(selectedSnippet, activePdfPage) {
   return null;
 }
 
+function AiSourceTag({ result }) {
+  if (!result || !['gemini', 'local'].includes(result.aiSource)) return null;
+  const online = result.aiSource === 'gemini';
+  const label = online
+    ? (result.usedFallback ? 'Gemini và trích dẫn cục bộ' : 'Gemini')
+    : (result.usedFallback ? 'Dự phòng cục bộ' : 'Xử lý cục bộ');
+  return (
+    <Tooltip title={online ? result.generatedByModel : 'Kết quả được tạo từ văn bản đã trích xuất trên máy chủ.'}>
+      <Tag color={online ? 'cyan' : 'default'} className="m-0! text-[11px]!">{label}</Tag>
+    </Tooltip>
+  );
+}
+
 function formatConfidencePercent(score) {
   if (typeof score !== 'number' || Number.isNaN(score) || score <= 0) return null;
   if (score <= 1) return Math.round(score * 100);
@@ -108,17 +121,17 @@ function getConfidenceMeta(confidenceLevel, confidenceScore, isAnsweredInBook) {
     case 'HIGH':
       return {
         color: 'green',
-        label: `Độ tin cậy cao${pct ? ` (${pct}%)` : ''}`,
+        label: `Khớp nguồn cao${pct ? ` (${pct}/100)` : ''}`,
         tooltip: pct
-          ? `Câu trả lời bám sát nội dung giáo trình (${pct}%)`
+          ? `Câu trả lời bám sát nội dung giáo trình (${pct}/100)`
           : 'Câu trả lời bám sát nội dung giáo trình',
       };
     case 'MEDIUM':
       return {
         color: 'gold',
-        label: 'Tin cậy TB',
+        label: 'Khớp nguồn vừa',
         tooltip: pct
-          ? `Độ tin cậy trung bình (${pct}%), nên đối chiếu thêm trích dẫn trang`
+          ? `Độ khớp trung bình (${pct}/100), nên đối chiếu thêm trích dẫn trang`
           : 'Độ tin cậy trung bình, nên đối chiếu thêm trích dẫn trang',
       };
     case 'LOW':
@@ -126,7 +139,7 @@ function getConfidenceMeta(confidenceLevel, confidenceScore, isAnsweredInBook) {
         color: 'orange',
         label: 'Cần kiểm chứng',
         tooltip: pct
-          ? `Độ khớp thấp (${pct}%), vui lòng kiểm chứng lại tài liệu gốc`
+          ? `Độ khớp thấp (${pct}/100), vui lòng kiểm chứng lại tài liệu gốc`
           : 'Độ khớp thấp, vui lòng kiểm chứng lại tài liệu gốc',
       };
     case 'NONE':
@@ -303,6 +316,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     ingestionStatus: doc?.ingestionStatus || 'PENDING',
     chapters: propChapters.length > 0 ? propChapters : doc?.chapters || [],
     chunksCount: 0,
+    qualityDiagnostics: doc?.qualityDiagnostics,
   });
 
   // Q&A state
@@ -348,6 +362,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   const [flashcardChapterIdx, setFlashcardChapterIdx] = useState(null);
   const [flashcardCount, setFlashcardCount] = useState(6);
   const [flashcards, setFlashcards] = useState([]);
+  const [flashSource, setFlashSource] = useState(null);
   const [flashcardIndex, setFlashcardIndex] = useState(0);
   const [isCardFlipped, setIsCardFlipped] = useState(false);
   const [showHint, setShowHint] = useState(false);
@@ -369,12 +384,14 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     [selectedSnippet, activePdfPage]
   );
 
-  const canReindex = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
+  const canReindex = user?.role === 'LIBRARIAN';
+  const needsOcr = statusInfo.ingestionStatus === 'NO_TEXT' || statusInfo.qualityDiagnostics?.requiresOcr;
+  const ready = !needsOcr && statusInfo.ingestionStatus === 'READY';
 
   const validChatExchangeCount = useMemo(
     () =>
       messages.filter(
-        (m) => m.role === 'ASSISTANT' && m.isAnsweredInBook !== false && !m.isLocalError
+        (m) => m.role === 'ASSISTANT' && m.isAnsweredInBook === true && m.citations?.length > 0 && !m.isLocalError
       ).length,
     [messages]
   );
@@ -389,6 +406,11 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   }, [validChatExchangeCount, quizScope]);
 
   useEffect(() => {
+    setMessages([]);
+    setQuestionInput('');
+    setQaChapterFilter(null);
+    setFlashcardChapterIdx(null);
+    setFlashSource(null);
     setSummaryMap({});
     setBookSummary(null);
     setSelectedChapterIdx(null);
@@ -412,6 +434,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       if (data) {
         setStatusInfo({
           ingestionStatus: data.ingestionStatus,
+          qualityDiagnostics: data.qualityDiagnostics,
           chapters: data.chapters || [],
           chunksCount: data.chunksCount || 0,
           ingestionError: data.ingestionError || '',
@@ -458,7 +481,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
 
   // Poll briefly while ingestion is PROCESSING
   useEffect(() => {
-    if (statusInfo.ingestionStatus !== 'PROCESSING') return undefined;
+    if (!['PENDING', 'PROCESSING'].includes(statusInfo.ingestionStatus)) return undefined;
     const timer = setInterval(() => {
       fetchStatus();
     }, 3000);
@@ -479,8 +502,8 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
     if (!docId) return;
     setReindexing(true);
     try {
-      await axiosClient.post(`/ai-reader/${docId}/reindex`, { sync: true });
-      message.success('Đã lập chỉ mục AI hoàn tất!');
+      await axiosClient.post(`/ai-reader/${docId}/reindex`, { sync: false });
+      message.info('Đang xử lý lại tài liệu. Bạn có thể tiếp tục đọc trong lúc chờ.');
       setSummaryMap({});
       setBookSummary(null);
       await fetchStatus();
@@ -545,6 +568,10 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           explanationLevel: data?.explanationLevel || explanationLevel,
           confidenceLevel: data?.confidenceLevel || (data?.isAnsweredInBook === false ? 'NONE' : null),
           confidenceScore: data?.confidenceScore ?? null,
+          aiSource: data?.aiSource,
+          usedFallback: data?.usedFallback,
+          generatedByModel: data?.generatedByModel,
+          retrievalWarning: data?.retrievalWarning,
           feedback: data?.feedback || null,
           createdAt: new Date().toISOString(),
         },
@@ -605,6 +632,10 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           explanationLevel: data?.explanationLevel || explanationLevel,
           confidenceLevel: data?.confidenceLevel || null,
           confidenceScore: data?.confidenceScore ?? null,
+          aiSource: data?.aiSource,
+          usedFallback: data?.usedFallback,
+          generatedByModel: data?.generatedByModel,
+          retrievalWarning: data?.retrievalWarning,
           feedback: data?.feedback || null,
           createdAt: new Date().toISOString(),
         },
@@ -725,7 +756,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       if (!force && bookSummary) return;
       setLoadingBookSummary(true);
       try {
-        const res = await axiosClient.post(`/ai-reader/${docId}/summarize-book`, {});
+        const res = await axiosClient.post(`/ai-reader/${docId}/summarize-book`, {}, { timeout: 150000 });
         if (res?.data) {
           setBookSummary(res.data);
         }
@@ -739,16 +770,16 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   );
 
   useEffect(() => {
-    if (activeTab === 'summary' && summaryMode === 'chapter' && selectedChapterIdx !== null) {
+    if (ready && activeTab === 'summary' && summaryMode === 'chapter' && selectedChapterIdx !== null) {
       loadChapterSummary(selectedChapterIdx, false);
     }
-  }, [activeTab, summaryMode, selectedChapterIdx, loadChapterSummary]);
+  }, [ready, activeTab, summaryMode, selectedChapterIdx, loadChapterSummary]);
 
   useEffect(() => {
-    if (activeTab === 'summary' && summaryMode === 'book') {
+    if (ready && activeTab === 'summary' && summaryMode === 'book') {
       loadBookSummary(false);
     }
-  }, [activeTab, summaryMode, loadBookSummary]);
+  }, [ready, activeTab, summaryMode, loadBookSummary]);
 
   const handleGenerateQuiz = async () => {
     if (!docId) return;
@@ -766,7 +797,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
         basedOnChat: isChatScope,
         count: quizCount,
       });
-      setCurrentQuiz(res?.data || null);
+      setCurrentQuiz(res?.data ? { ...res.data, requestedCount: quizCount } : null);
     } catch (err) {
       message.error(err.message || 'Không thể tạo bài trắc nghiệm ôn tập');
     } finally {
@@ -815,6 +846,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       const res = await axiosClient.post(`/ai-reader/${docId}/flashcards`, payload);
       const cards = Array.isArray(res?.data?.cards) ? res.data.cards : [];
       setFlashcards(cards);
+      setFlashSource({ aiSource: res?.data?.aiSource, usedFallback: res?.data?.usedFallback, generatedByModel: res?.data?.generatedByModel });
       setFlashcardIndex(0);
       setIsCardFlipped(false);
       setShowHint(false);
@@ -899,6 +931,14 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
 
   const renderStatusBanner = () => {
     const st = statusInfo.ingestionStatus;
+    if (st === 'NO_TEXT' || (st === 'READY' && needsOcr)) {
+      return (
+        <Alert type="warning" showIcon message="Tài liệu cần nhận dạng chữ (OCR)"
+          description="Bạn vẫn có thể đọc từng trang. Trợ lý AI chưa thể trả lời hoặc tạo bài ôn tập vì chưa trích được văn bản."
+          action={canReindex && <Button size="small" loading={reindexing} onClick={handleReindex}>Thử lại</Button>}
+        />
+      );
+    }
     if (st === 'PROCESSING' || st === 'PENDING') {
       return (
         <Alert
@@ -1106,12 +1146,16 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                       : 'bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'
                   }`}
                 >
-                  {!isUser && msg.isAnsweredInBook === false && (
+                  {!isUser && msg.retrievalWarning && (
+                    <Alert type="info" showIcon message="Đang tìm theo từ khóa" className="mb-2!"
+                      description="Chỉ mục ngữ nghĩa hiện chưa dùng được. Hãy kiểm tra trang trích dẫn." />
+                  )}
+                  {!isUser && !msg.isLocalError && msg.isAnsweredInBook === false && (
                     <Alert
                       type="warning"
                       showIcon
                       icon={<WarningOutlined />}
-                      message="Ngoài phạm vi giáo trình"
+                      message="Chưa đủ căn cứ trong phạm vi đã chọn"
                       className="mb-2! py-1! px-2! text-xs!"
                     />
                   )}
@@ -1167,6 +1211,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                   {!isUser && !msg.isLocalError && (
                     <div className="mt-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-700/80 flex items-center justify-between gap-2 flex-wrap">
                       <div className="flex items-center gap-1 flex-wrap">
+                        <AiSourceTag result={msg} />
                         {confidenceMeta && (
                           <Tooltip title={confidenceMeta.tooltip}>
                             <Tag
@@ -1340,10 +1385,11 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                     {activeSummary.chapterTitle}
                   </Text>
                   <span className="sl-category-pill shrink-0">
-                    {activeSummary.fromCache ? 'Tức thì' : 'Mới tạo'}
+                    {activeSummary.fromCache ? 'Đã lưu' : 'Mới tạo'}
                   </span>
                 </div>
 
+                <AiSourceTag result={activeSummary} />
                 <Card
                   size="small"
                   title="Tổng quan chương"
@@ -1482,6 +1528,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
                 </Tooltip>
               </div>
 
+              <AiSourceTag result={bookSummary} />
               {bookSummary.bookOverview && (
                 <Card
                   size="small"
@@ -1756,6 +1803,14 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           </div>
         ) : currentQuiz ? (
           <div className="space-y-3">
+            <AiSourceTag result={currentQuiz} />
+            {currentQuiz.totalQuestions < currentQuiz.requestedCount && (
+              <Alert
+                type="info"
+                showIcon
+                message={`Chỉ có đủ căn cứ để tạo ${currentQuiz.totalQuestions}/${currentQuiz.requestedCount} câu trong phạm vi đã chọn.`}
+              />
+            )}
             {currentQuiz.basedOnChat && (
               <Alert
                 type="info"
@@ -1877,6 +1932,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           />
         ) : (
           <div className="space-y-3">
+            <AiSourceTag result={flashSource} />
             <div className="p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800/80 border border-slate-200 dark:border-slate-700">
               <div className="flex items-center justify-between gap-2 mb-1.5 flex-wrap">
                 <Text strong className="text-xs text-slate-800 dark:text-slate-100">
@@ -2133,31 +2189,31 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             Trợ lý AI
           </Text>
         </Space>
-        {statusInfo.ingestionStatus === 'READY' ? (
+        {ready ? (
           <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[11px] font-medium bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-500" />
             <span>Sẵn sàng</span>
           </span>
         ) : (
           <Tag
-            color={statusInfo.ingestionStatus === 'FAILED' ? 'error' : 'processing'}
+            color={needsOcr ? 'warning' : statusInfo.ingestionStatus === 'FAILED' ? 'error' : 'processing'}
             className="m-0! text-[11px]!"
           >
-            {statusInfo.ingestionStatus === 'FAILED' ? 'Lỗi xử lý' : statusInfo.ingestionStatus === 'PROCESSING' ? 'Đang xử lý' : 'Đang chờ'}
+            {needsOcr ? 'Cần OCR' : statusInfo.ingestionStatus === 'FAILED' ? 'Lỗi xử lý' : statusInfo.ingestionStatus === 'PROCESSING' ? 'Đang xử lý' : 'Đang chờ'}
           </Tag>
         )}
       </div>
 
       {renderStatusBanner()}
 
-      <Tabs
+      {ready && <Tabs
         activeKey={activeTab}
         onChange={setActiveTab}
         items={tabItems}
         size="small"
         tabBarGutter={12}
         className="flex-1 flex flex-col min-h-0 [&_.ant-tabs-content-holder]:flex-1 [&_.ant-tabs-content-holder]:min-h-0 [&_.ant-tabs-content]:h-full [&_.ant-tabs-tabpane]:h-full"
-      />
+      />}
 
       <Modal
         title="Báo cáo chất lượng câu trả lời AI"

@@ -39,7 +39,24 @@ const aiChapterCacheSchema = new mongoose.Schema(
     },
     generatedByModel: {
       type: String,
-      default: 'gemini-2.5-flash',
+      default: 'local-deterministic-fallback',
+    },
+    aiSource: {
+      type: String,
+      enum: ['gemini', 'local'],
+      default: 'local',
+    },
+    usedFallback: {
+      type: Boolean,
+      default: false,
+    },
+    indexVersion: {
+      type: Number,
+      default: 2,
+    },
+    verificationVersion: {
+      type: Number,
+      default: 1,
     },
   },
   { timestamps: true }

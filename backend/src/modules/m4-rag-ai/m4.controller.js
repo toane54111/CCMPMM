@@ -1,10 +1,14 @@
 const { DigitalDocument, DocumentChunk } = require('../../models');
 const { AppError, sendSuccess } = require('../../shared/utils/apiResponse');
 const { triggerDocumentIngestion } = require('./ingestion.service');
+const { enforceDocumentAccess } = require('../m3-digital/m3.service');
 const ragService = require('./rag.service');
 
 async function reindexDocument(req, res) {
   const { docId } = req.params;
+  const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
+  if (!doc) throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
+  enforceDocumentAccess(doc, req.user);
   const sync = req.body?.sync !== undefined ? Boolean(req.body.sync) : true;
   const result = await triggerDocumentIngestion(docId, { sync });
   return sendSuccess(
@@ -17,11 +21,14 @@ async function reindexDocument(req, res) {
 async function getIngestionStatus(req, res) {
   const { docId } = req.params;
   const doc = await DigitalDocument.findById(docId)
-    .select('title pageCount chapters ingestionStatus ingestionError updatedAt')
+    .select(
+      'title pageCount chapters ingestionStatus ingestionError qualityDiagnostics indexMetadata updatedAt accessLevel isRevoked revokedReason availableFrom availableUntil allowedRoles allowedDepartments uploadedById isPrivate'
+    )
     .lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
+  enforceDocumentAccess(doc, req.user || null);
   const chunksCount = await DocumentChunk.countDocuments({ documentId: doc._id });
 
   return sendSuccess(res, {
@@ -29,6 +36,8 @@ async function getIngestionStatus(req, res) {
     title: doc.title,
     ingestionStatus: doc.ingestionStatus,
     ingestionError: doc.ingestionError || '',
+    qualityDiagnostics: doc.qualityDiagnostics || null,
+    indexMetadata: doc.indexMetadata || null,
     pageCount: doc.pageCount || 0,
     chaptersCount: Array.isArray(doc.chapters) ? doc.chapters.length : 0,
     chapters: doc.chapters || [],

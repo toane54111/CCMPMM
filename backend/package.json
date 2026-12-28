@@ -8,7 +8,7 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node src/seeds/seed.js",
-    "test": "node --test tests/business-logic.test.js"
+    "test": "node --test tests/business-logic.test.js review/check-ai-guards.cjs"
   },
   "dependencies": {
     "@google/genai": "^1.0.0",

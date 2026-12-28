@@ -43,6 +43,22 @@ const documentChunkSchema = new mongoose.Schema(
       type: [Number],
       default: [],
     },
+    indexVersion: {
+      type: Number,
+      default: 2,
+    },
+    embeddingProvider: {
+      type: String,
+      default: 'local',
+    },
+    embeddingModel: {
+      type: String,
+      default: 'local-trigram-256',
+    },
+    embeddingDimension: {
+      type: Number,
+      default: 0,
+    },
     textSearchLang: {
       type: String,
       default: 'none',

@@ -27,8 +27,8 @@ const env = {
   resendApiKey: (process.env.RESEND_API_KEY || '').trim(),
   emailFrom: (process.env.EMAIL_FROM || 'SmartLib AI <onboarding@resend.dev>').trim(),
   aiFallbackMode: (process.env.AI_FALLBACK_MODE || 'auto').trim().toLowerCase(),
-  aiEmbedMode: (process.env.AI_EMBED_MODE || 'local').trim().toLowerCase(),
-  aiTimeoutMs: Math.max(Number(process.env.AI_TIMEOUT_MS) || 0, 20000),
+  aiEmbedMode: (process.env.AI_EMBED_MODE || 'auto').trim().toLowerCase(),
+  aiTimeoutMs: Math.min(26000, Math.max(2000, Number(process.env.AI_TIMEOUT_MS) || 22000)),
   aiCircuitCooldownMs: Number(process.env.AI_CIRCUIT_COOLDOWN_MS) || 60000,
   demoFastTimers: String(process.env.DEMO_FAST_TIMERS || '').toLowerCase() === 'true',
   imagekit: {

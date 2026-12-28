@@ -92,7 +92,7 @@ async function buildBookTaxonomy() {
   };
 }
 
-async function listBooks(query = {}) {
+async function listBooks(query = {}, currentUser = null) {
   const {
     faculty,
     category,
@@ -194,7 +194,7 @@ async function listBooks(query = {}) {
       const totalMatched = matched.length;
       items = matched.slice(skip, skip + limitNum);
       return {
-        items: await attachBookMeta(items),
+        items: await attachBookMeta(items, currentUser),
         pagination: {
           page: pageNum,
           limit: limitNum,
@@ -209,7 +209,7 @@ async function listBooks(query = {}) {
   }
 
   return {
-    items: await attachBookMeta(items),
+    items: await attachBookMeta(items, currentUser),
     pagination: {
       page: pageNum,
       limit: limitNum,
@@ -222,14 +222,34 @@ async function listBooks(query = {}) {
   };
 }
 
-async function attachBookMeta(books = []) {
+// Public catalog and personal suggestions may only link to readable library copies.
+// Never expose the title or id of someone else's personal upload as a book edition.
+async function getLinkedDocuments(bookIds, user) {
+  const { enforceDocumentAccess } = require('../m3-digital/m3.service');
+  const candidates = await DigitalDocument.find({
+    linkedBookTitleId: { $in: bookIds },
+    isPrivate: { $ne: true }, isRevoked: { $ne: true },
+    isArchived: { $ne: true }, isLatestVersion: { $ne: false },
+  }).select('linkedBookTitleId title docType accessLevel pageCount ingestionStatus previewPageLimit allowedRoles allowedDepartments availableFrom availableUntil uploadedById')
+    .sort({ updatedAt: 1 }).lean();
+  return candidates.flatMap(doc => {
+    try {
+      enforceDocumentAccess(doc, user, { allowStaffBypass: false });
+    } catch (error) {
+      if (error.statusCode === 403) return [];
+      throw error;
+    }
+    const { _id, linkedBookTitleId, title, docType, accessLevel, pageCount, ingestionStatus, previewPageLimit } = doc;
+    return [{ _id, linkedBookTitleId, title, docType, accessLevel, pageCount, ingestionStatus, previewPageLimit }];
+  });
+}
+
+async function attachBookMeta(books = [], user = null) {
   if (!books.length) return [];
   const bookIds = books.map((b) => b._id);
 
   const [linkedDocs, earliestLoans] = await Promise.all([
-    DigitalDocument.find({ linkedBookTitleId: { $in: bookIds } })
-      .select('_id linkedBookTitleId title accessLevel ingestionStatus')
-      .lean(),
+    getLinkedDocuments(bookIds, user),
     LoanItem.aggregate([
       {
         $match: {
@@ -276,9 +296,7 @@ async function getBookDetail(bookId, currentUser = null) {
 
   const [copies, linkedDigitalDocument, earliestLoan] = await Promise.all([
     BookCopy.find({ bookTitleId: book._id }).sort({ copyCode: 1 }).lean(),
-    DigitalDocument.findOne({ linkedBookTitleId: book._id })
-      .select('_id title docType accessLevel pageCount ingestionStatus previewPageLimit')
-      .lean(),
+    getLinkedDocuments([book._id], currentUser).then(docs => docs.at(-1)),
     LoanItem.findOne({
       bookTitleId: book._id,
       status: { $in: ['BORROWED', 'OVERDUE'] },
@@ -777,7 +795,7 @@ async function aiAutofillBookMetadata(payload = {}) {
 async function getBookRecommendations(user, { limit = 6 } = {}) {
   const safeLimit = Math.min(12, Math.max(1, Number(limit) || 6));
 
-  const [myLoans, myProgress, mySyllabi, allBooks] = await Promise.all([
+  const [myLoans, myProgress, mySyllabi, allBooks, activeIds] = await Promise.all([
     LoanItem.find({ borrowerId: user._id })
       .populate('bookTitleId', 'title category keywords')
       .sort({ borrowedAt: -1 })
@@ -788,24 +806,22 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
       .sort({ lastReadAt: -1 })
       .limit(15)
       .lean(),
-    SyllabusAnalysis.find({ uploadedById: user._id })
+    SyllabusAnalysis.find({ userId: user._id })
+      .select('courseName matchedRecommendations.bookTitleId weeklyTopics')
       .sort({ createdAt: -1 })
       .limit(5)
       .lean(),
     BookTitle.find({}).lean(),
+    LoanItem.distinct('bookTitleId', { borrowerId: user._id, status: { $in: ['BORROWED', 'OVERDUE'] } }),
   ]);
 
-  const activeBorrowedIds = new Set(
-    myLoans
-      .filter((l) => ['BORROWED', 'OVERDUE'].includes(l.status))
-      .map((l) => String(l.bookTitleId?._id || l.bookTitleId))
-  );
+  const activeBorrowedIds = new Set(activeIds.map(String));
 
   const syllabusBookIds = new Set();
   const syllabusTerms = [];
   for (const syl of mySyllabi) {
     if (syl.courseName) syllabusTerms.push(syl.courseName);
-    for (const mb of syl.matchedBooks || []) {
+    for (const mb of syl.matchedRecommendations || []) {
       if (mb.bookTitleId) syllabusBookIds.add(String(mb.bookTitleId));
     }
     for (const wt of syl.weeklyTopics || []) {
@@ -841,14 +857,16 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
 
   let ranked;
   if (profileQuery) {
-    const queryEmbedding = await embedText(profileQuery);
+    const queryEmbedding = await embedText(profileQuery, {
+      storedDimension: candidates.find(b => b.embedding?.length)?.embedding.length || 0,
+    });
     ranked = hybridRankItems({
       queryText: profileQuery,
       queryEmbedding,
       items: candidates,
       getText: (b) => buildBookEmbeddingInput(b),
       getEmbedding: (b) => b.embedding,
-      topK: Math.min(candidates.length, safeLimit * 3),
+      topK: candidates.length,
     });
   } else {
     ranked = candidates
@@ -900,7 +918,8 @@ async function getBookRecommendations(user, { limit = 6 } = {}) {
       const clean = { ...s.book };
       delete clean.embedding;
       return clean;
-    })
+    }),
+    user
   );
 
   const items = enriched.map((b, idx) => ({
