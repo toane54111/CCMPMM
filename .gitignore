@@ -24,6 +24,7 @@ Thumbs.db
 # Uploaded / Runtime files
 backend/uploads/*
 !backend/uploads/.gitkeep
+/backups/
 backend/storage/pdfs/*
 !backend/storage/pdfs/.gitkeep
 
