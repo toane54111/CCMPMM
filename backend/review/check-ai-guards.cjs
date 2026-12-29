@@ -226,3 +226,48 @@ test('Comparison requires evidence of the requested fact and verifies claims ind
   data.documentBreakdown[0].keyPerspective = facts[1];
   assert.equal((await compare('CPU memory cache')).aiSource, 'local');
 });
+
+test('[R16] Bind each comparison to the right document and reject unrelated attributes', async t => {
+  const docs = ['Alpha', 'Beta'].map(title => ({ _id: title, title, ingestionStatus: 'READY' }));
+  const facts = ['The CPU supports a 32 MB memory cache for frequently accessed data.',
+    'The CPU supports a 64 MB memory cache for frequently accessed data.'];
+  t.mock.method(DigitalDocument, 'find', () => ({ select: () => ({ lean: async () => docs }) }));
+  t.mock.method(DocumentChunk, 'find', ({ documentId }) => ({
+    sort: () => ({ lean: async () => [{
+      ...chapter, _id: documentId, embedding: [1, 0], content: facts[documentId === 'Alpha' ? 0 : 1],
+    }] }),
+  }));
+  const compare = topic => reader.compareDocuments({ user: student.user, documentIds: ['Alpha', 'Beta'], topic });
+  const data = { commonPoints: [], documentBreakdown: docs.map((d, i) => ({
+    documentId: d._id, keyPerspective: facts[i], distinctPoint: facts[i],
+    citations: [{ pdfPageNumber: 1, quoteSnippet: facts[i] }],
+  })) };
+  const generator = t.mock.method(provider, 'generateStructuredJsonWithMeta', async () => ({
+    provider: 'gemini', model: 'test', usedFallback: false, data,
+  }));
+  for (const topic of ['Giá CPU', 'CPU giá', 'Chi phí CPU', 'Hãng CPU', 'Nhiệt độ CPU', 'Tốc độ CPU']) {
+    assert.equal((await compare(topic)).hasSufficientEvidence, false, topic);
+  }
+  assert.equal(generator.mock.callCount(), 0);
+  const ok = await compare('CPU memory cache');
+  assert.equal(ok.aiSource, 'gemini');
+  assert.match(ok.synthesisMarkdown, /Alpha[^\n]*32 MB/);
+  assert.match(ok.synthesisMarkdown, /Beta[^\n]*64 MB/);
+  assert.match(ok.differences[0], /Alpha.*32 MB/);
+  data.synthesisMarkdown = 'Alpha: 64 MB. Beta: 32 MB.';
+  assert.equal((await compare('CPU memory cache')).aiSource, 'local');
+  delete data.synthesisMarkdown;
+  data.differences = ['Beta: 32 MB.'];
+  assert.equal((await compare('CPU memory cache')).aiSource, 'local');
+  delete data.differences;
+  data.documentBreakdown[0].distinctPoint = facts[1];
+  assert.equal((await compare('CPU memory cache')).aiSource, 'local');
+  for (const [topic, fact] of [
+    ['Nhiệt độ CPU', 'The CPU temperature is 65 degrees Celsius.'],
+    ['Tốc độ CPU', 'The CPU operates at 3 GHz in this computer.'],
+    ['Chi phí CPU', 'The CPU costs 250 USD per unit.'],
+  ]) {
+    facts.fill(fact);
+    assert.equal((await compare(topic)).hasSufficientEvidence, true, topic);
+  }
+});

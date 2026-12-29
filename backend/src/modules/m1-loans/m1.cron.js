@@ -10,6 +10,7 @@ const {
 const {
   recalculateUserUnpaidFines,
   syncBookTitleCounts,
+  syncOverdueCharge,
 } = require('./m1.helpers');
 
 let cronRegistered = false;
@@ -82,20 +83,8 @@ async function markOverdueLoans(now = new Date()) {
 
           const overdueDays = countOpenOverdueDays(item.dueDate, now, policy);
           const overdueFine = calculateOverdueFine(overdueDays, copyPrice, policy);
-          if (overdueFine > 0) {
-            await FineLedger.findOneAndUpdate(
-              { loanItemId: item._id, reason: 'OVERDUE', status: 'UNPAID' },
-              {
-                $set: {
-                  userId: item.borrowerId,
-                  overdueDays,
-                  amount: overdueFine,
-                  notes: `Trễ hạn ${overdueDays} ngày mở cửa trước khi chuyển mất sách tự động`,
-                },
-              },
-              { upsert: true, new: true }
-            );
-          }
+          await syncOverdueCharge(item, overdueDays, overdueFine,
+            `Trễ hạn ${overdueDays} ngày mở cửa trước khi chuyển mất sách tự động`);
 
           const lostPercent =
             policy?.lostFinePercent !== undefined ? Number(policy.lostFinePercent) : 100;
@@ -150,22 +139,10 @@ async function markOverdueLoans(now = new Date()) {
       // Daily accruing overdue fine (upserted on single UNPAID OVERDUE ledger row per loanItem)
       const overdueDays = countOpenOverdueDays(item.dueDate, now, policy);
       const overdueFine = calculateOverdueFine(overdueDays, copyPrice, policy);
-      if (overdueFine > 0) {
-        await FineLedger.findOneAndUpdate(
-          { loanItemId: item._id, reason: 'OVERDUE', status: 'UNPAID' },
-          {
-            $set: {
-              userId: item.borrowerId,
-              overdueDays,
-              amount: overdueFine,
-              notes: `Đang quá hạn ${overdueDays} ngày mở cửa (cộng dồn hàng ngày — chốt khi hoàn trả sách)`,
-            },
-          },
-          { upsert: true, new: true }
-        );
-        accruedCount += 1;
-        affectedUsers.add(borrowerKey);
-      }
+      const accrued = await syncOverdueCharge(item, overdueDays, overdueFine,
+        `Đang quá hạn ${overdueDays} ngày mở cửa (cộng dồn hàng ngày — chốt khi hoàn trả sách)`);
+      if (accrued) accruedCount += 1;
+      affectedUsers.add(borrowerKey);
     } catch (err) {
       console.error(`[m1-cron] Failed to process overdue loan item ${item._id}:`, err.message);
     }
@@ -204,7 +181,7 @@ async function remindDueSoonLoans(now = new Date()) {
   for (const item of dueSoonItems) {
     try {
       const updated = await LoanItem.findOneAndUpdate(
-        { _id: item._id, status: 'BORROWED', dueSoonReminderSentAt: null },
+        { _id: item._id, status: 'BORROWED', dueDate: item.dueDate, dueSoonReminderSentAt: null },
         { $set: { dueSoonReminderSentAt: now } },
         { new: true }
       );

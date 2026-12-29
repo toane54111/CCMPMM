@@ -1,5 +1,5 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
-import axiosClient, { TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../api/axiosClient';
+import axiosClient, { isSessionInvalid, TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../api/axiosClient';
 
 import { useQueryClient } from '@tanstack/react-query';
 import { clearPageCache } from '../../modules/m3-digital/pageCache';
@@ -66,7 +66,7 @@ export function AuthProvider({ children }) {
       }
       return nextUser;
     } catch (err) {
-      if (err?.statusCode === 401 && sessionStorage.getItem(TOKEN_STORAGE_KEY) === currentToken) {
+      if (isSessionInvalid(err?.statusCode, err?.errorCode) && sessionStorage.getItem(TOKEN_STORAGE_KEY) === currentToken) {
         logout();
       }
       return null;

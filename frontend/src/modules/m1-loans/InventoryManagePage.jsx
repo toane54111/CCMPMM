@@ -66,6 +66,9 @@ export default function InventoryManagePage() {
   const [copyForm] = Form.useForm();
 
   // QR Sheet modal
+  const [inspectingCopy, setInspectingCopy] = useState(null);
+  const [inspectedCondition, setInspectedCondition] = useState(null);
+  const [savingInspection, setSavingInspection] = useState(false);
   const [qrModalOpen, setQrModalOpen] = useState(false);
   const [qrSheetData, setQrSheetData] = useState(null);
 
@@ -303,8 +306,10 @@ export default function InventoryManagePage() {
         setSelectedBookDetail(res?.data || null);
       }
       await loadBooks();
+      return true;
     } catch (err) {
       message.error(err.message || 'Không thể cập nhật bản sao');
+      return false;
     }
   };
 
@@ -733,7 +738,14 @@ export default function InventoryManagePage() {
                     size="small"
                     value={val}
                     disabled={val === 'BORROWED' || val === 'RESERVED'}
-                    onChange={(next) => handleQuickUpdateCopy(record._id, { status: next })}
+                    onChange={(next) => {
+                      if (next === 'AVAILABLE') {
+                        setInspectedCondition(null);
+                        setInspectingCopy(record);
+                      } else {
+                        handleQuickUpdateCopy(record._id, { status: next });
+                      }
+                    }}
                     options={[
                       { value: 'AVAILABLE', label: 'Sẵn sàng' },
                       { value: 'MAINTENANCE', label: 'Bảo trì' },
@@ -753,6 +765,34 @@ export default function InventoryManagePage() {
           />
         </div>
       </Drawer>
+
+      <Modal
+        title={`Kiểm tra bản sách ${inspectingCopy?.copyCode || ''}`}
+        open={Boolean(inspectingCopy)}
+        onCancel={() => !savingInspection && setInspectingCopy(null)}
+        cancelText="Hủy"
+        okText="Xác nhận sẵn sàng"
+        okButtonProps={{ disabled: !inspectedCondition }}
+        confirmLoading={savingInspection}
+        onOk={async () => {
+          setSavingInspection(true);
+          const saved = await handleQuickUpdateCopy(inspectingCopy._id, {
+            status: 'AVAILABLE', condition: inspectedCondition,
+          });
+          setSavingInspection(false);
+          if (saved) setInspectingCopy(null);
+        }}
+      >
+        <p>Chọn tình trạng thực tế sau khi tìm lại hoặc sửa sách.</p>
+        <Select className="w-full" placeholder="Tình trạng hiện tại"
+          value={inspectedCondition} onChange={setInspectedCondition}
+          options={[
+            { value: 'NEW', label: 'Mới' },
+            { value: 'GOOD', label: 'Tốt' },
+            { value: 'WORN', label: 'Đã cũ, vẫn sử dụng được' },
+          ]}
+        />
+      </Modal>
 
       <Modal
         open={qrModalOpen}

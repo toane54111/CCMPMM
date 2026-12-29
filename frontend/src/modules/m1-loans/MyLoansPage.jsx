@@ -88,6 +88,7 @@ export default function MyLoansPage() {
       const [loansRes, finesRes] = await Promise.all([
         axiosClient.get('/loans/my'),
         axiosClient.get('/fines/my'),
+        refreshUser(),
       ]);
       const nextLoans = Array.isArray(loansRes?.data) ? loansRes.data : [];
       const nextFines = finesRes?.data || { items: [], unpaidFineTotal: 0 };
@@ -110,7 +111,7 @@ export default function MyLoansPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [refreshUser]);
 
   useEffect(() => {
     loadAll();
@@ -143,7 +144,7 @@ export default function MyLoansPage() {
       });
       message.success('Thanh toán VietQR thành công! Dư nợ phạt đã được cập nhật.');
       setVietQrFine(null);
-      await Promise.all([loadAll(), refreshUser()]);
+      await loadAll();
     } catch (err) {
       message.error(err.message || 'Không thể thanh toán khoản phạt');
     } finally {
@@ -221,10 +222,7 @@ export default function MyLoansPage() {
       item.status === 'OVERDUE' ||
       (item.status === 'BORROWED' && new Date(item.dueDate).getTime() < nowMs);
 
-    let renewDisabledReason = '';
-    if (isPastDue) renewDisabledReason = 'Sách đã quá hạn không thể gia hạn';
-    else if (item.renewalCount >= (item.maxRenewals ?? 2))
-      renewDisabledReason = 'Đã đạt số lần gia hạn tối đa';
+    const renewDisabledReason = item.renewDisabledReason || '';
 
     return (
       <Card

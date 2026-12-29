@@ -12,6 +12,7 @@ async function syncBookTitleCounts(bookTitleId, session = null) {
       bookTitleId,
       borrowType: 'CIRCULATING',
       status: 'AVAILABLE',
+      condition: { $nin: ['LOST', 'DAMAGED'] },
     }).session(session),
   ]);
 
@@ -125,7 +126,20 @@ async function evaluateUserLoanEligibility(user, policy, now = new Date()) {
   };
 }
 
+// Settle only the open overdue line. Other charges and payments are immutable here.
+async function syncOverdueCharge(item, overdueDays, amount, notes, processedById, session = null) {
+  const filter = { loanItemId: item._id, reason: 'OVERDUE', status: 'UNPAID' };
+  if (amount <= 0) {
+    await FineLedger.deleteMany(filter, { session });
+    return null;
+  }
+  const fields = { userId: item.borrowerId, overdueDays, amount, notes };
+  if (processedById) fields.processedById = processedById;
+  return FineLedger.findOneAndUpdate(filter, { $set: fields }, { upsert: true, new: true, session });
+}
+
 module.exports = {
+  syncOverdueCharge,
   syncBookTitleCounts,
   recalculateUserUnpaidFines,
   generateTicketCode,

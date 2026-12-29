@@ -24,6 +24,10 @@ axiosClient.interceptors.request.use(
   (error) => Promise.reject(error)
 );
 
+export function isSessionInvalid(status, code) {
+  return status === 401 || (status === 403 && code === 'ACCOUNT_SUSPENDED');
+}
+
 axiosClient.interceptors.response.use(
   (response) => response.data,
   (error) => {
@@ -41,7 +45,7 @@ axiosClient.interceptors.response.use(
     wrappedError.response = error?.response;
 
     const current = sessionStorage.getItem(TOKEN_STORAGE_KEY);
-    if (status === 401 && current && error.config?.headers?.Authorization === 'Bearer ' + current) {
+    if (isSessionInvalid(status, wrappedError.errorCode) && current && error.config?.headers?.Authorization === 'Bearer ' + current) {
       window.dispatchEvent(new CustomEvent('smartlib:unauthorized'));
     }
 

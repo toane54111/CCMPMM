@@ -6083,6 +6083,52 @@ function enforceCompareDocumentAccess(doc, user) {
   enforceDocumentAccess(doc, user, { allowStaffBypass: true });
 }
 
+// Comparison topics often omit the question verb and the unit. Keep the
+// attribute separate so "CPU" alone cannot satisfy "nhiệt độ CPU".
+function comparisonFactRequirement(topic) {
+  const norm = normalizeText(topic);
+  const explicit = detectQuestionFactRequirement(topic);
+  if (explicit) return explicit;
+  const priceLabel = /\b(?<!danh )(?<!tac )(?<!quoc )(?<!chuyen )gia\b(?! (?:tri|thuyet|dinh|lap|tang|han|su|nhap|thiet|toc)\b)/;
+  const costLabel = /\b(?:prices?|chi phi|costs?)\b(?! (?:thoi gian|bo nho|tinh toan|chuyen ngu canh|he thong|overhead|complexity)\b)/;
+  if (priceLabel.test(norm) || costLabel.test(norm)) {
+    return detectQuestionFactRequirement('Giá bao nhiêu tiền?');
+  }
+  const attributes = [
+    [/\b(?:nhiet do|temperature|temperatures)\b/, /\b(?:nhiet do|temperature|temperatures|celsius|fahrenheit|degrees)\b|\d\s*°\s*[cf]\b/i],
+    [/\b(?:toc do|xung nhip|tan so|speed|frequency|clock rate)\b/, /\b(?:toc do|xung nhip|tan so|speed|frequency|clock rate|[kmg]?hz)\b|\d\s*[kmg]?hz\b/i],
+    [/\b(?:hang san xuat|nha san xuat|manufacturer|brand)\b/, /\b(?:hang san xuat|nha san xuat|manufacturer|manufactured|brand|san xuat boi)\b/],
+  ];
+  if (/(?:^|\s)hãng(?:\s|$)/iu.test(topic) || (!VI_DIACRITIC_RE.test(topic) && /\bhang (?:cpu|gpu|ram)\b/.test(norm))) {
+    attributes.push([/\bhang\b/, /(?:^|\s)hãng(?:\s|$)|\b(?:manufacturer|brand|manufactured|san xuat boi)\b/i]);
+  }
+  for (const [pattern, evidence] of attributes) {
+    const match = norm.match(pattern);
+    if (match) {
+      return {
+        type: 'ATTRIBUTE',
+        missingLabel: match[0],
+        stopTokens: new Set(match[0].split(' ')),
+        matchesText: text => evidence.test(normalizeText(text)) || evidence.test(text),
+      };
+    }
+  }
+  return null;
+}
+
+// Legacy free-form responses must not borrow a value from a different book.
+// The rendered comparison itself is assembled from document-bound fields.
+function supportsComparisonText(text, evidence, supported) {
+  const sentences = splitAtomicSentences(text);
+  return sentences.length > 0 && sentences.every(sentence => {
+    const normalized = ' ' + normalizeText(sentence) + ' ';
+    const named = evidence.filter(item => normalized.includes(' ' + normalizeText(item.title) + ' '));
+    if (named.length > 1) return false;
+    const sources = named.length ? named : evidence;
+    return sources.some(item => supported(sentence, item.citations));
+  });
+}
+
 function buildDeterministicDocComparison({ topic, perDocEvidence }) {
   const docsWithEvidence = perDocEvidence.filter((ev) => ev.hasEvidence && ev.topCitations.length > 0);
   const docsWithoutEvidence = perDocEvidence.filter((ev) => !ev.hasEvidence || ev.topCitations.length === 0);
@@ -6231,11 +6277,10 @@ async function compareDocuments({ user, documentIds = [], topic }) {
 
   const cleanTopic = String(topic || '').trim();
   const deadlineMs = Date.now() + 26000;
-  // Short comparison labels ("Giá CPU", "CPU price") often omit the question verb.
-  const priceLabel = /^(?:so sanh |doi chieu )?gia (?!tri\b|thuyet\b|dinh\b|lap\b|tang\b|han\b|su\b|nhap\b)/.test(normalizeText(cleanTopic)) ||
-    /\bprice\b/i.test(cleanTopic);
-  const factReq = detectQuestionFactRequirement(priceLabel ? 'Giá bao nhiêu tiền?' : cleanTopic);
-  const topicTokens = questionTopicTokens(cleanTopic, factReq);
+  const subject = cleanTopic.replace(/^(?:so sánh|đối chiếu|so sanh|doi chieu|compare)\s+/i, '');
+  const factReq = comparisonFactRequirement(subject);
+  const topicTokens = questionTopicTokens(subject, factReq);
+  const { requiredEntities } = extractTechnicalAcronyms(subject, { allowedSet: new Set(topicTokens) });
   // Use the query encoder for each source, even when comparing a local index with a Gemini index.
   const queryByDimension = new Map();
 
@@ -6271,21 +6316,19 @@ async function compareDocuments({ user, documentIds = [], topic }) {
     });
 
     // Strictly evaluate sentence-level relevance inside THIS document independently
-    const entityProfile = factReq ? buildEntityBindingProfile(cleanTopic, topicTokens, chunks, factReq) : null;
+    const entityProfile = factReq ? buildEntityBindingProfile(subject, topicTokens, chunks, factReq) : null;
     const qualifyingSentences = [];
     for (const entry of ranked) {
       const ch = entry.item;
       if (!ch) continue;
       for (const sentence of splitSentences(ch.content)) {
         if (!sentenceSatisfiesFactAndEntity(sentence, factReq, entityProfile)) continue;
+        if (!factReq && requiredEntities.length && !requiredEntities.some(entity => tokenize(sentence).includes(entity))) continue;
         const kw = computeKeywordScore(topicTokens.join(' ') || cleanTopic, sentence);
         const ov = computeContentOverlap(topicTokens, sentence);
-        const meetsThreshold =
-          topicTokens.length >= 3
-            ? (ov.hits >= 2 && kw >= 0.3) || (ov.hits >= 1 && ov.coverage >= 0.34 && kw >= 0.35)
-            : topicTokens.length === 2
-              ? ov.hits >= 1 && kw >= 0.35
-              : ov.hits >= 1 && kw >= 0.35;
+        const meetsThreshold = topicTokens.length >= 2
+          ? ov.hits >= 2 && kw >= 0.3
+          : ov.hits >= 1 && kw >= 0.35;
         if (meetsThreshold) {
           qualifyingSentences.push({
             chunk: ch,
@@ -6367,9 +6410,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   const schema = {
     type: 'OBJECT',
     properties: {
-      synthesisMarkdown: { type: 'STRING' },
       commonPoints: { type: 'ARRAY', items: { type: 'STRING' } },
-      differences: { type: 'ARRAY', items: { type: 'STRING' } },
       documentBreakdown: {
         type: 'ARRAY',
         items: {
@@ -6377,6 +6418,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
           properties: {
             documentId: { type: 'STRING' },
             keyPerspective: { type: 'STRING' },
+            distinctPoint: { type: 'STRING' },
             citations: {
               type: 'ARRAY',
               items: {
@@ -6390,11 +6432,11 @@ async function compareDocuments({ user, documentIds = [], topic }) {
               },
             },
           },
-          required: ['documentId', 'keyPerspective', 'citations'],
+          required: ['documentId', 'keyPerspective', 'distinctPoint', 'citations'],
         },
       },
     },
-    required: ['synthesisMarkdown', 'commonPoints', 'differences', 'documentBreakdown'],
+    required: ['commonPoints', 'documentBreakdown'],
   };
 
   const compareSystemPrompt = [
@@ -6403,7 +6445,8 @@ async function compareDocuments({ user, documentIds = [], topic }) {
     '1. CHỈ sử dụng nội dung từ các đoạn ngữ cảnh của từng tài liệu được cung cấp.',
     '2. Nếu một tài liệu ghi "(KHÔNG CÓ BẰNG CHỨNG...)", BẮT BUỘC trả citations: [] và nêu rõ tài liệu đó không đề cập.',
     '3. Mỗi citation PHẢI có pdfPageNumber đúng và quoteSnippet trích NGUYÊN VĂN từ tài liệu tương ứng.',
-    '4. Trình bày tiếng Việt học thuật, rõ ràng, synthesisMarkdown chuẩn Markdown.',
+    '4. Viết tiếng Việt. Mỗi keyPerspective tóm tắt ý chính của đúng documentId. distinctPoint nêu một chi tiết riêng có trích dẫn của chính tài liệu đó, hoặc chuỗi rỗng nếu không rõ.',
+    '5. Không gộp nhiều nguồn trong một nhận định, không tự ghi tiêu đề hoặc số thứ tự tài liệu. commonPoints chỉ gồm các ý có bằng chứng trong tất cả nguồn.',
   ].join('\n');
   const compareUserPrompt = `Chủ đề đối chiếu: "${cleanTopic}"\n\nNgữ cảnh truy xuất từ các tài liệu:\n${evidenceContext}`;
 
@@ -6444,7 +6487,11 @@ async function compareDocuments({ user, documentIds = [], topic }) {
         factReq,
         entityProfile: ev.entityProfile,
       });
-      if (!grounded.valid || (factReq && !validatedCitations.some(c =>
+      const distinctPoint = String(rawItem?.distinctPoint || '').trim();
+      const distinctValid = !distinctPoint || verifyAnswerAgainstEvidence({
+        answerMarkdown: distinctPoint, citations: validatedCitations, matchedSpans,
+      }).valid;
+      if (!grounded.valid || !distinctValid || (factReq && !validatedCitations.some(c =>
         sentenceSatisfiesFactAndEntity(c.quoteSnippet, factReq, ev.entityProfile)))) {
         allEvidenceDocsVerified = false;
         return fallbackItem;
@@ -6455,6 +6502,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
         hasEvidence: true,
         keyPerspective:
           String(rawItem?.keyPerspective || '').trim() || fallbackItem.keyPerspective,
+        distinctPoint,
         citations: validatedCitations,
       };
     });
@@ -6462,16 +6510,16 @@ async function compareDocuments({ user, documentIds = [], topic }) {
     // Real quotations do not by themselves validate the model's conclusions.
     if (genRes.provider === 'gemini' && allEvidenceDocsVerified) {
       const evidence = validatedBreakdown.filter(item => item.hasEvidence);
-      const citations = evidence.flatMap(item => item.citations);
       const supported = (claim, refs) => verifyAnswerAgainstEvidence({
         answerMarkdown: claim, citations: refs,
       }).valid;
       const common = candidateGen?.commonPoints ?? [];
       const differences = candidateGen?.differences ?? [];
       allEvidenceDocsVerified = Array.isArray(common) && Array.isArray(differences) &&
-        supported(candidateGen?.synthesisMarkdown, citations) &&
+        (candidateGen?.synthesisMarkdown === undefined ||
+          supportsComparisonText(candidateGen.synthesisMarkdown, evidence, supported)) &&
         common.every(claim => evidence.every(item => supported(claim, item.citations))) &&
-        differences.every(claim => supported(claim, citations));
+        differences.every(claim => supportsComparisonText(claim, evidence, supported));
     }
     return { allEvidenceDocsVerified, validatedBreakdown };
   };
@@ -6514,20 +6562,18 @@ async function compareDocuments({ user, documentIds = [], topic }) {
     .filter(Boolean)
     .slice(0, 6);
 
-  const differences = (Array.isArray(generated?.differences)
-    ? generated.differences
-    : []
-  )
-    .map((s) => String(s || '').trim())
-    .filter(Boolean)
-    .slice(0, 6);
+  const summary = documentBreakdown.filter(item => item.hasEvidence).map(item => {
+    const pages = [...new Set(item.citations.map(c => c.pdfPageNumber))].join(', ');
+    return `- **${item.title}** (trang PDF ${pages}) — ${item.keyPerspective}`;
+  });
+  const differences = documentBreakdown
+    .filter(item => item.hasEvidence && item.distinctPoint)
+    .map(item => `${item.title} — ${item.distinctPoint}`);
 
   return {
     topic: cleanTopic,
     hasSufficientEvidence: true,
-    synthesisMarkdown:
-      String(generated?.synthesisMarkdown || '').trim() ||
-      fallbackData.synthesisMarkdown,
+    synthesisMarkdown: summary.join('\n\n'),
     commonPoints: commonPoints.length > 0 ? commonPoints : fallbackData.commonPoints,
     differences: differences.length > 0 ? differences : fallbackData.differences,
     documentBreakdown,

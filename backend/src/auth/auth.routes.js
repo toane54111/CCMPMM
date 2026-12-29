@@ -39,6 +39,5 @@ router.post(
   authController.uploadAvatar
 );
 router.get('/qr-token', authenticate, authController.getQrToken);
-router.get('/demo-picker', authController.getDemoPicker);
 
 module.exports = router;

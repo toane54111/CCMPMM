@@ -220,23 +220,6 @@ const getQrToken = asyncHandler(async (req, res) => {
   );
 });
 
-const getDemoPicker = asyncHandler(async (req, res) => {
-  const filter = { status: 'ACTIVE', role: 'READER' };
-
-  const users = await User.find(filter)
-    .select('_id studentCode fullName email role department unpaidFineTotal')
-    .sort({ studentCode: 1 })
-    .limit(20)
-    .lean();
-
-  const items = users.map((u) => ({
-    ...u,
-    qrToken: generateStudentQrToken(u, env.qrTokenTtlSeconds),
-  }));
-
-  return sendSuccess(res, items, 'Lấy danh sách tài khoản demo thành công');
-});
-
 const changePassword = asyncHandler(async (req, res) => {
   const { currentPassword, newPassword } = req.body;
   const user = await User.findById(req.user._id).select('+passwordHash');
@@ -267,5 +250,4 @@ module.exports = {
   changePassword,
   uploadAvatar,
   getQrToken,
-  getDemoPicker,
 };

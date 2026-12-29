@@ -410,6 +410,8 @@ async function createBookCopies(bookId, payload) {
   }
 
   const createdCopies = [];
+  const initialStatus = payload.condition === 'LOST' ? 'LOST'
+    : payload.condition === 'DAMAGED' ? 'MAINTENANCE' : 'AVAILABLE';
 
   if (payload.copyCode) {
     const code = payload.copyCode.trim().toUpperCase();
@@ -423,7 +425,7 @@ async function createBookCopies(bookId, payload) {
       copyCode: code,
       condition: payload.condition,
       borrowType: payload.borrowType,
-      status: 'AVAILABLE',
+      status: initialStatus,
       price: payload.price,
       shelfOverride: payload.shelfOverride,
       notes: payload.notes || '',
@@ -452,7 +454,7 @@ async function createBookCopies(bookId, payload) {
         copyCode: `${prefix}-${seqStr}`,
         condition: payload.condition,
         borrowType: payload.borrowType,
-        status: 'AVAILABLE',
+        status: initialStatus,
         price: payload.price,
         shelfOverride: payload.shelfOverride,
         notes: payload.notes || '',
@@ -496,6 +498,13 @@ async function updateBookCopy(copyId, payload) {
         'COPY_CURRENTLY_BORROWED'
       );
     }
+  }
+
+  const nextStatus = payload.status ?? copy.status;
+  const nextCondition = payload.condition ?? copy.condition;
+  const needsInspection = ['LOST', 'MAINTENANCE'].includes(copy.status) && !payload.condition;
+  if (nextStatus === 'AVAILABLE' && (needsInspection || ['LOST', 'DAMAGED'].includes(nextCondition))) {
+    throw new AppError('Cần xác nhận tình trạng sau khi tìm lại hoặc sửa sách.', 400, 'COPY_INSPECTION_REQUIRED');
   }
 
   if (payload.condition !== undefined) copy.condition = payload.condition;
@@ -615,7 +624,7 @@ async function listCopiesForPicker({ scope = 'checkout', search = '', page = 1, 
     };
   }
 
-  const filter = { status: 'AVAILABLE', borrowType: 'CIRCULATING' };
+  const filter = { status: 'AVAILABLE', borrowType: 'CIRCULATING', condition: { $nin: ['LOST', 'DAMAGED'] } };
   if (q) {
     const rx = new RegExp(escapeRegex(q), 'i');
     const matchedTitles = await BookTitle.find({

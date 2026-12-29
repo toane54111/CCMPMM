@@ -1,5 +1,5 @@
 const mongoose = require('mongoose');
-const { randomUUID } = require('node:crypto');
+const { acquireResourceLock } = require('../../shared/utils/resourceLock');
 const { withSafeTransaction } = require('../../config/db');
 const {
   BookTitle,
@@ -23,6 +23,7 @@ const { logAudit } = require('../../shared/services/audit.service');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
 const {
   syncBookTitleCounts,
+  syncOverdueCharge,
   recalculateUserUnpaidFines,
   generateTicketCode,
   evaluateUserLoanEligibility,
@@ -91,25 +92,14 @@ async function previewStudentQr(studentQrToken) {
  */
 async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes = '' }) {
   const decoded = verifyStudentQrToken(studentQrToken);
-  // Serialize the eligibility check and the write across POS processes, even on standalone MongoDB.
-  // The unique _id protects one borrower. An abandoned lease can be taken over after a crash.
-  const locks = mongoose.connection.collection('resource_locks');
-  const key = { _id: 'checkout:' + decoded.uid };
-  const ownerId = randomUUID();
-  try {
-    await locks.updateOne(
-      { ...key, expiresAt: { $lte: new Date() } },
-      { $set: { ownerId, expiresAt: new Date(Date.now() + 120000) } },
-      { upsert: true }
-    );
-  } catch (err) {
-    if (err.code !== 11000) throw err;
-    throw new AppError('Bạn đọc đang lập phiếu tại quầy khác. Vui lòng kiểm tra lại.', 409, 'CHECKOUT_IN_PROGRESS');
-  }
+  const release = await acquireResourceLock(
+    'checkout:' + decoded.uid,
+    new AppError('Bạn đọc đang lập phiếu tại quầy khác. Vui lòng kiểm tra lại.', 409, 'CHECKOUT_IN_PROGRESS')
+  );
   try {
     return await checkoutForBorrower(librarianUser, decoded.uid, copyCodes, notes);
   } finally {
-    await locks.deleteOne({ ...key, ownerId });
+    await release();
   }
 }
 
@@ -209,6 +199,9 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
       );
     }
 
+    if (copy.status === 'AVAILABLE' && ['LOST', 'DAMAGED'].includes(copy.condition)) {
+      throw new AppError('Cần xác nhận lại tình trạng bản sách trước khi cho mượn.', 409, 'COPY_CONDITION_INVALID');
+    }
     if (copy.status !== 'AVAILABLE') {
       throw new AppError(
         `Cuốn ${copy.copyCode} hiện không khả dụng (${
@@ -233,6 +226,7 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
   const checkoutResult = await withSafeTransaction(async (session) => {
     const mutatedCopies = [];
     const createdItemIds = [];
+    const countedTitles = [];
     let createdTicketId = null;
 
     try {
@@ -259,6 +253,7 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
             _id: copy._id,
             borrowType: 'CIRCULATING',
             status: expectedStatus,
+            condition: { $nin: ['LOST', 'DAMAGED'] },
           },
           { $set: { status: 'BORROWED' } },
           { new: true, session }
@@ -282,7 +277,7 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
               bookCopyId: copy._id,
               borrowedAt: now,
               dueDate,
-              conditionOut: copy.condition || 'GOOD',
+              conditionOut: lockedCopy.condition || 'GOOD',
               status: 'BORROWED',
             },
           ],
@@ -290,20 +285,26 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
         );
         createdItemIds.push(loanItem._id);
 
-        await BookTitle.findByIdAndUpdate(
-          copy.bookTitleId._id || copy.bookTitleId,
-          { $inc: { borrowCount: 1 } },
-          { session }
-        );
-        await syncBookTitleCounts(copy.bookTitleId._id || copy.bookTitleId, session);
-
         createdItems.push(loanItem);
+      }
+
+      // Count only after every copy is secured. Standalone MongoDB also needs compensation.
+      for (const item of createdItems) {
+        const title = await BookTitle.findByIdAndUpdate(
+          item.bookTitleId, { $inc: { borrowCount: 1 } }, { session }
+        );
+        if (title) countedTitles.push(item.bookTitleId);
+        await syncBookTitleCounts(item.bookTitleId, session);
       }
 
       return { ticket, createdItems };
     } catch (err) {
       // Compensating rollback for Standalone MongoDB when session is null
       if (!session) {
+        for (const id of countedTitles) {
+          await BookTitle.updateOne({ _id: id }, { $inc: { borrowCount: -1 } })
+            .catch(rollbackError => console.error('[checkout] Failed to undo count for', id, rollbackError.message));
+        }
         if (createdItemIds.length > 0) {
           await LoanItem.deleteMany({ _id: { $in: createdItemIds } }).catch(() => {});
         }
@@ -439,45 +440,11 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, loanItemId, ex
     }
 
     const finesCreated = [];
-    if (overdueFine > 0) {
-      const existingAccrued = await FineLedger.findOne({
-        loanItemId: loanItem._id,
-        reason: 'OVERDUE',
-        status: 'UNPAID',
-      }).session(session);
-
-      if (existingAccrued) {
-        existingAccrued.overdueDays = overdueDays;
-        existingAccrued.amount = overdueFine;
-        existingAccrued.processedById = librarianUser._id;
-        existingAccrued.notes = notes || `Trễ hạn ${overdueDays} ngày mở cửa thư viện`;
-        await existingAccrued.save({ session });
-        finesCreated.push(existingAccrued.toObject());
-      } else {
-        const [fine] = await FineLedger.create(
-          [
-            {
-              userId: loanItem.borrowerId,
-              loanItemId: loanItem._id,
-              reason: 'OVERDUE',
-              overdueDays,
-              amount: overdueFine,
-              status: 'UNPAID',
-              processedById: librarianUser._id,
-              notes: notes || `Trễ hạn ${overdueDays} ngày mở cửa thư viện`,
-            },
-          ],
-          { session }
-        );
-        finesCreated.push(fine.toObject());
-      }
-    } else {
-      await FineLedger.deleteMany({
-        loanItemId: loanItem._id,
-        reason: 'OVERDUE',
-        status: 'UNPAID',
-      }).session(session);
-    }
+    const accrued = await syncOverdueCharge(
+      loanItem, overdueDays, overdueFine, notes || `Trễ hạn ${overdueDays} ngày mở cửa thư viện`,
+      librarianUser._id, session
+    );
+    if (accrued) finesCreated.push(accrued.toObject());
 
     if (conditionFine > 0) {
       const [fine] = await FineLedger.create(
@@ -532,6 +499,41 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, loanItemId, ex
   return result;
 }
 
+function renewalError(loanItem, borrower, policy, now) {
+  if (loanItem.status !== 'BORROWED' || new Date(loanItem.dueDate) < now) {
+    return new AppError(
+      'Sách đã quá hạn hoặc đã trả, không thể gia hạn',
+      400,
+      'CANNOT_RENEW_OVERDUE'
+    );
+  }
+
+  const maxRenewals = policy?.maxRenewals !== undefined ? Number(policy.maxRenewals) : 2;
+  if (loanItem.renewalCount >= maxRenewals) {
+    return new AppError(
+      `Đã đạt số lần gia hạn tối đa (${maxRenewals} lần)`,
+      400,
+      'MAX_RENEWALS_REACHED'
+    );
+  }
+
+  if (!borrower || borrower.status !== 'ACTIVE') {
+    return new AppError('Tài khoản đang bị tạm khóa', 403, 'USER_SUSPENDED');
+  }
+
+  const maxUnpaidFineAllowed =
+    policy?.maxUnpaidFineAllowed !== undefined ? Number(policy.maxUnpaidFineAllowed) : 50000;
+  if ((borrower.unpaidFineTotal || 0) > maxUnpaidFineAllowed) {
+    return new AppError(
+      'Dư nợ phạt vượt ngưỡng cho phép, vui lòng thanh toán trước khi gia hạn',
+      400,
+      'UNPAID_FINE_EXCEEDED'
+    );
+  }
+
+  return null;
+}
+
 /**
  * Renew an active LoanItem if not overdue, below maxRenewals, and fines are within policy.
  */
@@ -551,40 +553,12 @@ async function renewLoanItem(itemId, currentUser) {
   }
 
   const now = new Date();
-  if (loanItem.status !== 'BORROWED' || new Date(loanItem.dueDate) < now) {
-    throw new AppError(
-      'Sách đã quá hạn hoặc đã trả, không thể gia hạn',
-      400,
-      'CANNOT_RENEW_OVERDUE'
-    );
-  }
-
-  const policy = await getPolicy();
-  const maxRenewals = policy?.maxRenewals !== undefined ? Number(policy.maxRenewals) : 2;
-  if (loanItem.renewalCount >= maxRenewals) {
-    throw new AppError(
-      `Đã đạt số lần gia hạn tối đa (${maxRenewals} lần)`,
-      400,
-      'MAX_RENEWALS_REACHED'
-    );
-  }
-
-  const borrower = await User.findById(loanItem.borrowerId)
-    .select('role status unpaidFineTotal')
-    .lean();
-  if (!borrower || borrower.status !== 'ACTIVE') {
-    throw new AppError('Tài khoản đang bị tạm khóa', 403, 'USER_SUSPENDED');
-  }
-
-  const maxUnpaidFineAllowed =
-    policy?.maxUnpaidFineAllowed !== undefined ? Number(policy.maxUnpaidFineAllowed) : 50000;
-  if ((borrower.unpaidFineTotal || 0) > maxUnpaidFineAllowed) {
-    throw new AppError(
-      'Dư nợ phạt vượt ngưỡng cho phép, vui lòng thanh toán trước khi gia hạn',
-      400,
-      'UNPAID_FINE_EXCEEDED'
-    );
-  }
+  const [policy, borrower] = await Promise.all([
+    getPolicy(),
+    User.findById(loanItem.borrowerId).select('status unpaidFineTotal').lean(),
+  ]);
+  const blocked = renewalError(loanItem, borrower, policy, now);
+  if (blocked) throw blocked;
 
   const durationDays = Number(policy?.loanDurationDaysStudent) || 14;
 
@@ -592,9 +566,13 @@ async function renewLoanItem(itemId, currentUser) {
   baseDate.setDate(baseDate.getDate() + durationDays);
   const nextDueDate = adjustDueDateToOpenDay(setTimeOnDate(baseDate, policy.closingTime || '20:30'), policy);
 
-  loanItem.dueDate = nextDueDate;
-  loanItem.renewalCount += 1;
-  await loanItem.save();
+  const renewed = await LoanItem.findOneAndUpdate(
+    { _id: loanItem._id, status: 'BORROWED', dueDate: loanItem.dueDate, renewalCount: loanItem.renewalCount },
+    { $set: { dueDate: nextDueDate, dueSoonReminderSentAt: null }, $inc: { renewalCount: 1 } }
+  );
+  if (!renewed) {
+    throw new AppError('Phiếu mượn vừa thay đổi, vui lòng tải lại.', 409, 'RENEWAL_CONFLICT');
+  }
 
   const populated = await LoanItem.findById(loanItem._id)
     .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
@@ -611,7 +589,7 @@ async function getMyLoans(userId, query = {}) {
     filter.status = query.status;
   }
 
-  const [items, policy] = await Promise.all([
+  const [items, policy, borrower] = await Promise.all([
     LoanItem.find(filter)
       .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
       .populate('bookCopyId', 'copyCode condition price status')
@@ -619,22 +597,18 @@ async function getMyLoans(userId, query = {}) {
       .sort({ createdAt: -1 })
       .lean(),
     getPolicy(),
+    User.findById(userId).select('status unpaidFineTotal').lean(),
   ]);
-
-  const titleIds = Array.from(
-    new Set(items.map((i) => String(i.bookTitleId?._id || i.bookTitleId)).filter(Boolean))
-  );
 
   const now = new Date();
   const maxRenewals = policy?.maxRenewals !== undefined ? Number(policy.maxRenewals) : 2;
 
   const enriched = items.map((item) => {
-    const isPastDue = item.status === 'OVERDUE' || (item.status === 'BORROWED' && new Date(item.dueDate) < now);
-    const canRenew = item.status === 'BORROWED' && !isPastDue && item.renewalCount < maxRenewals;
-
+    const blocked = renewalError(item, borrower, policy, now);
     return {
       ...item,
-      canRenew,
+      canRenew: !blocked,
+      renewDisabledReason: blocked?.message || '',
       maxRenewals,
       shelfLocationLabel: formatShelfLocation(item.bookTitleId?.defaultShelfLocation),
     };

@@ -81,6 +81,8 @@ export default function LibrarianPosPage() {
   const [copyScannerOpen, setCopyScannerOpen] = useState(false);
   const [studentQrToken, setStudentQrToken] = useState('');
   const [studentPreview, setStudentPreview] = useState(null);
+  const previewRequest = useRef(0);
+  const activeCard = useRef(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [manualCopyCode, setManualCopyCode] = useState('');
   const [basketCopies, setBasketCopies] = useState([]);
@@ -133,26 +135,54 @@ export default function LibrarianPosPage() {
     loadPosLists();
   }, [loadPosLists]);
 
+  const clearBasket = () => {
+    setBasketCopies([]);
+    setManualCopyCode('');
+    setCheckoutNotes('');
+  };
+
   const handleStudentQrScanned = async (token, refresh = false) => {
+    if (refresh && activeCard.current?.token !== token) return;
+    const requestId = ++previewRequest.current;
     setPreviewLoading(true);
-    if (!refresh) setLastReceipt(null);
+    if (!refresh) {
+      // Invalidate the old token synchronously, even if a previous payment is still refreshing.
+      if (activeCard.current) activeCard.current = { readerId: activeCard.current.readerId };
+      setLastReceipt(null);
+    }
     try {
-      const res = await axiosClient.post('/loans/preview-student-qr', {
-        studentQrToken: token,
-      });
+      const res = await axiosClient.post('/loans/preview-student-qr', { studentQrToken: token });
+      if (requestId !== previewRequest.current) return;
+      const readerId = res?.data?.user?._id;
+      if (!readerId) throw new Error('Không xác định được bạn đọc.');
+      if (activeCard.current?.readerId !== readerId) {
+        clearBasket();
+        if (activeCard.current) message.info('Đã đổi bạn đọc. Vui lòng quét lại sách.');
+      }
+      activeCard.current = { readerId, token };
       setStudentQrToken(token);
-      setStudentPreview(res?.data || null);
-      if (!refresh) message.success(`Đã quét thẻ: ${res?.data?.user?.fullName}`);
+      setStudentPreview(res.data);
+      if (!refresh) message.success(`Đã quét thẻ: ${res.data.user.fullName}`);
     } catch (err) {
+      if (requestId !== previewRequest.current) return;
+      activeCard.current = null;
+      clearBasket();
       setStudentPreview(null);
       setStudentQrToken('');
       message.error(err.message || 'Mã QR sinh viên không hợp lệ hoặc đã hết hạn');
     } finally {
-      setPreviewLoading(false);
+      if (requestId === previewRequest.current) setPreviewLoading(false);
     }
   };
 
+  const eligibility = studentPreview?.eligibility;
+  const basketLocked = previewLoading || checkoutLoading || !studentQrToken;
+  const overQuota = basketCopies.length > (eligibility?.remainingQuota ?? 0);
+  const canCheckout = !basketLocked && eligibility?.eligible && !overQuota && basketCopies.length > 0;
+
   const handleAddCopyToBasket = async (rawCode) => {
+    if (basketLocked) return;
+    const requestId = previewRequest.current;
     const code = String(rawCode || '').trim().toUpperCase();
     if (!code) return;
     if (basketCopies.some((c) => c.copyCode === code)) {
@@ -163,8 +193,8 @@ export default function LibrarianPosPage() {
     try {
       const res = await axiosClient.get(`/copies/by-code/${encodeURIComponent(code)}`);
       const copy = res?.data?.copy;
-      if (!copy) return;
-      setBasketCopies((prev) => [...prev, copy]);
+      if (!copy || requestId !== previewRequest.current) return;
+      setBasketCopies((prev) => prev.some(c => c.copyCode === code) ? prev : [...prev, copy]);
       setManualCopyCode('');
       message.success(`Đã thêm bản sao ${copy.copyCode}`);
     } catch (err) {
@@ -173,7 +203,9 @@ export default function LibrarianPosPage() {
   };
 
   const handleCheckout = async () => {
-    if (!studentQrToken || basketCopies.length === 0) return;
+    if (!canCheckout || activeCard.current?.token !== studentQrToken ||
+        activeCard.current.readerId !== studentPreview.user._id) return;
+    ++previewRequest.current;
     setCheckoutLoading(true);
     try {
       const res = await axiosClient.post('/loans/checkout', {
@@ -182,8 +214,7 @@ export default function LibrarianPosPage() {
         notes: checkoutNotes,
       });
       setLastReceipt(res?.data || null);
-      setBasketCopies([]);
-      setCheckoutNotes('');
+      clearBasket();
       message.success('Lập phiếu mượn thành công!');
       await handleStudentQrScanned(studentQrToken, true);
       await loadPosLists();
@@ -251,13 +282,8 @@ export default function LibrarianPosPage() {
       });
       message.success('Đã xác nhận thu tiền');
       await loadPosLists();
-      if (studentQrToken) {
-        axiosClient
-          .post('/loans/preview-student-qr', { studentQrToken })
-          .then((res) => {
-            if (res?.data) setStudentPreview(res.data);
-          })
-          .catch(() => {});
+      if (studentQrToken && !previewLoading && !checkoutLoading) {
+        await handleStudentQrScanned(studentQrToken, true);
       }
     } catch (err) {
       message.error(err.message || 'Lỗi xác nhận thu tiền');
@@ -274,13 +300,8 @@ export default function LibrarianPosPage() {
       });
       message.success('Đã chuyển về chưa thu tiền');
       await loadPosLists();
-      if (studentQrToken) {
-        axiosClient
-          .post('/loans/preview-student-qr', { studentQrToken })
-          .then((res) => {
-            if (res?.data) setStudentPreview(res.data);
-          })
-          .catch(() => {});
+      if (studentQrToken && !previewLoading && !checkoutLoading) {
+        await handleStudentQrScanned(studentQrToken, true);
       }
     } catch (err) {
       message.error(err.message || 'Không thể chuyển về chưa thu tiền');
@@ -320,11 +341,15 @@ export default function LibrarianPosPage() {
           ok: studentPreview.user?.status === 'ACTIVE',
         },
         {
+          label: 'Thẻ bạn đọc còn hiệu lực',
+          ok: !eligibility?.reasons?.some(reason => reason.code === 'CARD_EXPIRED'),
+        },
+        {
           label: `Không có sách quá hạn (${studentPreview.eligibility?.overdueCount || 0} cuốn)`,
           ok: (studentPreview.eligibility?.overdueCount || 0) === 0,
         },
         {
-          label: `Dư nợ phạt ${(studentPreview.user?.unpaidFineTotal || 0).toLocaleString('vi-VN')}đ ≤ ${(studentPreview.eligibility?.maxUnpaidFineAllowed || 50000).toLocaleString('vi-VN')}đ`,
+          label: `Dư nợ phạt ${(studentPreview.user?.unpaidFineTotal || 0).toLocaleString('vi-VN')}đ ≤ ${(studentPreview.eligibility?.maxUnpaidFineAllowed ?? 50000).toLocaleString('vi-VN')}đ`,
           ok:
             (studentPreview.user?.unpaidFineTotal || 0) <=
             (studentPreview.eligibility?.maxUnpaidFineAllowed ?? 50000),
@@ -381,6 +406,7 @@ export default function LibrarianPosPage() {
                   type="primary"
                   icon={<ScanOutlined />}
                   loading={previewLoading}
+                  disabled={checkoutLoading}
                   onClick={() => setStudentScannerOpen(true)}
                 >
                   Quét QR Sinh viên
@@ -466,6 +492,10 @@ export default function LibrarianPosPage() {
                         </Button>
                       )}
                     </div>
+                    {!eligibility?.eligible && (
+                      <Alert type="error" showIcon message="Chưa đủ điều kiện mượn"
+                        description={eligibility?.reasons?.map(r => r.message).join(' ')} />
+                    )}
                     {guardChecks.map((g) => (
                       <div key={g.label} className="flex items-center gap-2 text-xs">
                         {g.ok ? (
@@ -489,7 +519,7 @@ export default function LibrarianPosPage() {
               size="small"
               title={`Bước 2: Chọn sách cho mượn (${basketCopies.length} cuốn)`}
               extra={
-                <Button icon={<QrcodeOutlined />} onClick={() => setCopyScannerOpen(true)}>
+                <Button disabled={basketLocked} icon={<QrcodeOutlined />} onClick={() => setCopyScannerOpen(true)}>
                   Quét QR Sách
                 </Button>
               }
@@ -499,10 +529,11 @@ export default function LibrarianPosPage() {
                   <Input
                     placeholder="Nhập / quét mã bản sao (VD: BC-2026-0001)"
                     value={manualCopyCode}
+                    disabled={basketLocked}
                     onChange={(e) => setManualCopyCode(e.target.value)}
                     onPressEnter={() => handleAddCopyToBasket(manualCopyCode)}
                   />
-                  <Button type="primary" onClick={() => handleAddCopyToBasket(manualCopyCode)}>
+                  <Button type="primary" disabled={basketLocked} onClick={() => handleAddCopyToBasket(manualCopyCode)}>
                     Thêm
                   </Button>
                 </div>
@@ -517,6 +548,7 @@ export default function LibrarianPosPage() {
                       actions={[
                         <Button
                           key="del"
+                          disabled={basketLocked}
                           type="text"
                           danger
                           icon={<DeleteOutlined />}
@@ -560,15 +592,17 @@ export default function LibrarianPosPage() {
                 <Input
                   placeholder="Ghi chú phiếu mượn (tùy chọn)"
                   value={checkoutNotes}
+                  disabled={basketLocked}
                   onChange={(e) => setCheckoutNotes(e.target.value)}
                 />
 
+                {overQuota && <Alert type="warning" message="Giỏ sách vượt hạn mức còn lại của bạn đọc." />}
                 <Button
                   type="primary"
                   size="large"
                   block
                   loading={checkoutLoading}
-                  disabled={!studentQrToken || basketCopies.length === 0}
+                  disabled={!canCheckout}
                   onClick={handleCheckout}
                 >
                   Xác nhận Lập Phiếu Mượn ({basketCopies.length} cuốn)

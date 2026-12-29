@@ -205,7 +205,7 @@ export default function DigitalRepoPage() {
 
   // Multi-Document AI Compare modal state
   const [compareModalOpen, setCompareModalOpen] = useState(false);
-  const [comparePool, setComparePool] = useState([]);
+  const [readyCompareDocs, setReadyCompareDocs] = useState([]);
   const [compareDocIds, setCompareDocIds] = useState([]);
   const [compareTopic, setCompareTopic] = useState('');
   const [comparing, setComparing] = useState(false);
@@ -462,6 +462,12 @@ export default function DigitalRepoPage() {
         navigate(`/digital/${created._id}`);
       }
     } catch (err) {
+      if (err.errorCode === 'VERSION_CONFLICT') {
+        setVersionModalOpen(false);
+        setVersioningDoc(null);
+        setVersionFile(null);
+        await fetchDocs();
+      }
       message.error(err.message || 'Không thể tải lên phiên bản mới');
     } finally {
       setUploadingVersion(false);
@@ -487,29 +493,24 @@ export default function DigitalRepoPage() {
   // Multi-Document AI Compare handlers
   const openCompareModal = async () => {
     setCompareError('');
+    setReadyCompareDocs([]);
+    setCompareDocIds([]);
+    setCompareResult(null);
     setCompareModalOpen(true);
     try {
-      const data = await listDigitalDocs({ limit: 80 });
-      const readyItems = (data?.items || []).filter(
-        (d) => d.ingestionStatus === 'READY' && !d.isRevoked
-      );
-      setComparePool(readyItems);
+      // Fetch a fresh list, including pages outside the current catalog filter.
+      const available = [];
+      for (let pageNumber = 1; ; pageNumber += 1) {
+        const data = await listDigitalDocs({ limit: 100, page: pageNumber });
+        const items = data?.items || [];
+        available.push(...items.filter(d => d.ingestionStatus === 'READY' && !d.isRevoked && !d.isArchived));
+        if (!items.length || pageNumber * 100 >= (data.total || 0)) break;
+      }
+      setReadyCompareDocs(available);
     } catch (err) {
-      // Fall back silently to already-loaded docs
+      setCompareError(err.message || 'Không thể kiểm tra quyền đọc tài liệu. Vui lòng thử lại.');
     }
   };
-
-  const readyCompareDocs = useMemo(() => {
-    const map = new Map();
-    [...comparePool, ...docs].forEach((d) => {
-      if (d?._id && d.ingestionStatus === 'READY' && !d.isRevoked) {
-        if (!map.has(String(d._id))) {
-          map.set(String(d._id), d);
-        }
-      }
-    });
-    return Array.from(map.values());
-  }, [comparePool, docs]);
 
   const handleRunCompare = async () => {
     if (compareDocIds.length < 2 || compareDocIds.length > 4) {
@@ -940,12 +941,14 @@ export default function DigitalRepoPage() {
                               ? `Bản giấy: Còn ${avail.availableCopies}/${avail.totalCopies} cuốn`
                               : `Bản giấy: Hết bản (0/${avail.totalCopies})`}
                           </span>
-                          <Link
-                            to={`/books/${avail.bookTitleId}`}
-                            className="text-sky-700 dark:text-sky-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline font-medium shrink-0"
-                          >
-                            Xem bản giấy
-                          </Link>
+                          {(!user || user.role === 'READER') && (
+                            <Link
+                              to={`/books/${avail.bookTitleId}`}
+                              className="text-sky-700 dark:text-sky-400 hover:text-indigo-700 dark:hover:text-indigo-300 hover:underline font-medium shrink-0"
+                            >
+                              Xem bản giấy
+                            </Link>
+                          )}
                         </div>
                         {avail.shelfLocationLabel && (
                           <div className="mt-1 flex items-center gap-1 text-[11px] text-slate-600 dark:text-slate-300">
@@ -986,6 +989,7 @@ export default function DigitalRepoPage() {
                             <Button
                               size="small"
                               icon={<HistoryOutlined />}
+                              disabled={doc.isArchived || doc.isLatestVersion === false}
                               onClick={() => openVersionModal(doc)}
                             />
                           </Tooltip>

@@ -5,7 +5,7 @@ const { BookTitle, DigitalDocument, SyllabusAnalysis } = require('../../models')
 const { AppError } = require('../../shared/utils/apiResponse');
 const { decodeUtf8FileName } = require('../../shared/utils/utf8FileName');
 const { getBookAvailabilityMap, formatShelfLocation } = require('../../shared/services/availability.service');
-const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
+const aiProvider = require('../../shared/services/aiProvider.service');
 const {
   normalizeText,
   tokenize,
@@ -27,11 +27,15 @@ const SHORT_DOMAIN_TOKENS = new Set(['ai', 'os', 'db', 'io', 'qa', 'qc', 'ml', '
 
 function isAdequateTopicMatch(week, rankEntry, item) {
   if (!rankEntry || !item) return false;
+  // An ordinal is not subject evidence ("thứ" can otherwise match "thử" after accent folding).
+  const title = normalizeText(week.topicTitle);
+  const ordinal = title.match(/\blan thu (?:nhat|hai|ba|tu|nam|sau|bay|tam|chin|muoi|\d+)\b/);
+  const ordinals = new Set(ordinal ? ordinal[0].split(' ') : []);
   const queryText = [week.topicTitle, ...(week.keywords || [])].filter(Boolean).join(' ');
   const domainTokens = Array.from(
     new Set(
       tokenize(queryText).filter(
-        (t) => !STOPWORDS.has(t) && (t.length >= 3 || SHORT_DOMAIN_TOKENS.has(t))
+        (t) => !ordinals.has(t) && !STOPWORDS.has(t) && (t.length >= 3 || SHORT_DOMAIN_TOKENS.has(t))
       )
     )
   );
@@ -356,6 +360,11 @@ function heuristicParseSyllabus(rawText, hints = {}) {
     ) {
       inRefsSection = true;
       inTopicsSection = false;
+      const separator = line.search(/[:：]/);
+      if (separator >= 0) {
+        const inline = parseReferenceLine(line.slice(separator + 1).trim());
+        if (inline) extractedReferences.push(inline);
+      }
       continue;
     }
 
@@ -410,7 +419,7 @@ function heuristicParseSyllabus(rawText, hints = {}) {
     }
   }
 
-  if (weeklyTopics.length === 0) {
+  if (weeklyTopics.length === 0 && !extractedReferences.length) {
     const candidateLines = lines
       .map((l) => sanitizeTopicLine(l))
       .filter(
@@ -482,7 +491,7 @@ async function parseSyllabusStructure(rawText, hints = {}) {
 
   const userPrompt = `Gợi ý từ người dùng: courseCode="${hints.courseCode || ''}", courseName="${hints.courseName || ''}".\n\nNội dung đề cương:\n${clipped}`;
 
-  const parsed = await generateStructuredJson({
+  const parsed = await aiProvider.generateStructuredJson({
     systemPrompt,
     userPrompt,
     schema,
@@ -509,7 +518,7 @@ async function parseSyllabusStructure(rawText, hints = {}) {
       ? parsed.weeklyTopics
       : fallback.weeklyTopics;
 
-  const extractedReferences = refsSource
+  const proposedReferences = refsSource
     .filter((r) => r && r.rawTitle && String(r.rawTitle).trim().length >= 3)
     .map((r) => ({
       rawTitle: String(r.rawTitle).trim(),
@@ -520,14 +529,24 @@ async function parseSyllabusStructure(rawText, hints = {}) {
     }));
 
   // ISBNs in the input take precedence over incomplete or invented model data.
-  const inputIsbns = new Set(fallback.extractedReferences.map(r => cleanIsbn(r.isbn)).filter(Boolean));
-  for (const ref of extractedReferences) {
+  const sourceText = ' ' + normalizeText(rawText) + ' ';
+  // Verify model-proposed titles against the user's text, independently of catalog matches.
+  const extractedReferences = [];
+  for (const ref of proposedReferences) {
     const own = fallback.extractedReferences.find(r => normalizeText(r.rawTitle) === normalizeText(ref.rawTitle));
     if (own?.isbn) ref.isbn = own.isbn;
     if (own?.publishYear) ref.publishYear = own.publishYear;
-    if (ref.isbn && !inputIsbns.has(cleanIsbn(ref.isbn)) && !cleanIsbn(clipped).includes(cleanIsbn(ref.isbn))) {
-      ref.isbn = '';
+    const isbn = cleanIsbn(ref.isbn);
+    const fromIsbn = isbn && fallback.extractedReferences.find(r => cleanIsbn(r.isbn) === isbn);
+    if (fromIsbn) {
+      if (!extractedReferences.some(r => cleanIsbn(r.isbn) === isbn)) {
+        extractedReferences.push({ ...fromIsbn, matchedInLibrary: false });
+      }
+      continue;
     }
+    const title = normalizeText(ref.rawTitle);
+    if (!title || (!own && !sourceText.includes(' ' + title + ' '))) continue;
+    extractedReferences.push({ ...ref, isbn: '' });
   }
   for (const ref of fallback.extractedReferences) {
     if (ref.isbn && !extractedReferences.some(r => cleanIsbn(r.isbn) === cleanIsbn(ref.isbn))) {
@@ -896,7 +915,7 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
   for (const week of parsed.weeklyTopics) {
     const queryText = [week.topicTitle, ...(week.keywords || [])].filter(Boolean).join(' ');
     const queryEmbedding = deadlineMs - Date.now() > 750
-      ? await embedText(queryText, { storedDimension, deadlineMs })
+      ? await aiProvider.embedText(queryText, { storedDimension, deadlineMs })
       : [];
 
     const rankedBooks = hybridRankItems({
@@ -999,7 +1018,8 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
             String(b._id) !== String(book._id) &&
             normalizeText(b.category) === normalizeText(book.category)
         );
-        const searchPool = sameCategoryPool.length > 0 ? sameCategoryPool : inStockBooks.filter((b) => String(b._id) !== String(book._id));
+        const searchPool = sameCategoryPool.length > 0
+          ? sameCategoryPool : inStockBooks.filter(b => String(b._id) !== String(book._id));
         const rankedSubs = hybridRankItems({
           queryText: buildBookSearchableText(book),
           queryEmbedding: Array.isArray(book.embedding) ? book.embedding : [],
@@ -1008,13 +1028,16 @@ async function analyzeAndMatchSyllabus({ userId, file, syllabusText, courseCode,
           getEmbedding: (b) => b.embedding || [],
           topK: 2,
         });
-        substituteBooks = rankedSubs.slice(0, 2).map((s) => ({
-          bookTitleId: s.item._id,
-          title: s.item.title,
-          coverUrl: s.item.coverUrl || '',
-          availableCopies: s.item.availableCopies || 0,
-          shelfLocationLabel: formatShelfLocation(s.item.defaultShelfLocation),
-        }));
+        const subject = { topicTitle: book.title, keywords: book.keywords || [] };
+        substituteBooks = rankedSubs
+          .filter(s => isAdequateTopicMatch(subject, s, s.item))
+          .map(({ item }) => ({
+            bookTitleId: item._id,
+            title: item.title,
+            coverUrl: item.coverUrl || '',
+            availableCopies: item.availableCopies || 0,
+            shelfLocationLabel: formatShelfLocation(item.defaultShelfLocation),
+          }));
       }
 
       matchedRecommendations.push({

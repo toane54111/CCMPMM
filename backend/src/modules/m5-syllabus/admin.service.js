@@ -173,6 +173,11 @@ async function computePurchaseRecommendations({ limit = 12, includeMeta = false 
     .select('title isbn category coverUrl authors keywords totalCopies availableCopies borrowCount')
     .lean();
 
+  const openLoans = await LoanItem.aggregate([
+    { $match: { bookTitleId: { $in: candidates.map(b => b._id) }, status: { $in: ['BORROWED', 'OVERDUE'] } } },
+    { $group: { _id: '$bookTitleId', count: { $sum: 1 } } },
+  ]);
+  const activeByTitle = new Map(openLoans.map(row => [String(row._id), row.count]));
   const computed = [];
   for (const b of candidates) {
     const totalCopies = Number(b.totalCopies || 0);
@@ -187,7 +192,7 @@ async function computePurchaseRecommendations({ limit = 12, includeMeta = false 
 
     const recommendedExtraCopies =
       availableCopies === 0 ? Math.max(1, usageGap) : usageGap;
-    const activeBorrowed = Math.max(0, totalCopies - availableCopies);
+    const activeBorrowed = activeByTitle.get(String(b._id)) || 0;
     const formulaBreakdown =
       availableCopies === 0
         ? `Hết bản trên kệ (đang mượn ${activeBorrowed}/${totalCopies}) · ${borrowCount} lượt mượn`

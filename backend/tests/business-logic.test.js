@@ -1950,3 +1950,199 @@ test('[D6] Existing reader and document migration is idempotent and preserves id
   assert.deepEqual(doc.allowedRoles, ['READER']);
   assert.deepEqual(await migrateReaderRoles(db, true), {apply:true,users:0,documents:0});
 });
+
+test('[R16] Only the signed-in reader can request their library card', async () => {
+  const demo = await request(app).get('/api/v1/auth/demo-picker');
+  assert.equal(demo.status, 404);
+  assert.ok(!demo.body.data);
+  assert.equal((await request(app).get('/api/v1/auth/qr-token')).status, 401);
+  assert.ok((await demoRequest('sv1', 'get', '/auth/qr-token')).body.data.token);
+});
+
+test('[R16] Concurrent versions keep one current PDF, preserve faculty and reject stale updates', async () => {
+  const faculty = 'Khoa Kinh tế';
+  const base = await demoRequest('librarian', 'post', '/digital-docs')
+    .field('title', 'R16 Economics').field('category', 'Kinh tế').field('faculty', faculty)
+    .field('docType', 'LECTURE_NOTES').attach('file', await createSamplePdfBytes(['R16 Economics']), 'r16.pdf');
+  assert.equal(base.status, 201);
+  const root = base.body.data._id;
+  const upload = async (id, name) => demoRequest('librarian', 'post', '/digital-docs/' + id + '/versions')
+    .attach('file', await createSamplePdfBytes([name]), name + '.pdf');
+  const responses = await Promise.all([upload(root, 'revision-A'), upload(root, 'revision-B')]);
+  assert.deepEqual(responses.map(r => r.status).sort(), [201, 409]);
+  assert.equal((await upload(root, 'stale')).body.errorCode, 'VERSION_CONFLICT');
+  const lineage = await DigitalDocument.find({ $or: [{ _id: root }, { parentDocumentId: root }] });
+  assert.equal(lineage.length, 2);
+  assert.deepEqual(lineage.map(v => v.versionNumber).sort(), [1, 2]);
+  const latest = lineage.filter(v => v.isLatestVersion && !v.isArchived);
+  assert.equal(latest.length, 1);
+  assert.equal(latest[0].faculty, faculty);
+  assert.equal(latest[0].versionNumber, 2);
+
+  const editUrl = '/digital-docs/' + latest[0].id;
+  const expiry = await demoRequest('librarian', 'patch', editUrl)
+    .send({ availableUntil: new Date(Date.now() - 86400000).toISOString() });
+  assert.equal(expiry.status, 200);
+  const list = role => demoRequest(role, 'get', '/digital-docs?search=R16%20Economics&limit=1');
+  assert.equal((await list('sv1')).body.data.total, 0);
+  assert.equal((await list('librarian')).body.data.total, 1);
+  assert.equal((await demoRequest('sv1', 'get', editUrl)).body.errorCode, 'DOC_EXPIRED');
+});
+
+test('[R16] Failed archival rolls back the new PDF and leaves the original usable', async t => {
+  const base = await DigitalDocument.findById(ctx.docs.osDoc._id);
+  const before = await DigitalDocument.countDocuments();
+  const update = DigitalDocument.updateOne;
+  t.mock.method(DigitalDocument, 'updateOne', function (filter, change, options) {
+    if (String(filter._id) === base.id && change.$set?.isArchived) throw new Error('simulated archival failure');
+    return update.call(this, filter, change, options);
+  });
+  const service = require('../src/modules/m3-digital/m3.service');
+  const filePath = path.join(env.storagePdfsDir, 'failed-version.pdf');
+  fs.writeFileSync(filePath, await createSamplePdfBytes(['Failed version 16']));
+  await assert.rejects(service.createDocumentVersion({
+    docId: base.id, file: { path: filePath, originalname: 'failed-version.pdf' },
+    user: ctx.users.librarian, body: {},
+  }), /simulated archival failure/);
+  assert.equal((await DigitalDocument.findById(base.id)).isLatestVersion, true);
+  assert.equal(await DigitalDocument.countDocuments(), before);
+  assert.equal(fs.existsSync(filePath), false);
+});
+
+test('[R16] Syllabus recognizes inline ISBN and discards an invented textbook', async t => {
+  const analyze = syllabusText => demoRequest('sv1', 'post', '/syllabus/analyze').send({ syllabusText });
+  for (const separator of [' ', '\n']) {
+    const res = await analyze('Tên môn học: Hệ điều hành\nTuần 1: Quản lý tiến trình\nGiáo trình chính:' +
+      separator + 'Operating System Concepts, ISBN 9780133591620');
+    assert.equal(res.status, 201);
+    const refs = res.body.data.extractedReferences;
+    assert.ok(refs.some(r => r.isbn === '9780133591620' && r.matchedInLibrary));
+  }
+  t.mock.method(require('../src/shared/services/aiProvider.service'), 'generateStructuredJson', async () => ({
+    courseName: 'Lịch sử', weeklyTopics: [], extractedReferences: [{ rawTitle: ctx.books.osSub.title }],
+  }));
+  const history = await analyze('Tên môn học: Lịch sử\nTuần 1: Chiến tranh thế giới lần thứ nhất.');
+  assert.equal(history.status, 201);
+  assert.equal(history.body.data.extractedReferences.length, 0);
+  assert.ok(!history.body.data.matchedRecommendations.some(r => r.matchSource === 'EXPLICIT_REFERENCE'));
+});
+
+test('[R16] No unrelated substitutes for an out-of-stock book without a suitable replacement', async () => {
+  const book = await BookTitle.create({
+    title: 'Nghệ thuật nấu ăn', category: 'Ẩm thực', isbn: '9780000000011', authors: ['Bếp Việt'],
+  });
+  const res = await demoRequest('sv1', 'post', '/syllabus/analyze')
+    .send({ syllabusText: 'Tên môn học: Ẩm thực Việt Nam\nGiáo trình chính: Nghệ thuật nấu ăn, ISBN 9780000000011' });
+  assert.equal(res.status, 201);
+  const entry = res.body.data.matchedRecommendations.find(r => r.bookTitleId === book.id);
+  assert.ok(entry);
+  assert.deepEqual(entry.substituteBooks, []);
+});
+
+async function createReviewLoan(code, days) {
+  const user = await User.create({
+    studentCode: code, fullName: 'Test ' + code, email: code.toLowerCase() + '@test.edu',
+    passwordHash: ctx.users.sv1.passwordHash, role: 'READER', qrSecretSeed: crypto.randomUUID(),
+  });
+  const copy = await BookCopy.create({ bookTitleId: ctx.books.net._id, copyCode: code, status: 'BORROWED' });
+  const ticket = await LoanTicket.create({
+    ticketCode: 'LT-' + code, borrowerId: user._id, issuedByLibrarianId: ctx.users.librarian._id, totalItems: 1,
+  });
+  const loan = await LoanItem.create({
+    ticketId: ticket._id, borrowerId: user._id, bookTitleId: copy.bookTitleId, bookCopyId: copy._id,
+    dueDate: new Date(Date.now() + days * 86400000), status: 'BORROWED',
+  });
+  return { user, copy, loan };
+}
+
+test('[R16] A lost or damaged copy needs a valid condition before reissue', async () => {
+  for (const conditionIn of ['LOST', 'DAMAGED']) {
+    const { copy } = await createReviewLoan('R16-' + conditionIn, 5);
+    const returned = await demoRequest('librarian', 'post', '/loans/return-copy')
+      .send({ copyCode: copy.copyCode, conditionIn });
+    assert.equal(returned.status, 200);
+    const patch = fields => demoRequest('librarian', 'patch', '/copies/' + copy.id).send(fields);
+    assert.equal((await patch({ status: 'AVAILABLE' })).body.errorCode, 'COPY_INSPECTION_REQUIRED');
+    assert.equal((await patch({ status: 'AVAILABLE', condition: 'DAMAGED' })).status, 400);
+    const ready = await patch({ status: 'AVAILABLE', condition: 'GOOD' });
+    assert.equal(ready.status, 200);
+    assert.equal(ready.body.data.copy.condition, 'GOOD');
+  }
+});
+
+test('[R16] Renewal checks the debt threshold and restarts the reminder for the new due date', async () => {
+  const { user, loan } = await createReviewLoan('R16-RENEW', 4);
+  const service = require('../src/modules/m1-loans/m1.loans.service');
+  await User.updateOne({ _id: user._id }, { unpaidFineTotal: 1000000 });
+  const [item] = await service.getMyLoans(user._id);
+  assert.equal(item.canRenew, false);
+  assert.match(item.renewDisabledReason, /Dư nợ/);
+  await assert.rejects(service.renewLoanItem(loan.id, user), /Dư nợ/);
+  await User.updateOne({ _id: user._id }, { unpaidFineTotal: 0 });
+  const remind = due => remindDueSoonLoans(new Date(+due - 43200000));
+  await remind(loan.dueDate);
+  assert.ok((await LoanItem.findById(loan.id)).dueSoonReminderSentAt);
+  const renewed = await service.renewLoanItem(loan.id, user);
+  assert.equal(renewed.dueSoonReminderSentAt, null);
+  await remind(renewed.dueDate);
+  assert.equal(+(await LoanItem.findById(loan.id)).dueSoonReminderSentAt, +renewed.dueDate - 43200000);
+  assert.equal((await remind(renewed.dueDate)).remindedCount, 0);
+});
+
+test('[R16] Reference-only inventory is not a loan in restock forecasts', async () => {
+  const book = await BookTitle.create({ title: 'R16 Atlas', category: 'Địa lý', isbn: '9780000000035' });
+  await BookCopy.create({ bookTitleId: book._id, copyCode: 'R16-REF', borrowType: 'REFERENCE_ONLY' });
+  await require('../src/modules/m1-loans/m1.helpers').syncBookTitleCounts(book._id);
+  const res = await demoRequest('admin', 'get', '/admin/analytics/dashboard');
+  const rec = res.body.data.purchaseRecommendations.find(r => r._id === book.id);
+  assert.match(rec.formulaBreakdown, /đang mượn 0\/1/);
+});
+
+
+test('[R16] Failed checkout restores counters, copies and ticket after a partial write', async t => {
+  const loanService = require('../src/modules/m1-loans/m1.loans.service');
+  const user = await User.create({
+    studentCode: 'R16-ROLLBACK', fullName: 'Test rollback', email: 'rollback@test.edu',
+    passwordHash: ctx.users.sv1.passwordHash, role: 'READER', qrSecretSeed: crypto.randomUUID(),
+  });
+  const ids = [ctx.books.ai._id, ctx.books.net._id];
+  const copies = await Promise.all(ids.map((bookTitleId, i) =>
+    BookCopy.create({ bookTitleId, copyCode: 'R16-ROLLBACK-' + i })));
+  const counts = () => Promise.all(ids.map(async id => (await BookTitle.findById(id)).borrowCount));
+  const before = await counts();
+  const update = BookTitle.findByIdAndUpdate;
+  t.mock.method(BookTitle, 'findByIdAndUpdate', function (id, changes, options) {
+    if (id.equals(ids[1]) && changes.$inc?.borrowCount === 1) throw new Error('simulated count failure');
+    return update.call(this, id, changes, options);
+  });
+  await SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { maxBorrowBooksStudent: 5 });
+  await assert.rejects(loanService.checkoutLoans(ctx.users.librarian, {
+    studentQrToken: generateStudentQrToken(user), copyCodes: copies.map(c => c.copyCode),
+  }), /simulated count failure/);
+  assert.deepEqual(await counts(), before);
+  assert.equal(await LoanTicket.countDocuments({ borrowerId: user._id }), 0);
+  assert.equal(await LoanItem.countDocuments({ borrowerId: user._id }), 0);
+  assert.equal(await BookCopy.countDocuments({ _id: { $in: copies.map(c => c._id) }, status: 'AVAILABLE' }), 2);
+});
+
+test('[R16] A zero overdue rate clears unpaid accruals in both normal and automatic loss processing', async () => {
+  const { markOverdueLoans } = require('../src/modules/m1-loans/m1.cron');
+  const a = await createReviewLoan('R16-FINE-A', -7);
+  const b = await createReviewLoan('R16-FINE-B', -8);
+  const setRate = rate => SystemPolicy.updateOne({ key: 'DEFAULT_POLICY' }, { finePerDay: rate });
+  await setRate(5000);
+  await markOverdueLoans();
+  const open = loan => FineLedger.findOne({ loanItemId: loan._id, reason: 'OVERDUE', status: 'UNPAID' });
+  assert.ok((await open(a.loan)).amount > 0);
+  assert.ok((await open(b.loan)).amount > 0);
+  await LoanItem.updateOne({ _id: b.loan._id }, { dueDate: new Date(Date.now() - 31 * 86400000) });
+  await setRate(0);
+  await markOverdueLoans();
+  assert.equal(await open(a.loan), null);
+  assert.equal(await open(b.loan), null);
+  assert.equal((await User.findById(a.user.id)).unpaidFineTotal, 0);
+  const lost = await FineLedger.findOne({ loanItemId: b.loan._id, reason: 'LOST' });
+  assert.ok(lost.amount > 0);
+  assert.equal((await User.findById(b.user.id)).unpaidFineTotal, lost.amount);
+  await setRate(5000);
+});

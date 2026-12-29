@@ -2,6 +2,8 @@ const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
 const { PDFDocument } = require('pdf-lib');
+const { acquireResourceLock } = require('../../shared/utils/resourceLock');
+const { withSafeTransaction } = require('../../config/db');
 const { BookTitle, DigitalDocument, ReadingProgress } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
 const { decodeUtf8FileName } = require('../../shared/utils/utf8FileName');
@@ -291,6 +293,7 @@ async function listDigitalDocs(query = {}, user = null) {
     .sort({ createdAt: -1 })
     .lean();
 
+  docs = docs.filter(doc => canViewMetadata(doc, user));
   if (query.search) {
     const rawSearch = query.search.trim().toLowerCase();
     const normSearch = normalizeText(query.search);
@@ -624,8 +627,9 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
   }
 
   let createdDoc = null;
+  let release;
   try {
-    const prevDoc = await DigitalDocument.findById(docId).select('-embedding').lean();
+    let prevDoc = await DigitalDocument.findById(docId).select('-embedding').lean();
     if (!prevDoc) {
       throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
     }
@@ -659,6 +663,11 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
     }
 
     const rootParentId = prevDoc.parentDocumentId || prevDoc._id;
+    const conflict = new AppError('Phiên bản đang được cập nhật hoặc đã thay đổi. Vui lòng tải lại.', 409, 'VERSION_CONFLICT');
+    release = await acquireResourceLock('version:' + rootParentId, conflict);
+    prevDoc = await DigitalDocument.findById(docId).select('-embedding').lean();
+    if (!prevDoc || prevDoc.isLatestVersion === false || prevDoc.isArchived) throw conflict;
+    enforceDocumentAccess(prevDoc, user);
     const lineageDocs = await DigitalDocument.find({
       $or: [{ _id: rootParentId }, { parentDocumentId: rootParentId }],
     })
@@ -682,8 +691,9 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
         ? validated.previewPageLimit
         : prevDoc.previewPageLimit || 10;
 
-    const created = await DigitalDocument.create({
+    const version = {
       title: nextTitle,
+      faculty: prevDoc.faculty,
       authors: Array.isArray(prevDoc.authors) ? prevDoc.authors : [],
       docType: prevDoc.docType,
       category: prevDoc.category,
@@ -718,23 +728,35 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
       isArchived: false,
       ingestionStatus: 'PENDING',
       uploadedById: user._id,
+    };
+
+    const created = await withSafeTransaction(async session => {
+      // Insert first so a failed insert never hides the original document.
+      const [next] = await DigitalDocument.create([version], { session });
+      try {
+        const result = await DigitalDocument.updateOne(
+          { _id: prevDoc._id, isLatestVersion: { $ne: false }, isArchived: { $ne: true } },
+          { $set: { isLatestVersion: false, isArchived: true } },
+          { session }
+        );
+        if (!result.matchedCount) throw conflict;
+      } catch (err) {
+        if (!session) {
+          // A lost acknowledgement may mean the archive actually succeeded.
+          createdDoc = next;
+          const original = await DigitalDocument.findById(prevDoc._id).select('isLatestVersion').lean();
+          if (original && original.isLatestVersion !== false) {
+            await DigitalDocument.deleteOne({ _id: next._id });
+            createdDoc = null;
+          } else if (original && err !== conflict) {
+            return next;
+          }
+        }
+        throw err;
+      }
+      return next;
     });
     createdDoc = created;
-
-    await DigitalDocument.updateMany(
-      {
-        $and: [
-          { $or: [{ _id: rootParentId }, { parentDocumentId: rootParentId }] },
-          { _id: { $ne: created._id } },
-        ],
-      },
-      {
-        $set: {
-          isLatestVersion: false,
-          isArchived: true,
-        },
-      }
-    );
 
     triggerM4IngestionAsync(created._id);
 
@@ -760,6 +782,8 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
       safeUnlink(file.path);
     }
     throw err;
+  } finally {
+    if (release) await release();
   }
 }
 
