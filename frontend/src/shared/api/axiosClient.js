@@ -15,7 +15,7 @@ const axiosClient = axios.create({
 
 axiosClient.interceptors.request.use(
   (config) => {
-    const token = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const token = sessionStorage.getItem(TOKEN_STORAGE_KEY);
     if (token) {
       config.headers.Authorization = `Bearer ${token}`;
     }
@@ -40,7 +40,8 @@ axiosClient.interceptors.response.use(
     wrappedError.details = payload?.details;
     wrappedError.response = error?.response;
 
-    if (status === 401) {
+    const current = sessionStorage.getItem(TOKEN_STORAGE_KEY);
+    if (status === 401 && current && error.config?.headers?.Authorization === 'Bearer ' + current) {
       window.dispatchEvent(new CustomEvent('smartlib:unauthorized'));
     }
 

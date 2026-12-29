@@ -15,7 +15,7 @@ export function isPathAllowedForRole(pathname = '', role = 'READER') {
   }
   if (role === 'LIBRARIAN') {
     return (
-      pathname.startsWith('/librarian/') ||
+      pathname.startsWith('/librarian/') || pathname === '/digital' || pathname.startsWith('/digital/') ||
       pathname.startsWith('/admin/analytics')
     );
   }

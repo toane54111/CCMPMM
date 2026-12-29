@@ -1,11 +1,18 @@
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
 import axiosClient, { TOKEN_STORAGE_KEY, USER_STORAGE_KEY } from '../api/axiosClient';
 
+import { useQueryClient } from '@tanstack/react-query';
+import { clearPageCache } from '../../modules/m3-digital/pageCache';
+
+// Never reuse credentials shared between tabs by older builds.
+localStorage.removeItem(TOKEN_STORAGE_KEY);
+localStorage.removeItem(USER_STORAGE_KEY);
+
 const AuthContext = createContext(null);
 
 function readStoredUser() {
   try {
-    const raw = localStorage.getItem(USER_STORAGE_KEY);
+    const raw = sessionStorage.getItem(USER_STORAGE_KEY);
     return raw ? JSON.parse(raw) : null;
   } catch (err) {
     return null;
@@ -13,34 +20,39 @@ function readStoredUser() {
 }
 
 export function AuthProvider({ children }) {
-  const [token, setToken] = useState(() => localStorage.getItem(TOKEN_STORAGE_KEY) || '');
+  const queries = useQueryClient();
+  const [token, setToken] = useState(() => sessionStorage.getItem(TOKEN_STORAGE_KEY) || '');
   const [user, setUser] = useState(() => readStoredUser());
-  const [loading, setLoading] = useState(() => Boolean(localStorage.getItem(TOKEN_STORAGE_KEY)));
+  const [loading, setLoading] = useState(() => Boolean(sessionStorage.getItem(TOKEN_STORAGE_KEY)));
 
   const persistAuth = useCallback((nextToken, nextUser) => {
+    if ((nextToken || '') !== (sessionStorage.getItem(TOKEN_STORAGE_KEY) || '')) {
+      queries.clear();
+      clearPageCache();
+    }
     if (nextToken) {
-      localStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
+      sessionStorage.setItem(TOKEN_STORAGE_KEY, nextToken);
       setToken(nextToken);
     } else {
-      localStorage.removeItem(TOKEN_STORAGE_KEY);
+      sessionStorage.removeItem(TOKEN_STORAGE_KEY);
       setToken('');
     }
 
     if (nextUser) {
-      localStorage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
+      sessionStorage.setItem(USER_STORAGE_KEY, JSON.stringify(nextUser));
       setUser(nextUser);
     } else {
-      localStorage.removeItem(USER_STORAGE_KEY);
+      sessionStorage.removeItem(USER_STORAGE_KEY);
       setUser(null);
     }
-  }, []);
+  }, [queries]);
 
   const logout = useCallback(() => {
     persistAuth('', null);
   }, [persistAuth]);
 
   const refreshUser = useCallback(async () => {
-    const currentToken = localStorage.getItem(TOKEN_STORAGE_KEY);
+    const currentToken = sessionStorage.getItem(TOKEN_STORAGE_KEY);
     if (!currentToken) {
       setLoading(false);
       return null;
@@ -49,12 +61,12 @@ export function AuthProvider({ children }) {
     try {
       const res = await axiosClient.get('/auth/me');
       const nextUser = res?.data?.user || res?.data || null;
-      if (nextUser) {
+      if (nextUser && sessionStorage.getItem(TOKEN_STORAGE_KEY) === currentToken) {
         persistAuth(currentToken, nextUser);
       }
       return nextUser;
     } catch (err) {
-      if (err?.statusCode === 401) {
+      if (err?.statusCode === 401 && sessionStorage.getItem(TOKEN_STORAGE_KEY) === currentToken) {
         logout();
       }
       return null;

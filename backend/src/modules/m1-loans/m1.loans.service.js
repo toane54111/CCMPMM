@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { randomUUID } = require('node:crypto');
 const { withSafeTransaction } = require('../../config/db');
 const {
   BookTitle,
@@ -13,6 +14,7 @@ const { verifyStudentQrToken } = require('../../shared/utils/qrToken');
 const {
   getPolicy,
   adjustDueDateToOpenDay,
+  setTimeOnDate,
   countOpenOverdueDays,
   calculateOverdueFine,
 } = require('../../shared/utils/datePolicy');
@@ -89,6 +91,29 @@ async function previewStudentQr(studentQrToken) {
  */
 async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes = '' }) {
   const decoded = verifyStudentQrToken(studentQrToken);
+  // Serialize the eligibility check and the write across POS processes, even on standalone MongoDB.
+  // The unique _id protects one borrower. An abandoned lease can be taken over after a crash.
+  const locks = mongoose.connection.collection('resource_locks');
+  const key = { _id: 'checkout:' + decoded.uid };
+  const ownerId = randomUUID();
+  try {
+    await locks.updateOne(
+      { ...key, expiresAt: { $lte: new Date() } },
+      { $set: { ownerId, expiresAt: new Date(Date.now() + 120000) } },
+      { upsert: true }
+    );
+  } catch (err) {
+    if (err.code !== 11000) throw err;
+    throw new AppError('Bạn đọc đang lập phiếu tại quầy khác. Vui lòng kiểm tra lại.', 409, 'CHECKOUT_IN_PROGRESS');
+  }
+  try {
+    return await checkoutForBorrower(librarianUser, decoded.uid, copyCodes, notes);
+  } finally {
+    await locks.deleteOne({ ...key, ownerId });
+  }
+}
+
+async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) {
   const normalizedCodes = copyCodes.map((c) => String(c).trim().toUpperCase());
 
   if (new Set(normalizedCodes).size !== normalizedCodes.length) {
@@ -99,7 +124,7 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
     );
   }
 
-  const borrower = await User.findById(decoded.uid).select('-passwordHash -qrSecretSeed').lean();
+  const borrower = await User.findById(borrowerId).select('-passwordHash -qrSecretSeed').lean();
   if (!borrower) {
     throw new AppError('Không tìm thấy người mượn', 404, 'USER_NOT_FOUND');
   }
@@ -203,8 +228,7 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
 
   const rawDueDate = new Date(now);
   rawDueDate.setDate(rawDueDate.getDate() + eligibility.loanDurationDays);
-  rawDueDate.setHours(20, 30, 0, 0);
-  const dueDate = adjustDueDateToOpenDay(rawDueDate, policy);
+  const dueDate = adjustDueDateToOpenDay(setTimeOnDate(rawDueDate, policy.closingTime || '20:30'), policy);
 
   const checkoutResult = await withSafeTransaction(async (session) => {
     const mutatedCopies = [];
@@ -323,7 +347,7 @@ async function checkoutLoans(librarianUser, { studentQrToken, copyCodes, notes =
 /**
  * Partial item-by-item return by scanning BookCopy QR code (no student QR required).
  */
-async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) {
+async function returnCopy(librarianUser, { copyCode, conditionIn, loanItemId, expectedConditionFine, notes = '' }) {
   const code = String(copyCode || '').trim().toUpperCase();
   const copy = await BookCopy.findOne({ copyCode: code })
     .populate('bookTitleId', 'title authors isbn category coverUrl defaultShelfLocation')
@@ -348,6 +372,9 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
 
   const policy = await getPolicy();
   const now = new Date();
+  if (loanItemId && String(loanItem._id) !== loanItemId) {
+    throw new AppError('Phiếu mượn đã thay đổi. Hãy kiểm tra lại bản sách.', 409, 'RETURN_LOAN_CHANGED');
+  }
   const nextCondition = conditionIn || copy.condition || 'GOOD';
   const isLost = nextCondition === 'LOST';
   const isDamaged = nextCondition === 'DAMAGED';
@@ -365,6 +392,9 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, notes = '' }) 
     conditionFine = Math.round((Number(copy.price) * damagedPercent) / 100);
   }
 
+  if (expectedConditionFine !== undefined && conditionFine !== expectedConditionFine) {
+    throw new AppError('Mức phạt đã thay đổi. Hãy kiểm tra lại trước khi xác nhận.', 409, 'RETURN_FINE_CHANGED');
+  }
   const result = await withSafeTransaction(async (session) => {
     const updatedItem = await LoanItem.findOneAndUpdate(
       { _id: loanItem._id, status: { $in: ['BORROWED', 'OVERDUE'] } },
@@ -560,8 +590,7 @@ async function renewLoanItem(itemId, currentUser) {
 
   const baseDate = new Date(Math.max(now.getTime(), new Date(loanItem.dueDate).getTime()));
   baseDate.setDate(baseDate.getDate() + durationDays);
-  baseDate.setHours(20, 30, 0, 0);
-  const nextDueDate = adjustDueDateToOpenDay(baseDate, policy);
+  const nextDueDate = adjustDueDateToOpenDay(setTimeOnDate(baseDate, policy.closingTime || '20:30'), policy);
 
   loanItem.dueDate = nextDueDate;
   loanItem.renewalCount += 1;
@@ -617,50 +646,35 @@ async function getMyLoans(userId, query = {}) {
 async function getAllLoans(query = {}) {
   const { status, search, page = 1, limit = 30 } = query;
   const filter = {};
-  if (status && status !== 'ALL') {
-    filter.status = status;
-  }
+  if (status === 'DAMAGED') filter.conditionIn = 'DAMAGED';
+  else if (status && status !== 'ALL') filter.status = status;
 
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.min(100, Math.max(1, Number(limit) || 30));
 
-  let items = await LoanItem.find(filter)
+  const needle = String(search || '').trim();
+  if (needle) {
+    const match = new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const [copyIds, borrowerIds, bookIds, ticketIds] = await Promise.all([
+      BookCopy.distinct('_id', { copyCode: match }),
+      User.distinct('_id', { $or: [{ studentCode: match }, { fullName: match }] }),
+      BookTitle.distinct('_id', { title: match }),
+      LoanTicket.distinct('_id', { ticketCode: match }),
+    ]);
+    filter.$or = [
+      { bookCopyId: { $in: copyIds } }, { borrowerId: { $in: borrowerIds } },
+      { bookTitleId: { $in: bookIds } }, { ticketId: { $in: ticketIds } },
+    ];
+  }
+  const items = await LoanItem.find(filter)
     .populate('borrowerId', 'studentCode fullName email role unpaidFineTotal')
     .populate('bookTitleId', 'title authors isbn category coverUrl')
     .populate('bookCopyId', 'copyCode condition price status')
     .populate('ticketId', 'ticketCode borrowedAt')
-    .sort({ createdAt: -1 })
-    .limit(search ? 300 : limitNum)
-    .skip(search ? 0 : (pageNum - 1) * limitNum)
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limitNum)
+    .skip((pageNum - 1) * limitNum)
     .lean();
-
-  if (search && String(search).trim()) {
-    const needle = String(search).trim().toLowerCase();
-    items = items.filter((item) => {
-      const code = (item.bookCopyId?.copyCode || '').toLowerCase();
-      const studentCode = (item.borrowerId?.studentCode || '').toLowerCase();
-      const fullName = (item.borrowerId?.fullName || '').toLowerCase();
-      const title = (item.bookTitleId?.title || '').toLowerCase();
-      const ticketCode = (item.ticketId?.ticketCode || '').toLowerCase();
-      return (
-        code.includes(needle) ||
-        studentCode.includes(needle) ||
-        fullName.includes(needle) ||
-        title.includes(needle) ||
-        ticketCode.includes(needle)
-      );
-    });
-    const total = items.length;
-    return {
-      items: items.slice((pageNum - 1) * limitNum, pageNum * limitNum),
-      pagination: {
-        page: pageNum,
-        limit: limitNum,
-        total,
-        totalPages: Math.max(1, Math.ceil(total / limitNum)),
-      },
-    };
-  }
 
   const total = await LoanItem.countDocuments(filter);
   return {

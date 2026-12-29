@@ -8,21 +8,21 @@ export const routes = [
     element: <DigitalRepoPage />,
     isPublic: true,
     useLayout: true,
-    roles: ['READER'],
+    roles: ['READER', 'LIBRARIAN'],
   },
   {
     path: '/digital/:id',
     element: <SplitPdfReaderPage />,
     isPublic: true,
     useLayout: true,
-    roles: ['READER'],
+    roles: ['READER', 'LIBRARIAN'],
   },
   {
     path: '/digital/read/:id',
     element: <SplitPdfReaderPage />,
     isPublic: true,
     useLayout: true,
-    roles: ['READER'],
+    roles: ['READER', 'LIBRARIAN'],
   },
 ];
 

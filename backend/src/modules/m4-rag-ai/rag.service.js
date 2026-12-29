@@ -6230,7 +6230,12 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   }
 
   const cleanTopic = String(topic || '').trim();
-  const topicTokens = extractContentTokens(cleanTopic);
+  const deadlineMs = Date.now() + 26000;
+  // Short comparison labels ("Giá CPU", "CPU price") often omit the question verb.
+  const priceLabel = /^(?:so sanh |doi chieu )?gia (?!tri\b|thuyet\b|dinh\b|lap\b|tang\b|han\b|su\b|nhap\b)/.test(normalizeText(cleanTopic)) ||
+    /\bprice\b/i.test(cleanTopic);
+  const factReq = detectQuestionFactRequirement(priceLabel ? 'Giá bao nhiêu tiền?' : cleanTopic);
+  const topicTokens = questionTopicTokens(cleanTopic, factReq);
   // Use the query encoder for each source, even when comparing a local index with a Gemini index.
   const queryByDimension = new Map();
 
@@ -6253,7 +6258,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
 
     const storedDimension = chunks[0]?.embedding?.length || 0;
     if (!queryByDimension.has(storedDimension)) {
-      queryByDimension.set(storedDimension, await aiProvider.embedTextWithMeta(cleanTopic, { storedDimension }));
+      queryByDimension.set(storedDimension, await aiProvider.embedTextWithMeta(cleanTopic, { storedDimension, deadlineMs }));
     }
     const queryEmbRes = queryByDimension.get(storedDimension);
     const ranked = hybridRankChunks({
@@ -6266,11 +6271,13 @@ async function compareDocuments({ user, documentIds = [], topic }) {
     });
 
     // Strictly evaluate sentence-level relevance inside THIS document independently
+    const entityProfile = factReq ? buildEntityBindingProfile(cleanTopic, topicTokens, chunks, factReq) : null;
     const qualifyingSentences = [];
     for (const entry of ranked) {
       const ch = entry.item;
       if (!ch) continue;
       for (const sentence of splitSentences(ch.content)) {
+        if (!sentenceSatisfiesFactAndEntity(sentence, factReq, entityProfile)) continue;
         const kw = computeKeywordScore(topicTokens.join(' ') || cleanTopic, sentence);
         const ov = computeContentOverlap(topicTokens, sentence);
         const meetsThreshold =
@@ -6316,6 +6323,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
     perDocEvidence.push({
       doc,
       ranked,
+      entityProfile,
       retrievedChunks: qualifyingChunks,
       topCitations,
       hasEvidence: topCitations.length > 0,
@@ -6400,6 +6408,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   const compareUserPrompt = `Chủ đề đối chiếu: "${cleanTopic}"\n\nNgữ cảnh truy xuất từ các tài liệu:\n${evidenceContext}`;
 
   let genRes = await aiProvider.generateStructuredJsonWithMeta({
+    deadlineMs,
     systemPrompt: compareSystemPrompt,
     userPrompt: compareUserPrompt,
     schema,
@@ -6423,12 +6432,20 @@ async function compareDocuments({ user, documentIds = [], topic }) {
       if (!ev.hasEvidence) {
         return fallbackItem;
       }
-      const rawItem = rawBreakdownMap.get(idStr) || rawBreakdownList[idx] || null;
-      const validatedCitations = validateCitationsAgainstChunks(
-        rawItem?.citations,
-        ev.retrievedChunks
-      );
-      if (validatedCitations.length === 0) {
+      const rawItem = rawBreakdownMap.get(idStr);
+      const { citations: validatedCitations, matchedSpans } =
+        validateCitationsWithSpans(rawItem?.citations, ev.retrievedChunks);
+      const grounded = verifyAnswerAgainstEvidence({
+        answerMarkdown: rawItem?.keyPerspective,
+        citations: validatedCitations,
+        matchedSpans,
+        retrievedChunks: ev.retrievedChunks,
+        docTitle: ev.doc.title,
+        factReq,
+        entityProfile: ev.entityProfile,
+      });
+      if (!grounded.valid || (factReq && !validatedCitations.some(c =>
+        sentenceSatisfiesFactAndEntity(c.quoteSnippet, factReq, ev.entityProfile)))) {
         allEvidenceDocsVerified = false;
         return fallbackItem;
       }
@@ -6442,6 +6459,20 @@ async function compareDocuments({ user, documentIds = [], topic }) {
       };
     });
 
+    // Real quotations do not by themselves validate the model's conclusions.
+    if (genRes.provider === 'gemini' && allEvidenceDocsVerified) {
+      const evidence = validatedBreakdown.filter(item => item.hasEvidence);
+      const citations = evidence.flatMap(item => item.citations);
+      const supported = (claim, refs) => verifyAnswerAgainstEvidence({
+        answerMarkdown: claim, citations: refs,
+      }).valid;
+      const common = candidateGen?.commonPoints ?? [];
+      const differences = candidateGen?.differences ?? [];
+      allEvidenceDocsVerified = Array.isArray(common) && Array.isArray(differences) &&
+        supported(candidateGen?.synthesisMarkdown, citations) &&
+        common.every(claim => evidence.every(item => supported(claim, item.citations))) &&
+        differences.every(claim => supported(claim, citations));
+    }
     return { allEvidenceDocsVerified, validatedBreakdown };
   };
 
@@ -6451,7 +6482,8 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   // Retry once if Gemini fabricated citations instead of pasting real citations onto unverified claims
   if (genRes.provider === 'gemini' && !allEvidenceDocsVerified) {
     const retryRes = await aiProvider.generateStructuredJsonWithMeta({
-      systemPrompt: `${compareSystemPrompt}\nLƯU Ý: Lần trước trích dẫn không khớp nguyên văn trên trang nguồn. Hãy chỉ trích nguyên văn câu thật từ các đoạn ngữ cảnh trên với đúng pdfPageNumber.`,
+      deadlineMs,
+      systemPrompt: `${compareSystemPrompt}\nLƯU Ý: Chỉ đối chiếu các ý có trong trích dẫn. Giữ đúng số liệu, đơn vị và ý phủ định của từng tài liệu. Trích nguyên văn kèm đúng pdfPageNumber.`,
       userPrompt: compareUserPrompt,
       schema,
       fallbackFn: fallbackCompare,
@@ -6462,7 +6494,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   }
 
   // If Gemini STILL returned unverified claims, do NOT keep unverified synthesis/perspectives: switch cleanly to grounded local comparison
-  if (genRes.provider === 'gemini' && !allEvidenceDocsVerified) {
+  if (genRes.provider !== 'gemini' || !allEvidenceDocsVerified) {
     return {
       topic: cleanTopic,
       ...fallbackData,

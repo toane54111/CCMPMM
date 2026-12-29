@@ -281,6 +281,10 @@ async function updateAdminPolicies(payload, actor = null, req = null) {
   delete updateFields.key;
   delete updateFields._id;
 
+  const current = await getPolicy();
+  if ((updateFields.openingTime ?? current.openingTime) >= (updateFields.closingTime ?? current.closingTime)) {
+    throw new AppError('Giờ đóng cửa phải sau giờ mở cửa.', 400, 'INVALID_HOURS');
+  }
   const updated = await SystemPolicy.findOneAndUpdate(
     { key: 'DEFAULT_POLICY' },
     { $set: updateFields },
@@ -405,7 +409,7 @@ async function listAdminUsers({
   };
 }
 
-async function updateAdminUserStatus(userId, { status, reason = '', cardExpiryDate }, actor, req = null) {
+async function updateAdminUserStatus(userId, { status, reason = '', cardExpiryDate, renewCard = false }, actor, req = null) {
   if (status === 'SUSPENDED' && String(userId) === String(actor._id)) {
     throw new AppError('Không thể tự tạm khóa chính tài khoản quản trị đang đăng nhập', 400, 'CANNOT_SUSPEND_SELF');
   }
@@ -415,6 +419,16 @@ async function updateAdminUserStatus(userId, { status, reason = '', cardExpiryDa
     throw new AppError('Không tìm thấy người dùng', 404, 'USER_NOT_FOUND');
   }
 
+  if (renewCard) {
+    if (status !== undefined || cardExpiryDate !== undefined || !user.cardExpiryDate) {
+      throw new AppError('Chỉ gia hạn thẻ có thời hạn, không đổi trạng thái tài khoản.', 400, 'INVALID_RENEWAL');
+    }
+    const next = new Date(Math.max(Date.now(), user.cardExpiryDate.getTime()));
+    const month = next.getUTCMonth();
+    next.setUTCFullYear(next.getUTCFullYear() + 1);
+    if (next.getUTCMonth() !== month) next.setUTCDate(0); // 29 February
+    cardExpiryDate = next;
+  }
   if (status) user.status = status;
   if (cardExpiryDate !== undefined) {
     user.cardExpiryDate = cardExpiryDate ? new Date(cardExpiryDate) : null;

@@ -4,6 +4,7 @@ const testDbName = 'smartlib_test_' + require('node:crypto').randomBytes(8).toSt
 process.env.MONGO_URI = 'mongodb://127.0.0.1:27017/' + testDbName;
 process.env.GEMINI_API_KEY = '';
 process.env.RESEND_API_KEY = '';
+process.env.IMAGEKIT_PRIVATE_KEY = '';
 process.env.AI_EMBED_MODE = 'local';
 process.env.AI_FALLBACK_MODE = 'auto';
 process.env.DEMO_FAST_TIMERS = 'false';
@@ -1835,4 +1836,117 @@ test('[AI5] personal suggestions consult only the reader’s own syllabus and om
   assert.ok(active);
   const borrower = Object.keys(ctx.users).find(who => String(ctx.users[who]._id) === String(active.borrowerId));
   assert.ok(!(await load(borrower)).some(book => book._id === String(ctx.books.osOut._id)));
+});
+
+function demoRequest(role, method, url) {
+  return request(app)[method]('/api/v1' + url).set('Authorization', 'Bearer ' + ctx.tokens[role]);
+}
+
+test('[D1] Atomic borrower quota, receipt, policy-aware fines and stale returns', async () => {
+  const policy = await demoRequest('admin', 'put', '/admin/policies').send({
+    maxBorrowBooksStudent: 1, maxRenewals: 2, closingTime: '17:00', damagedFinePercent: 20, lostFinePercent: 150,
+  });
+  assert.equal(policy.status, 200);
+  const reader = ctx.users.lecturer;
+  const checkout = code => demoRequest('librarian', 'post', '/loans/checkout')
+    .send({ studentQrToken: generateStudentQrToken(reader), copyCodes: [code] });
+  const codes = ['D1-ONE', 'D1-TWO'];
+  await Promise.all(codes.map((copyCode, i) => BookCopy.create({
+    copyCode, bookTitleId: [ctx.books.ai, ctx.books.db][i]._id,
+    status: 'AVAILABLE', borrowType: 'CIRCULATING', price: 260000,
+  })));
+  const results = await Promise.all(codes.map(checkout));
+  const ok = results.filter(r => r.status === 201);
+  assert.equal(ok.length, 1);
+  assert.equal(await LoanItem.countDocuments({ borrowerId: reader._id, status: 'BORROWED' }), 1);
+  assert.ok(ok[0].body.data.ticket.ticketCode);
+  const item = ok[0].body.data.items[0];
+  const code = item.bookCopyId.copyCode;
+  assert.equal(new Date(item.dueDate).getHours(), 17);
+  const renew = await demoRequest('lecturer', 'post', '/loans/items/' + item._id + '/renew').send({});
+  assert.equal(renew.status, 200);
+  assert.equal((await LoanItem.findById(item._id)).dueDate.getHours(), 17);
+  const preview = (await demoRequest('librarian', 'get', '/copies/by-code/' + code)).body.data;
+  assert.equal(preview.damagedFinePercent, 20);
+  assert.equal(preview.lostFinePercent, 150);
+  const complete = (loanItemId, expectedConditionFine) => demoRequest('librarian', 'post', '/loans/return-copy')
+    .send({ copyCode: code, loanItemId, expectedConditionFine, conditionIn: 'DAMAGED' });
+  assert.equal((await complete(String(new mongoose.Types.ObjectId()), 52000)).status, 409);
+  assert.equal((await complete(item._id, 130000)).status, 409);
+  assert.equal((await LoanItem.findById(item._id)).status, 'BORROWED');
+  assert.equal(await FineLedger.countDocuments({ loanItemId: item._id }), 0);
+  assert.equal((await complete(preview.activeLoan._id, 52000)).status, 200);
+  assert.equal((await FineLedger.findOne({ loanItemId: item._id })).amount, 52000);
+  const filtered = await demoRequest('librarian', 'get', '/loans/all?status=DAMAGED&limit=1&search=' + code);
+  assert.equal(filtered.body.data.pagination.total, 1);
+  assert.equal(filtered.body.data.items[0]._id, item._id);
+});
+
+test('[D2] Card extension preserves suspension, adds one year to an unexpired card and keeps unlimited cards unlimited', async () => {
+  const user = ctx.users.svSus;
+  const year = new Date().getUTCFullYear() + 3;
+  await User.updateOne({ _id: user._id }, { cardExpiryDate: new Date(Date.UTC(year, 4, 1)) });
+  const renew = id => demoRequest('admin', 'patch', '/admin/users/' + id + '/status').send({ renewCard: true });
+  assert.equal((await renew(user._id)).status, 200);
+  const fresh = await User.findById(user._id);
+  assert.equal(fresh.status, 'SUSPENDED');
+  assert.equal(fresh.cardExpiryDate.getTime(), Date.UTC(year + 1, 4, 1));
+  assert.equal((await renew(ctx.users.sv6._id)).status, 400);
+});
+
+test('[D3] Duplicate private upload does not disclose another owner or link to a forbidden document', async () => {
+  const bytes = await createSamplePdfBytes(['D3 private handout']);
+  const upload = who => demoRequest(who, 'post', '/digital-docs').field('title','D3 personal title')
+    .field('category','Test').field('docType','LECTURE_NOTES').attach('file', bytes, 'd3.pdf');
+  const first = await upload('sv1');
+  assert.equal(first.status, 201);
+  const id = first.body.data._id;
+  await Promise.all([triggerDocumentIngestion(id, { sync: true }), triggerDocumentIngestion(id, { sync: true })]);
+  assert.equal((await DigitalDocument.findById(id)).ingestionStatus, 'READY');
+  const dup = await upload('sv2');
+  assert.equal(dup.status, 409);
+  assert.ok(!JSON.stringify(dup.body).includes(id));
+  assert.ok(!JSON.stringify(dup.body).includes('D3 personal title'));
+  assert.equal((await upload('sv1')).body.details.existingDocId, id);
+  assert.equal((await demoRequest('sv2', 'get', '/digital-docs/' + id + '/versions')).status, 403);
+});
+
+test('[D4] PDF layout and image share a page number but use separate rate budgets', async () => {
+  const url = '/digital-docs/' + ctx.docs.osDoc._id + '/pages/1';
+  const fetch = suffix => demoRequest('sv6', 'get', url + suffix).set('x-test-ratelimit','1');
+  for (let i = 0; i < 45; i++) assert.equal((await fetch('/text')).status, 200);
+  assert.equal((await fetch('')).status, 200);
+  const over = await fetch('/text');
+  assert.equal(over.status, 429);
+  assert.ok(Number(over.headers['retry-after']) > 0);
+});
+
+test('[D5] Local cover and avatar are valid WebP images without an ImageKit key', async () => {
+  const png = require('@napi-rs/canvas').createCanvas(8, 8).toBuffer('image/png');
+  for (const [who, url, field] of [['librarian', '/books/upload-cover','cover'], ['sv1','/auth/avatar','avatar']]) {
+    const response = await demoRequest(who,'post',url).attach(field,png,'demo.png');
+    assert.ok(response.status === 200 || response.status === 201);
+    const data = response.body.data;
+    const image = await request(app).get(new URL(data.url || data.avatarUrl).pathname);
+    assert.equal(image.status, 200);
+    assert.match(image.headers['content-type'], /image\/webp/);
+  }
+  const invalid = await demoRequest('sv1','post','/auth/avatar').attach('avatar',Buffer.from('not an image'),'fake.png');
+  assert.equal(invalid.status, 400);
+});
+
+test('[D6] Existing reader and document migration is idempotent and preserves identity', async () => {
+  const { migrateReaderRoles } = require('../review/migrate-reader-roles.cjs');
+  const id = ctx.users.sv6._id;
+  const db = mongoose.connection.db;
+  await User.collection.updateOne({ _id: id }, { $set: { role:'STUDENT' } });
+  await DigitalDocument.collection.updateOne({ _id:ctx.docs.osDoc._id },
+    { $set: { accessLevel:'ALLOW_DOWNLOAD', allowedRoles:['LECTURER','STUDENT'] } });
+  assert.equal((await migrateReaderRoles(db)).users, 1);
+  await migrateReaderRoles(db, true);
+  assert.equal((await User.findById(id)).role, 'READER');
+  const doc = await DigitalDocument.findById(ctx.docs.osDoc._id).lean();
+  assert.equal(doc.accessLevel, 'STREAM_ONLY');
+  assert.deepEqual(doc.allowedRoles, ['READER']);
+  assert.deepEqual(await migrateReaderRoles(db, true), {apply:true,users:0,documents:0});
 });

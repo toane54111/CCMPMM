@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Alert,
   Button,
@@ -69,8 +69,6 @@ const LOAN_STATUS_META = {
 
 const ROLE_LABELS = {
   READER: 'Bạn đọc',
-  STUDENT: 'Sinh viên',
-  LECTURER: 'Giảng viên',
   LIBRARIAN: 'Thủ thư',
   ADMIN: 'Quản trị viên',
 };
@@ -91,6 +89,7 @@ export default function LibrarianPosPage() {
   const [lastReceipt, setLastReceipt] = useState(null);
 
   // Return state
+  const lookupId = useRef(0);
   const [returnScannerOpen, setReturnScannerOpen] = useState(false);
   const [returnCopyCode, setReturnCopyCode] = useState('');
   const [returnPreview, setReturnPreview] = useState(null);
@@ -100,6 +99,9 @@ export default function LibrarianPosPage() {
   const [lastReturnResult, setLastReturnResult] = useState(null);
 
   // Fines & All Loans state
+  const listRequest = useRef(0);
+  const [loanPage, setLoanPage] = useState(1);
+  const [loanTotal, setLoanTotal] = useState(0);
   const [allLoans, setAllLoans] = useState([]);
   const [allFines, setAllFines] = useState([]);
   const [loanSearch, setLoanSearch] = useState('');
@@ -110,34 +112,37 @@ export default function LibrarianPosPage() {
   const [fineLoadingId, setFineLoadingId] = useState('');
 
   const loadPosLists = useCallback(async () => {
+    const id = ++listRequest.current;
     try {
       const [loansRes, finesRes] = await Promise.all([
-        axiosClient.get('/loans/all', { params: { limit: 50, search: loanSearch || undefined } }),
+        axiosClient.get('/loans/all', { params: { page: loanPage, limit: 8, status: loanStatusFilter, search: loanSearch || undefined } }),
         axiosClient.get('/fines/all'),
       ]);
 
+      if (id !== listRequest.current) return;
+      setLoanTotal(loansRes?.data?.pagination?.total || 0);
       const loansList = loansRes?.data?.items || [];
       setAllLoans(loansList);
       setAllFines(Array.isArray(finesRes?.data) ? finesRes.data : []);
     } catch (err) {
       message.error(err.message || 'Không thể tải dữ liệu quầy mượn trả');
     }
-  }, [loanSearch]);
+  }, [loanSearch, loanStatusFilter, loanPage]);
 
   useEffect(() => {
     loadPosLists();
   }, [loadPosLists]);
 
-  const handleStudentQrScanned = async (token) => {
+  const handleStudentQrScanned = async (token, refresh = false) => {
     setPreviewLoading(true);
-    setLastReceipt(null);
+    if (!refresh) setLastReceipt(null);
     try {
       const res = await axiosClient.post('/loans/preview-student-qr', {
         studentQrToken: token,
       });
       setStudentQrToken(token);
       setStudentPreview(res?.data || null);
-      message.success(`Đã quét thẻ: ${res?.data?.user?.fullName}`);
+      if (!refresh) message.success(`Đã quét thẻ: ${res?.data?.user?.fullName}`);
     } catch (err) {
       setStudentPreview(null);
       setStudentQrToken('');
@@ -180,7 +185,7 @@ export default function LibrarianPosPage() {
       setBasketCopies([]);
       setCheckoutNotes('');
       message.success('Lập phiếu mượn thành công!');
-      await handleStudentQrScanned(studentQrToken);
+      await handleStudentQrScanned(studentQrToken, true);
       await loadPosLists();
     } catch (err) {
       message.error(err.message || 'Không thể lập phiếu mượn');
@@ -189,35 +194,49 @@ export default function LibrarianPosPage() {
     }
   };
 
+  const resetReturn = (code) => {
+    lookupId.current += 1;
+    setReturnCopyCode(code);
+    setReturnPreview(null);
+    setLastReturnResult(null);
+    setReturnCondition('GOOD');
+    setReturnNotes('');
+  };
+
   const handleLookupReturnCopy = async (rawCode) => {
     const code = String(rawCode || '').trim().toUpperCase();
+    if (returnLoading) return;
+    resetReturn(code);
     if (!code) return;
-    setReturnCopyCode(code);
-    setLastReturnResult(null);
+    const id = lookupId.current;
     try {
       const res = await axiosClient.get(`/copies/by-code/${encodeURIComponent(code)}`);
-      setReturnPreview(res?.data || null);
-      setReturnCondition('GOOD');
+      if (lookupId.current === id) setReturnPreview(res?.data || null);
     } catch (err) {
+      if (lookupId.current !== id) return;
       setReturnPreview(null);
       message.error(err.message || 'Không tìm thấy bản sao sách');
     }
   };
 
   const handleConfirmReturn = async () => {
-    if (!returnCopyCode) return;
+    if (returnLoading || !returnPreview?.activeLoan?._id ||
+        returnCopyCode.trim().toUpperCase() !== returnPreview.copy?.copyCode) return;
     setReturnLoading(true);
     try {
       const res = await axiosClient.post('/loans/return-copy', {
-        copyCode: returnCopyCode,
+        copyCode: returnPreview.copy.copyCode,
+        loanItemId: returnPreview.activeLoan._id,
+        expectedConditionFine: estimatedConditionFine,
         conditionIn: returnCondition,
         notes: returnNotes,
       });
+      resetReturn('');
       setLastReturnResult(res?.data || null);
-      setReturnNotes('');
       message.success('Trả sách thành công!');
       await loadPosLists();
     } catch (err) {
+      if (err.statusCode === 409 || err.errorCode === 'ACTIVE_LOAN_NOT_FOUND') resetReturn(returnCopyCode);
       message.error(err.message || 'Không thể xử lý trả sách');
     } finally {
       setReturnLoading(false);
@@ -285,12 +304,10 @@ export default function LibrarianPosPage() {
 
   const unpaidFinesCount = allFines.filter((f) => f.status === 'UNPAID').length;
   const previewPrice = Number(returnPreview?.copy?.price) || 0;
-  const estimatedConditionFine =
-    returnCondition === 'LOST'
-      ? previewPrice
-      : returnCondition === 'DAMAGED'
-        ? Math.round(previewPrice * 0.5)
-        : 0;
+  const lostRate = returnPreview?.lostFinePercent ?? 100;
+  const damageRate = returnPreview?.damagedFinePercent ?? 50;
+  const conditionRate = returnCondition === 'LOST' ? lostRate : returnCondition === 'DAMAGED' ? damageRate : 0;
+  const estimatedConditionFine = Math.round((previewPrice * conditionRate) / 100);
   const isReturnLoanPastDue = Boolean(
     returnPreview?.activeLoan?.dueDate &&
       new Date(returnPreview.activeLoan.dueDate).getTime() < Date.now()
@@ -439,6 +456,7 @@ export default function LibrarianPosPage() {
                           type="link"
                           className="p-0! h-auto! text-xs"
                           onClick={() => {
+                            setLoanPage(1);
                             setLoanSearch(studentPreview.user.studentCode || '');
                             setLoanStatusFilter('OVERDUE');
                             setActiveTab('loans');
@@ -585,10 +603,11 @@ export default function LibrarianPosPage() {
               size="large"
               placeholder="Nhập hoặc quét mã sách cần trả (VD: BC-2026-0001)"
               value={returnCopyCode}
-              onChange={(e) => setReturnCopyCode(e.target.value)}
+              disabled={returnLoading}
+              onChange={(e) => resetReturn(e.target.value)}
               onPressEnter={() => handleLookupReturnCopy(returnCopyCode)}
             />
-            <Button size="large" onClick={() => handleLookupReturnCopy(returnCopyCode)}>
+            <Button size="large" disabled={returnLoading} onClick={() => handleLookupReturnCopy(returnCopyCode)}>
               Kiểm tra
             </Button>
             <Button
@@ -596,6 +615,7 @@ export default function LibrarianPosPage() {
               type="primary"
               ghost
               icon={<QrcodeOutlined />}
+              disabled={returnLoading}
               onClick={() => setReturnScannerOpen(true)}
             >
               Quét QR Sách
@@ -657,8 +677,8 @@ export default function LibrarianPosPage() {
                           { value: 'GOOD', label: 'Tốt — Trả về kệ' },
                           { value: 'NEW', label: 'Mới — Trả về kệ' },
                           { value: 'WORN', label: 'Cũ nhẹ — Trả về kệ' },
-                          { value: 'DAMAGED', label: 'Hư hỏng — Phạt 50% giá bìa' },
-                          { value: 'LOST', label: 'Mất sách — Phạt 100% giá bìa' },
+                          { value: 'DAMAGED', label: `Hư hỏng — Phạt ${damageRate}% giá bìa` },
+                          { value: 'LOST', label: `Mất sách — Phạt ${lostRate}% giá bìa` },
                         ]}
                       />
                     </div>
@@ -676,7 +696,7 @@ export default function LibrarianPosPage() {
                     <div className="px-3 py-2 rounded-lg bg-amber-50 border border-amber-200 text-xs text-amber-900 flex flex-wrap items-center justify-between gap-2">
                       <span>
                         {estimatedConditionFine > 0
-                          ? `Dự kiến phạt ${returnCondition === 'LOST' ? 'mất sách (100%)' : 'hư hỏng (50%)'}: ${estimatedConditionFine.toLocaleString('vi-VN')}đ`
+                          ? `Dự kiến phạt ${returnCondition === 'LOST' ? 'mất sách' : 'hư hỏng'} (${conditionRate}%): ${estimatedConditionFine.toLocaleString('vi-VN')}đ`
                           : 'Không phạt hư hỏng/mất'}
                         {isReturnLoanPastDue ? ' • Cộng thêm phí trễ hạn theo ngày mở cửa' : ''}
                       </span>
@@ -921,12 +941,12 @@ export default function LibrarianPosPage() {
                 placeholder="Tìm SV, mã sách, tên sách..."
                 className="w-56"
                 value={loanSearch}
-                onChange={(e) => setLoanSearch(e.target.value)}
+                onChange={(e) => { setLoanPage(1); setLoanSearch(e.target.value); }}
               />
               <Select
                 className="w-36"
                 value={loanStatusFilter}
-                onChange={setLoanStatusFilter}
+                onChange={(value) => { setLoanPage(1); setLoanStatusFilter(value); }}
                 options={[
                   { value: 'ALL', label: 'Tất cả trạng thái' },
                   { value: 'BORROWED', label: 'Đang mượn' },
@@ -941,13 +961,11 @@ export default function LibrarianPosPage() {
           <Table
             rowKey="_id"
             size="small"
-            dataSource={allLoans.filter((r) => {
-              if (loanStatusFilter === 'ALL') return true;
-              if (loanStatusFilter === 'DAMAGED') return r.conditionIn === 'DAMAGED';
-              if (loanStatusFilter === 'LOST') return r.status === 'LOST' || r.conditionIn === 'LOST';
-              return r.status === loanStatusFilter;
-            })}
-            pagination={{ pageSize: 8, hideOnSinglePage: true }}
+            dataSource={allLoans}
+            pagination={{
+              pageSize: 8, current: loanPage, total: loanTotal, hideOnSinglePage: true,
+              showSizeChanger: false, onChange: setLoanPage,
+            }}
             scroll={{ x: 860 }}
             columns={[
               {

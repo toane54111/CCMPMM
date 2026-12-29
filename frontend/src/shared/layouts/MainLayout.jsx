@@ -121,6 +121,7 @@ export default function MainLayout({ children }) {
     ];
 
     const libraryOpsItems = [
+      { key: '/digital', icon: <FilePdfOutlined />, label: <Link to="/digital">Tài liệu số</Link> },
       {
         key: '/librarian/pos',
         icon: <ShopOutlined />,

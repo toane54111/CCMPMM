@@ -1,35 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Spin } from 'antd';
-import { fetchDocPageImage, fetchDocPageTextLayout } from './m3Api';
-
-const pageUrlCache = new Map();
-const pageLayoutCache = new Map();
-
-function loadPageObjectUrl(docId, pageNumber, preview) {
-  const key = `${docId}:${pageNumber}:${preview ? 'preview' : 'full'}`;
-  if (!pageUrlCache.has(key)) {
-    const promise = fetchDocPageImage(docId, pageNumber, { preview })
-      .then((blob) => URL.createObjectURL(blob))
-      .catch((err) => {
-        pageUrlCache.delete(key);
-        throw err;
-      });
-    pageUrlCache.set(key, promise);
-  }
-  return pageUrlCache.get(key);
-}
-
-function loadPageTextLayout(docId, pageNumber, preview) {
-  const key = `${docId}:${pageNumber}:${preview ? 'preview' : 'full'}`;
-  if (!pageLayoutCache.has(key)) {
-    const promise = fetchDocPageTextLayout(docId, pageNumber, { preview }).catch((err) => {
-      pageLayoutCache.delete(key);
-      throw err;
-    });
-    pageLayoutCache.set(key, promise);
-  }
-  return pageLayoutCache.get(key);
-}
+import { loadPageObjectUrl, loadPageTextLayout } from './pageCache';
 
 function normalizeForMatch(str = '') {
   return String(str)
@@ -81,6 +52,7 @@ export default function PdfPageSlot({
   const [pageUrl, setPageUrl] = useState(null);
   const [layout, setLayout] = useState(null);
   const [loadError, setLoadError] = useState(false);
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     if (!shouldRender || !docId) {
@@ -91,6 +63,7 @@ export default function PdfPageSlot({
     }
 
     let cancelled = false;
+    let timer;
     setLoadError(false);
     setPageUrl(null);
     setLayout(null);
@@ -99,10 +72,14 @@ export default function PdfPageSlot({
       .then((url) => {
         if (!cancelled) setPageUrl(url);
       })
-      .catch(() => {
+      .catch((err) => {
         if (!cancelled) {
           setPageUrl(null);
-          setLoadError(true);
+          if (err.statusCode === 429) {
+            const seconds = Number(err.response?.headers?.['retry-after']) || 60;
+            setLoadError('limit');
+            timer = setTimeout(() => setRetry(n => n + 1), (seconds + 1) * 1000);
+          } else setLoadError(true);
         }
       });
 
@@ -116,8 +93,9 @@ export default function PdfPageSlot({
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
     };
-  }, [docId, pageNumber, previewOnly, shouldRender]);
+  }, [docId, pageNumber, previewOnly, shouldRender, retry]);
 
   const showPopupOnThisPage =
     selectionPopup && Number(selectionPopup.pageNumber) === Number(pageNumber);
@@ -165,7 +143,7 @@ export default function PdfPageSlot({
             className="flex flex-col items-center justify-center bg-white gap-2 text-rose-500 text-xs px-4 text-center"
           >
             <span>Không thể tải trang {pageNumber}</span>
-            <span className="text-slate-400">Vui lòng kiểm tra kết nối và thử lại</span>
+            <span className="text-slate-400">{loadError === 'limit' ? 'Đã đạt giới hạn tải trang. Hệ thống sẽ tự thử lại trong một phút.' : 'Vui lòng kiểm tra kết nối và thử lại'}</span>
           </div>
         ) : (
           <div

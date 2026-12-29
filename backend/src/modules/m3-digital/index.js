@@ -56,10 +56,12 @@ function rateLimitPdfAccess(req, res, next) {
 
   const now = Date.now();
   const windowStart = now - PDF_RATE_LIMIT_WINDOW_MS;
-  const key = req.user?._id
+  const identity = req.user?._id
     ? `u:${String(req.user._id)}`
     : `ip:${String(req.ip || req.socket?.remoteAddress || 'unknown')}`;
 
+  // A page needs both an image and a text layout. Allow 45 of each per reader per minute.
+  const key = identity + (req.route.path.endsWith('/text') ? ':layout' : ':image');
   if (pdfAccessWindows.size > 5000) {
     for (const [entryKey, timestamps] of pdfAccessWindows.entries()) {
       const active = timestamps.filter((ts) => ts > windowStart);
@@ -74,6 +76,7 @@ function rateLimitPdfAccess(req, res, next) {
   const recent = (pdfAccessWindows.get(key) || []).filter((ts) => ts > windowStart);
   if (recent.length >= PDF_RATE_LIMIT_MAX_REQUESTS) {
     pdfAccessWindows.set(key, recent);
+    res.setHeader('Retry-After', String(Math.ceil((recent[0] + PDF_RATE_LIMIT_WINDOW_MS - now) / 1000)));
     return next(
       new AppError(
         'Bạn truy cập tệp PDF quá nhiều lần trong thời gian ngắn. Vui lòng thử lại sau 1 phút.',

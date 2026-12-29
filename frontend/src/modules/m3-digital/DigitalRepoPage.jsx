@@ -152,8 +152,8 @@ export default function DigitalRepoPage() {
   const { socket } = useSocket();
 
   const isLoggedIn = Boolean(user && token);
-  const isStaff = ['LIBRARIAN', 'ADMIN'].includes(user?.role);
-  const canUpload = ['LIBRARIAN', 'ADMIN', 'READER'].includes(user?.role);
+  const isStaff = user?.role === 'LIBRARIAN';
+  const canUpload = isStaff || user?.role === 'READER';
   const isStudentUploader = user?.role === 'READER';
 
   const [docs, setDocs] = useState([]);
@@ -291,7 +291,7 @@ export default function DigitalRepoPage() {
     });
     setUploadModalOpen(true);
 
-    if (bookOptions.length === 0) {
+    if (isStaff && bookOptions.length === 0) {
       try {
         const opts = await getBookOptions();
         setBookOptions(opts);
@@ -789,11 +789,7 @@ export default function DigitalRepoPage() {
                 ? `Xem trước ${doc.previewPageLimit || 10} trang`
                 : accessMeta.label;
 
-            const uploaderId = doc.uploadedById?._id || doc.uploadedById;
-            const isUploader = Boolean(
-              user?._id && uploaderId && String(uploaderId) === String(user._id)
-            );
-            const canManageDoc = isStaff || isUploader;
+            const canManageDoc = isStaff && !doc.isPrivate;
             const versionNum = Number(doc.versionNumber) || 1;
             const pubMetaParts = [
               doc.publisher ? `NXB: ${doc.publisher}` : null,
@@ -1183,7 +1179,7 @@ export default function DigitalRepoPage() {
                 />
               </Form.Item>
             </Col>
-            <Col xs={24} sm={10}>
+            {isStaff && <Col xs={24} sm={10}>
               <Form.Item
                 name="accessLevel"
                 label="Chính sách bản quyền"
@@ -1196,8 +1192,8 @@ export default function DigitalRepoPage() {
                   }))}
                 />
               </Form.Item>
-            </Col>
-            <Col xs={24} sm={6}>
+            </Col>}
+            {isStaff && <Col xs={24} sm={6}>
               <Form.Item name="previewPageLimit" label="Số trang xem trước">
                 <InputNumber
                   className="w-full!"
@@ -1206,48 +1202,54 @@ export default function DigitalRepoPage() {
                   disabled={selectedAccessLevel !== 'PUBLIC_PREVIEW'}
                 />
               </Form.Item>
-            </Col>
+            </Col>}
           </Row>
 
-          <Row gutter={12}>
-            <Col xs={24} sm={14}>
-              <Form.Item
-                name="allowedRoles"
-                label="Giới hạn vai trò được xem (tùy chọn)"
-                tooltip="Để trống nếu cho phép tất cả vai trò truy cập theo chính sách bản quyền"
-              >
+          {isStudentUploader ? (
+            <Alert type="info" showIcon message="Tài liệu cá nhân chỉ hiển thị trong kho của bạn." />
+          ) : (
+            <>
+              <Row gutter={12}>
+                <Col xs={24} sm={14}>
+                  <Form.Item
+                    name="allowedRoles"
+                    label="Giới hạn vai trò được xem (tùy chọn)"
+                    tooltip="Để trống nếu cho phép tất cả vai trò truy cập theo chính sách bản quyền"
+                  >
+                    <Select
+                      mode="multiple"
+                      allowClear
+                      placeholder="Mặc định: Tất cả vai trò"
+                      options={ROLE_OPTIONS}
+                    />
+                  </Form.Item>
+                </Col>
+                <Col xs={24} sm={10}>
+                  <Form.Item
+                    name="availableUntil"
+                    label="Hạn khả dụng (tùy chọn)"
+                    tooltip="Sau thời điểm này tài liệu sẽ tạm ẩn khỏi độc giả thông thường"
+                  >
+                    <Input type="datetime-local" />
+                  </Form.Item>
+                </Col>
+              </Row>
+
+              <Form.Item name="linkedBookTitleId" label="Liên kết đầu sách giấy tại thư viện (nếu có)">
                 <Select
-                  mode="multiple"
                   allowClear
-                  placeholder="Mặc định: Tất cả vai trò"
-                  options={ROLE_OPTIONS}
+                  showSearch
+                  optionFilterProp="label"
+                  placeholder="Chọn đầu sách vật lý tương ứng..."
+                  options={bookOptions.map((b) => ({
+                    value: b._id,
+                    label: `${b.title}${b.isbn ? ` (${b.isbn})` : ''}`,
+                  }))}
                 />
               </Form.Item>
-            </Col>
-            <Col xs={24} sm={10}>
-              <Form.Item
-                name="availableUntil"
-                label="Hạn khả dụng (tùy chọn)"
-                tooltip="Sau thời điểm này tài liệu sẽ tạm ẩn khỏi độc giả thông thường"
-              >
-                <Input type="datetime-local" />
-              </Form.Item>
-            </Col>
-          </Row>
 
-          <Form.Item name="linkedBookTitleId" label="Liên kết đầu sách giấy tại thư viện (nếu có)">
-            <Select
-              allowClear
-              showSearch
-              optionFilterProp="label"
-              placeholder="Chọn đầu sách vật lý tương ứng..."
-              options={bookOptions.map((b) => ({
-                value: b._id,
-                label: `${b.title}${b.isbn ? ` (${b.isbn})` : ''}`,
-              }))}
-            />
-          </Form.Item>
-
+            </>
+          )}
           <Form.Item name="keywords" label="Từ khóa (cách nhau bởi dấu phẩy)">
             <Input placeholder="OS, Deadlock, Process Scheduling" />
           </Form.Item>

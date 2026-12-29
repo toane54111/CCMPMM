@@ -76,10 +76,10 @@ export default function SyllabusMatcherPage() {
   const analyzeMutation = useMutation({
     mutationFn: async () => {
       const formData = new FormData();
-      if (fileList.length > 0 && fileList[0].originFileObj) {
+      if (inputMode === 'file' && fileList[0]?.originFileObj) {
         formData.append('file', fileList[0].originFileObj);
       }
-      if (syllabusText.trim()) {
+      if (inputMode === 'text' && syllabusText.trim()) {
         formData.append('syllabusText', syllabusText.trim());
       }
       if (courseCode.trim()) {
@@ -280,7 +280,7 @@ export default function SyllabusMatcherPage() {
                   block
                   icon={<FileSearchOutlined />}
                   loading={analyzeMutation.isPending}
-                  disabled={fileList.length === 0 && syllabusText.trim().length < 10}
+                  disabled={inputMode === 'file' ? !fileList[0]?.originFileObj : syllabusText.trim().length < 10}
                   onClick={() => analyzeMutation.mutate()}
                 >
                   Phân tích

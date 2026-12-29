@@ -13,6 +13,7 @@ const { formatShelfLocation } = require('../../shared/services/availability.serv
 const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
 const { normalizeText, tokenize, hybridRankItems } = require('../../shared/services/vectorSearch.service');
 const { inferFacultyFromCategory, inferBookTypeFromTitle, VALID_BOOK_TYPES } = require('../../shared/utils/academicTaxonomy');
+const { getPolicy } = require('../../shared/utils/datePolicy');
 const { syncBookTitleCounts } = require('./m1.helpers');
 
 function computeMissingFields(book = {}) {
@@ -482,9 +483,7 @@ async function updateBookCopy(copyId, payload) {
   }
 
   if (
-    payload.status &&
-    payload.status !== copy.status &&
-    (copy.status === 'BORROWED' || copy.status === 'RESERVED')
+    payload.status && payload.status !== copy.status
   ) {
     const activeLoan = await LoanItem.findOne({
       bookCopyId: copy._id,
@@ -679,7 +678,10 @@ async function lookupCopyByCode(rawCode) {
     .populate('ticketId', 'ticketCode borrowedAt')
     .lean();
 
+  const policy = await getPolicy();
   return {
+    damagedFinePercent: policy.damagedFinePercent ?? 50,
+    lostFinePercent: policy.lostFinePercent ?? 100,
     copy: {
       ...copy,
       shelfLocationLabel: formatShelfLocation(

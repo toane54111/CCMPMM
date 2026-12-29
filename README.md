@@ -68,14 +68,18 @@ Giải thích các biến môi trường chính trong `.env`:
   cd ..
   ```
 
-### Bước 4 — Khởi tạo dữ liệu mẫu (`seed`)
+### Bước 4 — Chọn dữ liệu
+
+**DB đang sử dụng** — Sao lưu MongoDB và thư mục PDF trước khi nâng cấp. Từ `backend/`, chạy `node review/migrate-reader-roles.cjs` để xem số tài khoản và tài liệu còn dùng phân quyền cũ. Thêm `--apply` để chuyển `STUDENT` và `LECTURER` thành `READER`, đồng bộ vai trò được đọc tài liệu và chuyển `ALLOW_DOWNLOAD` thành `STREAM_ONLY`. Lệnh này giữ nguyên mã tài khoản, mật khẩu, phiếu mượn và sổ phạt. Khi backend khởi động, tác vụ quá hạn sẽ tự chạy theo chính sách hiện hành.
+
+**DB mẫu mới** — Chỉ dùng lệnh tạo dữ liệu trên DB riêng dành cho demo. Lệnh có thể đặt lại mật khẩu mẫu và thay tệp giáo trình. Nên dùng một bản thư mục dự án riêng nếu muốn giữ nguyên cả thư mục PDF.
 Tại thư mục `backend/`, chạy lệnh:
 ```bash
 npm run seed
 ```
-Lệnh này **an toàn khi chạy lại nhiều lần (idempotent)** và sẽ tự động:
-- Tạo 6 tài khoản demo, 36 đầu sách / 107 bản sao vật lý, 18 không gian tự học 3 tầng, 5 ca học, cùng các phiếu mượn & sổ phạt mẫu.
-- Tự sinh 4 file PDF giáo trình mẫu vào `backend/storage/pdfs/` và bóc tách sẵn `DocumentChunk` (`ingestionStatus: 'READY'`) để dùng ngay cho trình đọc PDF và AI RAG.
+Lệnh sẽ tự động
+- Tạo 6 tài khoản demo, kho sách, phiếu mượn và sổ phạt mẫu. Reader 1 chưa có khoản mượn mở và có thể mượn ngay.
+- Dùng 4 PDF nguồn nếu có hoặc tự sinh giáo trình mẫu với thông tin tương ứng vào `backend/storage/pdfs/` và bóc tách sẵn `DocumentChunk` (`ingestionStatus: 'READY'`) để dùng ngay cho trình đọc PDF và AI RAG.
 
 ### Bước 5 — Khởi chạy hệ thống (mở 2 cửa sổ Terminal)
 - **Terminal 1 — Backend API + Socket.IO (cổng `5000`)**:
@@ -96,7 +100,9 @@ Lệnh này **an toàn khi chạy lại nhiều lần (idempotent)** và sẽ t�
 
 ## Tài khoản Demo & Kịch bản Test Nhanh 4 Phân hệ
 
-> Mẹo: Tại màn hình **Đăng nhập**, phía dưới có sẵn các nút điền nhanh **1-click** cho từng vai trò (`Admin`, `Thủ thư`, `Reader 1/2/3`).
+> Mỗi tab có phiên đăng nhập riêng. Mở hai tab, chọn **Bạn đọc** (Reader 1) và **Thủ thư** để trình diễn cùng lúc. Sau khi cập nhật từ bản cũ, đăng nhập lại một lần.
+>
+> Khi chưa cấu hình ImageKit, ảnh đại diện và ảnh bìa được lưu tại `backend/uploads/public-images/`. Nếu truy cập từ máy khác, đặt `PUBLIC_BACKEND_URL` thành địa chỉ backend mà trình duyệt mở được.
 
 | Vai trò | Email / Mã số | Mật khẩu |
 | :--- | :--- | :--- |
@@ -111,9 +117,9 @@ Lệnh này **an toàn khi chạy lại nhiều lần (idempotent)** và sẽ t�
 1. **Auth & M1 — Kho sách, Gợi ý Cá nhân hóa & Quầy POS QR 60s**:
    - Chuyển đổi giao diện **Light / Dark Mode** (`ThemeContext`) trên thanh Header; vào **Hồ sơ cá nhân** thử **Đổi mật khẩu** (`PATCH /auth/change-password`) và mở **Thẻ QR 60s** để copy *Demo Token*.
    - Đăng nhập **Reader 1** → xem dải **Gợi ý học liệu cá nhân hóa** (`GET /books/recommendations`) tại trang *Kho sách*, xem vị trí kệ và mang Thẻ QR 60s tới quầy để mượn (hệ thống có cron tự động nhắc hạn trả trước 24h `LOAN_DUE_SOON`).
-   - Đăng nhập **Thủ thư** → vào **Quản lý Kho sách** thử bộ lọc **Thiếu Metadata** (`?missingMetadata=true`) và nút **AI Gợi ý Phân loại & Từ khóa** (`POST /books/ai-autofill`); vào **Quầy POS Mượn/Trả** dùng *Demo Token Picker* để xuất phiếu mượn, trả lẻ từng cuốn và kiểm tra `FineLedger`.
+   - Đăng nhập **Thủ thư** → vào **Quản lý Kho sách** thử bộ lọc **Thiếu Metadata** (`?missingMetadata=true`) và nút **AI Gợi ý Phân loại & Từ khóa** (`POST /books/ai-autofill`); vào **Quầy POS Mượn/Trả** chọn **Quét QR Sinh viên → Tải ảnh QR / Dán mã** để dùng mã còn hiệu lực và xuất phiếu mượn, trả lẻ từng cuốn và kiểm tra `FineLedger`.
 2. **M3 & M4 — Quản trị Tài liệu số, Watermark & Trợ lý AI Đọc hiểu Thích ứng**:
-   - Tại **Tài liệu số & AI Đọc hiểu** (vai trò **Thủ thư/Admin**), kiểm tra Metadata mở rộng (`ISBN`, `NXB`, `Ngôn ngữ`), cảnh báo PDF bản scan ít chữ (`qualityDiagnostics`), tải lên **Phiên bản mới (`v+1`)** không làm mất tiến độ đọc cũ, thiết lập phân quyền vai trò/khoa/thời hạn hoặc **Thu hồi tức thì (`isRevoked`)**, xem **Nhật ký truy cập (`AuditLog`)**, và mở Modal **Đối chiếu Đa tài liệu bằng AI** (`POST /ai-reader/compare`).
+   - Tại **Tài liệu số & AI Đọc hiểu** (vai trò **Thủ thư**), kiểm tra Metadata mở rộng (`ISBN`, `NXB`, `Ngôn ngữ`), cảnh báo PDF bản scan ít chữ (`qualityDiagnostics`), tải lên **Phiên bản mới (`v+1`)** không làm mất tiến độ đọc cũ, thiết lập phân quyền vai trò/khoa/thời hạn hoặc **Thu hồi tức thì (`isRevoked`)**, xem **Nhật ký truy cập (`AuditLog`)**, và mở Modal **Đối chiếu Đa tài liệu bằng AI** (`POST /ai-reader/compare`).
    - Mở cuốn *Giáo trình Hệ Điều Hành & Kiến trúc Máy tính* → kiểm tra watermark động chéo trang; ở panel **Trợ lý AI Đọc hiểu**, chọn trình độ giải thích (`Cơ bản / Trung cấp / Chuyên sâu`) rồi hỏi: `"Process Control Block (PCB) và Context Switch hoạt động như thế nào?"` → kiểm tra nhãn **Độ tin cậy trích dẫn** (`confidenceLevel` / `confidenceScore`), gửi phản hồi 👍/👎 (`POST /ai-reader/:docId/feedback`), và bấm chip **Trang PDF 7** để nhảy tới đúng trang.
    - Thử hỏi câu ngoài giáo trình (ví dụ: `"Cách nấu phở bò Hà Nội?"`) để kiểm chứng chống ảo giác; trải nghiệm thêm **Tóm tắt Chương / Toàn sách**, nút **Xuất ghi chú `.md`**, **Quiz ôn tập** và **Tab Flashcard tương tác** gắn số trang PDF.
 4. **M5 — AI Gợi ý theo Đề cương, Truy vấn Ngôn ngữ Tự nhiên & Quản trị**:
@@ -138,6 +144,7 @@ Lệnh này chạy các ca nghiệp vụ và AI trong `tests/business-logic.test
 - **`[T18]` (Đánh giá & Hỗ trợ bạn đọc)**: Mỗi bạn đọc 1 đánh giá/tài liệu (được sửa), đánh giá công khai không lộ email/mã số, Thủ thư ẩn/hiện kèm lý do; ticket trạng thái *Mới → Đang xử lý → Đã xử lý* (chặn chuyển ngược), báo lỗi không tự khóa tài liệu, có ghi `AuditLog`.
 - **`[T19]` (Nhật ký kiểm toán Admin)**: Chỉ Admin xem, ghi nhận thao tác sách/chính sách/tài khoản/kiểm duyệt/ticket, và nhật ký chỉ ghi thêm (mọi lệnh sửa/xóa bị từ chối).
 
+- Các ca D1–D6 kiểm tra hạn mức đồng thời, thay đổi phiếu và mức phạt, gia hạn thẻ, tệp riêng, giới hạn đọc PDF, ảnh cục bộ và chuyển quyền cũ. Ca đối chiếu kiểm tra riêng cả câu kết luận và trích dẫn.
 - Nhóm AI kiểm tra phạm vi chương, trích dẫn, PDF thiếu chữ, quyền tài liệu, trắc nghiệm theo hội thoại, kiểm soát nộp bài, ISBN, lịch sử gợi ý, dự phòng model và lỗi đảo số liệu/phủ định.
 
 ### Thử Gemini trực tuyến
@@ -148,7 +155,7 @@ Từ thư mục `backend/`, chạy `node review/check-ai-live.cjs` khi đã cấ
 
 ## Xử lý lỗi thường gặp (Troubleshooting)
 - **Lỗi `ECONNREFUSED 127.0.0.1:27017`**: Dịch vụ MongoDB chưa bật. Hãy mở Services trên Windows (start `MongoDB Server`), chạy `mongod`, hoặc đổi `MONGO_URI` trong `.env` sang MongoDB Atlas.
-- **Không mở được tài liệu PDF trên trình đọc web**: Do chưa chạy `npm run seed` trong `backend/` để tạo 4 file PDF trong `backend/storage/pdfs/`. Hãy chạy `npm run seed` rồi tải lại trang. Lần đọc đầu tiên, máy chủ sẽ render ảnh từng trang vào `backend/storage/pages/` (cache lại cho các lần sau).
+- **Không mở được tài liệu PDF trên trình đọc web** — Kiểm tra quyền đọc và tệp tương ứng trong `backend/storage/pdfs/`. Nếu mất tệp, hãy khôi phục từ bản sao lưu. Máy chủ lưu ảnh trang đã kết xuất tại `backend/storage/pages/`.
 - **Đụng cổng `5000` hoặc `5173`**: Nếu cổng `5000` bị chiếm (trên macOS hay gặp do AirPlay Receiver), đổi `PORT=5001` trong `.env`, đồng thời cập nhật `VITE_API_BASE_URL=http://localhost:5001/api/v1`, `VITE_SOCKET_URL=http://localhost:5001` và target proxy trong `frontend/vite.config.js`.
 - **Lỗi `&&` trong Windows PowerShell 5.1**: PowerShell cũ không hỗ trợ toán tử `&&`; hãy chạy từng lệnh trên một dòng hoặc ngăn cách bằng dấu `;`.
 

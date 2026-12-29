@@ -697,24 +697,20 @@ async function runIngestionPipeline(documentId) {
   }
 }
 
-/**
- * Trigger PDF ingestion pipeline (synchronously if sync=true, or in background).
- */
+// A manual re-index can arrive while the upload is still processing. Join the
+// existing job rather than letting two writers replace the same numbered chunks.
+const activeIngestions = new Map();
 async function triggerDocumentIngestion(documentId, { sync = false } = {}) {
-  if (sync) {
-    return runIngestionPipeline(documentId);
+  const key = String(documentId);
+  let job = activeIngestions.get(key);
+  if (!job) {
+    job = runIngestionPipeline(documentId).finally(() => activeIngestions.delete(key));
+    activeIngestions.set(key, job);
+    if (!sync) {
+      job.catch(err => console.error(`[M4 Ingestion] Failed for document ${key}:`, err.message));
+    }
   }
-
-  await DigitalDocument.updateOne(
-    { _id: documentId },
-    { $set: { ingestionStatus: 'PROCESSING', ingestionError: '' } }
-  );
-
-  setImmediate(() => {
-    runIngestionPipeline(documentId).catch((err) => {
-      console.error(`[M4 Ingestion] Failed for document ${documentId}:`, err.message);
-    });
-  });
+  if (sync) return job;
 
   return {
     queued: true,

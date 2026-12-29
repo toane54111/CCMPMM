@@ -137,12 +137,9 @@ export default function AdminUsersPage() {
   };
 
   const handleRenewCard = async (record) => {
-    const nextYear = new Date();
-    nextYear.setFullYear(nextYear.getFullYear() + 1);
     try {
       await axiosClient.patch(`/admin/users/${record._id}/status`, {
-        status: record.status,
-        cardExpiryDate: nextYear.toISOString(),
+        renewCard: true,
         reason: 'Gia hạn thẻ bạn đọc thêm 1 năm',
       });
       message.success(`Đã gia hạn thẻ bạn đọc cho ${record.fullName}`);
@@ -281,7 +278,7 @@ export default function AdminUsersPage() {
                 {isSuspended ? 'Mở khóa' : 'Khóa'}
               </Button>
             </Popconfirm>
-            <Button size="small" onClick={() => handleRenewCard(record)}>
+            <Button size="small" disabled={!record.cardExpiryDate} onClick={() => handleRenewCard(record)}>
               Gia hạn thẻ
             </Button>
           </Space>

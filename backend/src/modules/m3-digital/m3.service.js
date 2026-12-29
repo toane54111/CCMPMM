@@ -164,6 +164,28 @@ function enforceDocumentAccess(doc, user, { allowStaffBypass = true } = {}) {
   }
 }
 
+function canViewMetadata(doc, user) {
+  try {
+    enforceDocumentAccess(doc, user);
+    return true;
+  } catch (err) {
+    if (err.statusCode === 403) return false;
+    throw err;
+  }
+}
+
+async function rejectDuplicatePdf(fileHashSha256, user) {
+  const doc = await DigitalDocument.findOne({ fileHashSha256 }).select('-embedding').lean();
+  if (!doc) return;
+  if (!canViewMetadata(doc, user)) {
+    throw new AppError('Tệp đã tồn tại nhưng bạn không có quyền mở bản này. Hãy chọn tệp khác.', 409, 'DUPLICATE_FILE');
+  }
+  throw new AppError(
+    `Tài liệu PDF này đã tồn tại trong kho số ("${doc.title}")`,
+    409, 'DUPLICATE_FILE', { existingDocId: doc._id, existingTitle: doc.title }
+  );
+}
+
 function triggerM4IngestionAsync(documentId) {
   try {
     const m4 = require('../m4-rag-ai');
@@ -381,21 +403,7 @@ async function createDigitalDoc({ file, body, user, req = null }) {
     const fileBuffer = fs.readFileSync(file.path);
     const fileHashSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
 
-    const duplicate = await DigitalDocument.findOne({ fileHashSha256 })
-      .select('_id title docType')
-      .lean();
-    if (duplicate) {
-      safeUnlink(file.path);
-      throw new AppError(
-        `Tài liệu PDF này đã tồn tại trong kho số ("${duplicate.title}")`,
-        409,
-        'DUPLICATE_FILE',
-        {
-          existingDocId: duplicate._id,
-          existingTitle: duplicate.title,
-        }
-      );
-    }
+    await rejectDuplicatePdf(fileHashSha256, user);
 
     let pageCount = 0;
     try {
@@ -505,6 +513,7 @@ async function updateDigitalDoc(docId, body, user, req = null) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
+  enforceDocumentAccess(prevDoc, user);
   const parsedResult = updateDocBodySchema.safeParse(body || {});
   if (!parsedResult.success) {
     const details = parsedResult.error.errors.map((issue) => ({
@@ -621,6 +630,7 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
       throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
     }
 
+    enforceDocumentAccess(prevDoc, user);
     const parsedResult = createVersionBodySchema.safeParse(body || {});
     if (!parsedResult.success) {
       const details = parsedResult.error.errors.map((issue) => ({
@@ -634,20 +644,7 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
     const fileBuffer = fs.readFileSync(file.path);
     const fileHashSha256 = crypto.createHash('sha256').update(fileBuffer).digest('hex');
 
-    const duplicate = await DigitalDocument.findOne({ fileHashSha256 })
-      .select('_id title docType')
-      .lean();
-    if (duplicate) {
-      throw new AppError(
-        `Tài liệu PDF này đã tồn tại trong kho số ("${duplicate.title}")`,
-        409,
-        'DUPLICATE_FILE',
-        {
-          existingDocId: duplicate._id,
-          existingTitle: duplicate.title,
-        }
-      );
-    }
+    await rejectDuplicatePdf(fileHashSha256, user);
 
     let pageCount = 0;
     try {
@@ -766,12 +763,13 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
   }
 }
 
-async function listDocumentVersions(docId) {
-  const doc = await DigitalDocument.findById(docId).select('_id parentDocumentId').lean();
+async function listDocumentVersions(docId, user) {
+  const doc = await DigitalDocument.findById(docId).select('-embedding').lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
+  enforceDocumentAccess(doc, user);
   const rootParentId = doc.parentDocumentId || doc._id;
   const items = await DigitalDocument.find({
     $or: [{ _id: rootParentId }, { parentDocumentId: rootParentId }],
@@ -780,7 +778,7 @@ async function listDocumentVersions(docId) {
     .sort({ versionNumber: -1, createdAt: -1 })
     .lean();
 
-  return { items };
+  return { items: items.filter(item => canViewMetadata(item, user)) };
 }
 
 async function getDocumentAccessLogs(docId) {

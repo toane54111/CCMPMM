@@ -21,19 +21,20 @@ const updatePoliciesSchema = z.object({
 
   openingTime: z
     .string()
-    .regex(/^\d{2}:\d{2}$/, 'Giờ mở cửa phải theo định dạng HH:mm')
+    .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Giờ mở cửa phải theo định dạng HH:mm')
     .optional(),
   closingTime: z
     .string()
-    .regex(/^\d{2}:\d{2}$/, 'Giờ đóng cửa phải theo định dạng HH:mm')
+    .regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/, 'Giờ đóng cửa phải theo định dạng HH:mm')
     .optional(),
-  closedWeekdays: z.array(z.coerce.number().int().min(0).max(6)).optional(),
+  closedWeekdays: z.array(z.coerce.number().int().min(0).max(6)).refine(days => new Set(days).size < 7, 'Cần ít nhất một ngày mở cửa trong tuần').optional(),
   holidays: z.array(holidayItemSchema).optional(),
 });
 
 const updateUserStatusSchema = z.object({
   status: z.enum(['ACTIVE', 'SUSPENDED']).optional(),
   reason: z.string().trim().max(300).optional(),
+  renewCard: z.boolean().optional(),
   cardExpiryDate: z.string().datetime().nullable().optional(),
 });
 

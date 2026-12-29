@@ -618,7 +618,7 @@ export default function InventoryManagePage() {
                       </Button>
                     </Upload>
                     <Text type="secondary" className="text-xs">
-                      Lưu vào <code>/SmartLib/covers</code> (tối đa 5MB)
+                      Ảnh JPG, PNG hoặc WebP, tối đa 5 MB
                     </Text>
                   </div>
                 </div>

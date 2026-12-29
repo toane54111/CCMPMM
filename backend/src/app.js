@@ -55,6 +55,10 @@ async function handleHealth(req, res) {
 app.get('/health', handleHealth);
 app.get('/api/v1/health', handleHealth);
 
+app.use('/images', express.static(path.join(env.uploadsDir, 'public-images'), {
+  index: false, redirect: false, maxAge: '1d', immutable: true,
+}));
+
 app.use('/api/v1/auth', authRoutes);
 app.use('/api/v1/notifications', notificationsRoutes);
 

@@ -121,6 +121,8 @@ const checkoutSchema = z.object({
 });
 
 const returnCopySchema = z.object({
+  loanItemId: objectIdSchema.optional(),
+  expectedConditionFine: z.number().int().nonnegative().optional(),
   copyCode: z.string().trim().min(1, 'Vui lòng quét mã QR cuốn sách'),
   conditionIn: z.enum(['NEW', 'GOOD', 'WORN', 'DAMAGED', 'LOST']).optional(),
   notes: z.string().trim().max(500).optional().default(''),

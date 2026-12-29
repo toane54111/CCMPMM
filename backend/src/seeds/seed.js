@@ -1351,10 +1351,14 @@ async function seedBooksAndCirculation(userMap) {
           status: 'BORROWED',
         });
       }
+      await BookCopy.updateOne({ _id: copy._id }, { $set: { status: 'BORROWED' } });
     }
+    await BookTitle.updateOne({ _id: osBook._id }, { $set: {
+      availableCopies: await BookCopy.countDocuments({ bookTitleId: osBook._id, borrowType: 'CIRCULATING', status: 'AVAILABLE' }),
+    } });
   }
 
-  // Seed historical returned loan + 1 paid & 1 unpaid FineLedger if empty (for Analytics & M1 Fine UI)
+  // The paid fine belongs to this historical loan. Unpaid fines have their own loan items.
   const existingLoansCount = await LoanTicket.countDocuments({});
   const clrsBook = bookByIsbn.get('9780262046305');
   const sv1 = userMap.get('sv1@smartlib.edu.vn');
@@ -1410,17 +1414,7 @@ async function seedBooksAndCirculation(userMap) {
             processedById: librarian._id,
             notes: 'Thanh toán VietQR mẫu',
           },
-          {
-            userId: sv3._id,
-            loanItemId: histItem._id,
-            reason: 'OVERDUE',
-            overdueDays: 2,
-            amount: 10000,
-            status: 'UNPAID',
-            notes: 'Phí trễ hạn mẫu chờ thanh toán',
-          },
         ]);
-        await User.updateOne({ _id: sv3._id }, { $set: { unpaidFineTotal: 10000 } });
       }
     }
   }
@@ -1533,7 +1527,7 @@ async function seedRichCirculationData(userMap, bookByIsbn) {
       if (overdueDays > 0 && rnd() < 0.55) {
         const days = Math.min(overdueDays, 10);
         const amount = days * 5000;
-        const isPaid = rnd() < 0.72;
+        const isPaid = rnd() < 0.72 || borrower.email === 'sv1@smartlib.edu.vn';
         await FineLedger.create({
           userId: borrower._id,
           loanItemId: item._id,
@@ -1556,7 +1550,7 @@ async function seedRichCirculationData(userMap, bookByIsbn) {
   const activeCandidates = [];
   for (const bookId of bookIds) {
     for (const copy of copiesByBook.get(bookId) || []) {
-      if (copy.status === 'AVAILABLE') activeCandidates.push(copy);
+      if (copy.status === 'AVAILABLE' && copy.borrowType === 'CIRCULATING') activeCandidates.push(copy);
     }
   }
   // Fisher-Yates with deterministic RNG
@@ -1565,14 +1559,19 @@ async function seedRichCirculationData(userMap, bookByIsbn) {
     [activeCandidates[i], activeCandidates[j]] = [activeCandidates[j], activeCandidates[i]];
   }
 
+  // Leave Reader 1 eligible for a walk-up loan, including after the sample data ages.
+  const activeBorrowers = borrowers.filter(u => u.email !== 'sv1@smartlib.edu.vn');
   let activeCreated = 0;
   for (let i = 0; i < activeCandidates.length && activeCreated < 9; i += 1) {
     const copy = activeCandidates[i];
     if (usedActiveCopies.has(String(copy._id))) continue;
     usedActiveCopies.add(String(copy._id));
-    const borrower = borrowers[i % borrowers.length];
-    const isOverdue = i < 3;
-    const borrowedDaysAgo = isOverdue ? 17 + i * 2 : 2 + i * 2;
+    const borrower = activeBorrowers[activeCreated % activeBorrowers.length];
+    if (!borrower) break;
+    if (await LoanItem.exists({ borrowerId: borrower._id, bookTitleId: copy.bookTitleId,
+      status: { $in: ['BORROWED', 'OVERDUE'] } })) continue;
+    const isOverdue = activeCreated < 3;
+    const borrowedDaysAgo = isOverdue ? 17 + activeCreated * 2 : 2 + activeCreated;
     const borrowedAt = new Date(now.getTime() - borrowedDaysAgo * DAY);
     const dueDate = new Date(borrowedAt.getTime() + 14 * DAY);
     ticketSeq += 1;
@@ -1687,7 +1686,7 @@ async function seedExtraOverdueFines(userMap, bookByIsbn) {
       conditionOut: 'GOOD',
       conditionIn: 'GOOD',
     });
-    const isPaid = i % 3 !== 0;
+    const isPaid = i % 3 !== 0 || borrower.email === 'sv1@smartlib.edu.vn';
     const amount = overdueDays * 5000;
     await FineLedger.create({
       userId: borrower._id,
@@ -1780,7 +1779,7 @@ async function seedDigitalDocuments(userMap, bookByIsbn) {
 
   for (const baseSpec of specs) {
     const realSample = REAL_SAMPLE_DOCS[baseSpec.key];
-    const spec = realSample ? { ...baseSpec, ...realSample } : baseSpec;
+    let spec = baseSpec;
     const filePath = path.join(env.storagePdfsDir, spec.key);
     let meta;
     let usedRealSample = false;
@@ -1795,6 +1794,7 @@ async function seedDigitalDocuments(userMap, bookByIsbn) {
           fileSizeBytes: pdfBytes.length,
           pageCount: pdfDoc.getPageCount(),
         };
+        spec = { ...baseSpec, ...realSample };
         usedRealSample = true;
       } catch (err) {
         console.warn(
@@ -1837,6 +1837,8 @@ async function seedDigitalDocuments(userMap, bookByIsbn) {
       });
     } else {
       doc.title = spec.title;
+      doc.publishYear = spec.publishYear;
+      doc.docType = spec.docType;
       doc.authors = spec.authors;
       doc.category = spec.category;
       doc.keywords = spec.keywords;
@@ -2163,42 +2165,7 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
   const HOUR = 3600000;
   const DAY = 86400000;
 
-  // 1) Seed DAMAGED & LOST FineLedger entries so fine breakdown chart covers all 3 reasons
-  const nonOverdueFineCount = await FineLedger.countDocuments({ reason: { $in: ['DAMAGED', 'LOST'] } });
-  if (nonOverdueFineCount === 0 && librarian && sv2 && user4) {
-    const returnedItems = await LoanItem.find({ status: 'RETURNED' }).limit(3).lean();
-    if (returnedItems.length >= 2) {
-      await FineLedger.insertMany([
-        {
-          userId: sv2._id,
-          loanItemId: returnedItems[0]._id,
-          reason: 'DAMAGED',
-          overdueDays: 0,
-          amount: 85000,
-          status: 'PAID',
-          paymentMethod: 'CASH',
-          paidAt: new Date(now - 5 * DAY),
-          processedById: librarian._id,
-          notes: 'Bìa sách bị rách nhẹ khi hoàn trả (50% giá bìa)',
-          createdAt: new Date(now - 5 * DAY),
-        },
-        {
-          userId: user4._id,
-          loanItemId: returnedItems[1]._id,
-          reason: 'LOST',
-          overdueDays: 0,
-          amount: 175000,
-          status: 'PAID',
-          paymentMethod: 'VIETQR_MOCK',
-          paidAt: new Date(now - 9 * DAY),
-          processedById: librarian._id,
-          notes: 'Đền bù mất sách bản in (100% giá bìa)',
-          createdAt: new Date(now - 9 * DAY),
-        },
-      ]);
-    }
-  }
-
+  // The UTE seed creates matching loans and fines for damaged/lost copies.
   // 2) Seed Notifications for all accounts so Bell popover is populated immediately
   const notifCount = await Notification.countDocuments({});
   if (notifCount === 0) {
@@ -2207,9 +2174,9 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
       notifs.push(
         {
           userId: sv1._id,
-          type: 'LOAN_DUE_SOON',
-          title: 'Sách sắp đến hạn hoàn trả',
-          message: 'Bạn đang có phiếu mượn sắp đến hạn trả trong 2 ngày tới. Có thể gia hạn trực tuyến tại mục Mượn sách.',
+          type: 'SYSTEM',
+          title: 'Thẻ bạn đọc đã sẵn sàng',
+          message: 'Mở thẻ QR khi đến quầy để mượn sách.',
           link: '/my-loans',
           isRead: false,
           createdAt: new Date(now - 3 * HOUR),
@@ -2249,7 +2216,7 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
           userId: reader._id,
           type: 'SYSTEM',
           title: 'Kho tài liệu số vừa cập nhật giáo trình mới',
-          message: '54 tài liệu PDF chuyên ngành CNTT & Kinh tế đã sẵn sàng hỗ trợ hỏi đáp với Trợ lý AI.',
+          message: 'Kho tài liệu số đã cập nhật các giáo trình có hỗ trợ hỏi đáp với Trợ lý AI.',
           link: '/digital',
           isRead: true,
           createdAt: new Date(now - 4 * DAY),
@@ -2284,7 +2251,7 @@ async function seedNotificationsAuditAndExtras(userMap, bookByIsbn) {
           userId: admin._id,
           type: 'SYSTEM',
           title: 'Báo cáo điều hành & dự toán bổ sung sách sẵn sàng',
-          message: 'Đã cập nhật dự báo số lượng bản sao cần mua bổ sung dựa trên lượt mượn và thiếu hụt đề cương.',
+          message: 'Đã cập nhật đề xuất bổ sung sách dựa trên tồn kho và lượt mượn.',
           link: '/admin/analytics',
           isRead: false,
           createdAt: new Date(now - 1 * HOUR),

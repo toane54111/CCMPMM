@@ -54,7 +54,7 @@ const uploadDocVersion = asyncHandler(async (req, res) => {
 });
 
 const listDocVersions = asyncHandler(async (req, res) => {
-  const result = await m3Service.listDocumentVersions(req.params.id);
+  const result = await m3Service.listDocumentVersions(req.params.id, req.user);
   return sendSuccess(res, result, 'Lấy lịch sử phiên bản tài liệu thành công');
 });
 

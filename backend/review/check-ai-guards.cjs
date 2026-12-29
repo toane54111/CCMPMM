@@ -189,3 +189,40 @@ test('A local fallback never replaces the cached chapter summary', async t => {
   assert.equal(summary.fromCache, false);
   assert.equal(writes.mock.callCount(), 0);
 });
+
+test('Comparison requires evidence of the requested fact and verifies claims independently of quotes', async t => {
+  const provider = require('../src/shared/services/aiProvider.service');
+  const docs = ['a', 'b'].map(_id => ({ _id, title: 'Cache ' + _id, ingestionStatus: 'READY', chapters: [chapter] }));
+  const facts = ['The CPU supports a 32 MB memory cache for frequently accessed data.',
+    'The CPU supports a 64 MB memory cache for frequently accessed data.'];
+  t.mock.method(DigitalDocument, 'find', () => ({ select: () => ({ lean: async () => docs }) }));
+  t.mock.method(DocumentChunk, 'find', ({ documentId }) => ({
+    sort: () => ({ lean: async () => [{
+      ...chapter, _id: documentId, embedding: [1, 0], content: facts[documentId === 'a' ? 0 : 1],
+    }] }),
+  }));
+  const compare = topic => reader.compareDocuments({ user: student.user, documentIds: ['a', 'b'], topic });
+  const data = {
+    synthesisMarkdown: facts.join(' '), commonPoints: [], differences: facts,
+    documentBreakdown: docs.map((doc, i) => ({
+      documentId: doc._id, keyPerspective: facts[i],
+      citations: [{ pdfPageNumber: 1, quoteSnippet: facts[i] }],
+    })),
+  };
+  const generator = t.mock.method(provider, 'generateStructuredJsonWithMeta', async () => ({
+    provider: 'gemini', model: 'test', usedFallback: false, data,
+  }));
+  assert.equal((await compare('Giá CPU')).hasSufficientEvidence, false);
+  assert.equal(generator.mock.callCount(), 0);
+  assert.equal((await compare('CPU memory cache')).aiSource, 'gemini');
+  for (const claim of ['CPU có giá 2.000 USD.', 'The CPU supports a 999 MB memory cache.',
+    'The CPU does not support a 32 MB memory cache.']) {
+    data.synthesisMarkdown = claim;
+    const result = await compare('CPU memory cache');
+    assert.equal(result.aiSource, 'local', claim);
+    assert.ok(!result.synthesisMarkdown.includes(claim));
+  }
+  data.synthesisMarkdown = facts.join(' ');
+  data.documentBreakdown[0].keyPerspective = facts[1];
+  assert.equal((await compare('CPU memory cache')).aiSource, 'local');
+});

@@ -154,6 +154,7 @@ function calculateOverdueFine(overdueDays, copyPrice, policy = {}) {
 module.exports = {
   getPolicy,
   formatLocalDate,
+  setTimeOnDate,
   isLibraryOpenDay,
   adjustDueDateToOpenDay,
   computeReservationExpiry,

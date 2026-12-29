@@ -143,7 +143,7 @@ async function extractSyllabusText(file, syllabusText = '') {
     }
   }
 
-  const combined = [fileText.trim(), String(syllabusText || '').trim()].filter(Boolean).join('\n\n');
+  const combined = file ? fileText.trim() : String(syllabusText || '').trim();
   if (!combined || combined.length < 10) {
     throw new AppError(
       'Nội dung đề cương quá ngắn hoặc không thể đọc được. Vui lòng kiểm tra file hoặc dán nội dung đề cương.',
