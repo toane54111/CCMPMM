@@ -1,0 +1,13 @@
+ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN
+Mã môn học: IT301
+Tên môn học: Hệ điều hành & Kiến trúc Máy tính
+
+Tài liệu tham khảo chính:
+1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN: 9786040001016)
+2. Abraham Silberschatz - Operating System Concepts
+
+Nội dung giảng dạy theo tuần:
+Tuần 1: Tổng quan Hệ điều hành, Tiến trình và Luồng (Process & Thread)
+Tuần 2: Lập lịch CPU (CPU Scheduling) và Điều độ đa nhân
+Tuần 3: Đồng bộ hóa tiến trình, Two-Phase Locking và Xử lý Deadlock
+Tuần 4: Quản lý Bộ nhớ Ảo (Virtual Memory) và Thay thế trang

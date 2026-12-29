@@ -1,0 +1,320 @@
+PHẦN TẬP PHẢN BIỆN SMARTLIB AI   /   BẢN CẬP NHẬT KIỂM TRA THỜI ĐIỂM MƯỢN
+Tài liệu này dành riêng cho phần thầy hỏi. Video chính đã có đầy đủ kịch bản trong tệp 01.
+
+YÊU CẦU KHI DÙNG VỚI GEMINI
+Đóng vai giảng viên công nghệ phần mềm quan tâm đến nghiệp vụ. Chọn ngẫu nhiên một câu dưới đây, yêu cầu sinh viên thao tác ngay và đợi em trả lời trước khi đưa gợi ý. Sau mỗi lượt hãy chỉ rõ điều kiện nào em quên, bằng chứng nào còn thiếu, rồi đổi một dữ kiện để hỏi tiếp. Nếu được yêu cầu làm video phản biện, hãy chia theo từng nhóm, mỗi câu chừa ba giây để người xem dừng hình tự trả lời. Tôn trọng kết quả thực tế. Không dựng giả giao diện hoặc thông báo của hệ thống. C07 kiểm tra hai thao tác bị chặn và việc thử lại khi giờ đúng. C08 là một quy định cần làm rõ.
+
+CÔNG THỨC TRẢ LỜI NGẮN
+“Dạ, ban đầu … Em đổi đúng điều kiện … Kết quả đang hiện … Em sẽ tải lại để thầy thấy phiếu, kho hoặc dư nợ sau thao tác.”
+Nếu gặp lỗi, nói “Kết quả mong đợi là …, thực tế em thấy … Em ghi nhận trường hợp này và sẽ kiểm tra lại trước khi cập nhật …”
+Dừng ở dữ liệu lỗi trước khi chuyển màn hình. Đừng bấm liên tiếp khi chưa rõ giao dịch đã hoàn tất hay chưa.
+
+LƯỢT NGẮN 10 PHÚT   /   TẬP ĐỘC LẬP VỚI PHIM 30 PHÚT
+A là bạn đọc đủ điều kiện. Dùng dữ liệu tập riêng, 0003 và 0006 phải còn cho mượn. Tiền tố mã đầy đủ là BC-2026-. Chuẩn bị sẵn câu hỏi AI đã kiểm nguồn, hai tệp Alpha v1 và Beta, một bộ trắc nghiệm chưa nộp và kết quả thử lịch. Nhánh này chọn 0006 hỏng. Nhánh phim đủ dùng DEMO-A1 hỏng và A2 mất, không gộp số tiền hai nhánh.
+
+00:00–00:40  ·  Mở bằng nhu cầu thật   /   A01 A02
+Làm    Khách xem bìa giáo trình. Chuyển sang A đã đăng nhập, chỉ hai bản in đang được mượn hết.
+Nói     Thưa thầy, khi sách đang hết, sinh viên vẫn cần học hôm nay. Em sẽ thử cả đường đọc số và đường mượn sách khác.
+
+00:40–01:35  ·  Từ đề cương tới kệ   /   A05 A07
+Làm    Mở sẵn kết quả IT301 trong lịch sử, chỉ hai ISBN. Mở Operating System Concepts, kệ A1 ngăn 2, 0003 và 0005.
+Nói     Một đầu sách có nhiều bản. Bản 0005 chỉ đọc tại chỗ nên con số được mượn về phải nhỏ hơn tổng số bản.
+
+01:35–02:25  ·  Quét thẻ và cố tình mượn sai   /   B04 B06
+Làm    Quét mã A mới. Nhập BC-2026-0005 riêng, xác nhận, dừng ở lý do rồi bỏ cuốn. Nếu mã sắp hết, lấy mã A mới.
+Nói     Thẻ xác nhận người mượn. Em vẫn phải kiểm tra từng cuốn. Bản 0005 bị từ chối, em kiểm tra chưa có phiếu phát sinh.
+
+02:25–03:35  ·  Chốt một phiếu hai cuốn   /   B05 B07
+Làm    Quét lại A, nhập BC-2026-0003 hai lần, chỉ một dòng. Thêm BC-2026-0006, chốt một lần. A → Làm mới, đối chiếu phiếu và hạn.
+Nói     Quét trùng mã không tạo thêm cuốn. Đây là hai đầu sách khác nhau nên em được lập phiếu và theo dõi riêng từng cuốn.
+
+03:35–04:20  ·  Gia hạn và kiểm tra hạn   /   B09 C02
+Làm    Gia hạn riêng 0003. So với 0006, mở ảnh chính sách hiện dùng. Không đổi quy định giữa phần ngắn.
+Nói     Gia hạn cộng từ hạn cũ, sau đó dời qua ngày nghỉ. Hạn cuốn còn lại không đổi.
+
+04:20–05:20  ·  Nếu thầy yêu cầu lùi lịch   /   C03 C04 C07 C08
+Làm    Mở Thử lịch, mục 1, 2 và 5. Hai cuốn thử đều mượn 08/01 lúc 09:00. So cảnh báo ở 07/01 với kết quả lúc 09:01 ngày 08/01. Chỉ rõ hai phiếu khác nhau.
+Nói     Nếu giờ máy chủ sớm hơn lúc mượn, quầy không thể nhận trả và bạn đọc không mất lượt gia hạn. Khi giờ đúng trở lại, em kiểm tra lại phiếu rồi mới thao tác.
+
+05:20–06:30  ·  Trả, thử trả trùng và đối soát   /   D01 D03 D05
+Làm    Nhận 0003 tốt, tra lại không còn phiếu. Nhận 0006 hỏng trên bản tập, giá 240.000 đ, 50% = 120.000 đ nếu đúng mẫu. Thu tiền mặt đúng dòng mới, A làm mới.
+Nói     Em nhận từng cuốn. Cuốn tốt về kệ, cuốn hỏng vào bảo trì. Em kiểm tra giá, tiền phạt và dư nợ sau thu.
+
+06:30–07:50  ·  AI trả lời đúng và biết từ chối   /   E03 E04 E06
+Làm    Hỏi PCB và Context Switch, bấm PDF 7, chỉ trang in 1. Hỏi CPU giá bao nhiêu tiền. Chậm quá thì mở kết quả thật đã lưu và gọi rõ đó là lịch sử.
+Nói     Em kiểm tra bằng câu gốc. Có chữ CPU trong tài liệu vẫn chưa đủ để trả lời về giá.
+
+07:50–08:35  ·  Đối chiếu độc lập   /   F01 F02
+Làm    Dùng Alpha v1 và Beta đã xử lý. Nhập CPU memory cache, mở trang 1 mỗi tệp. Nếu khung giờ hẹp, dùng đoạn quay thử ghi rõ nguồn.
+Nói     Alpha ghi 32 MB, Beta ghi 64 MB. Em kiểm tra từng số thuộc tài liệu nào để tránh AI trộn nguồn.
+
+08:35–09:15  ·  Tự ôn và sửa sai   /   E09 E10
+Làm    Mở tóm tắt có sẵn. Dùng bộ câu hỏi đã chuẩn bị ở cửa sổ riêng, chọn sai một câu, nộp, bấm xem lại trang.
+Nói     Khi trả lời sai, người học biết cần trở về phần nào của sách để ôn lại.
+
+09:15–10:00  ·  Kết bằng bằng chứng   /   G02 G03 G04 G05
+Làm    Sổ phạt và nhật ký khoản vừa thu, nhắc đề xuất mua, quay về ảnh tổng hạn và dư nợ. Dừng để thầy hỏi.
+Nói     Thư viện truy lại được giao dịch, bạn đọc tự kiểm tra nguồn. Hệ thống cũng giữ nguyên phiếu nếu giờ máy chủ bị lùi về trước thời điểm mượn.
+
+52 CÂU KIỂM TRA
+Mã trong ngoặc dùng để nhảy về cảnh tương ứng trong tệp 01 hoặc trang ôn số 03. Các thử nghiệm thay đổi dữ liệu chỉ dùng trên bản tập, không tự sửa ngày máy hoặc dữ liệu thật.
+
+Câu 1   ·   Lùi ngày trước khi mượn, hạn trả có đổi theo không?   [C03 · 10:30–11:03]
+Thử       So hai phiếu độc lập trong mục 1 và 2 bài thử. Đóng 17 giờ, mượn 1 ngày. Chỉ rõ ngày 09 nghỉ, 10 là Chủ nhật.
+Đáp       Dạ có, nếu đổi mốc của máy chủ trước khi tạo phiếu. Mượn 07/01 hẹn 08/01, mượn 08/01 hẹn 11/01. Quầy không có ô cho em gõ ngày mượn tùy ý.
+Tiếp      Giữ nguyên đồng hồ Windows. Dùng phép thử riêng và quay về phiếu A ở quầy.
+
+Câu 2   ·   Đã mượn ngày 08, trả vào ngày 07 có bị chặn không?   [C07 · 12:39–13:15]
+Thử       Xem mục 5 và ảnh 1. Đối chiếu thời điểm mượn 09:00 ngày 08/01 với mốc thử 09:00 ngày 07/01 và trạng thái cuốn LAB-2027-004.
+Đáp       Dạ có. Quầy cảnh báo và khóa xác nhận. Nếu đã mở sẵn phiếu trước đó, máy chủ vẫn từ chối khi xác nhận. Sách còn đang mượn, chưa ghi ngày trả hay khoản phạt.
+Tiếp      Sau khi giờ máy chủ hợp lệ, bấm Kiểm tra rồi nhận trả lại. Ảnh 3 cho thấy cuốn 004 đã về kệ.
+
+Câu 3   ·   Lùi về trước ngày mượn rồi gia hạn thì sao?   [C07 · 12:39–13:15]
+Thử       Xem phiếu LAB-2027-005 trên tài khoản LAB5 trong ảnh 2. Chỉ hạn 11/01 lúc 17:00, số lượt 0/2 và cảnh báo.
+Đáp       Gia hạn bị chặn, hạn cũ và lượt gia hạn không đổi. Hệ thống so cả ngày và giờ đến từng mili giây. Nếu đúng thời điểm mượn thì không bị chặn vì lý do thời gian.
+Tiếp      Khôi phục giờ thử về 09:01 ngày 08/01, bấm Làm mới rồi Gia hạn. Ảnh 4 cho thấy 1/2 lượt và hạn mới 12/01 lúc 17:00.
+
+Câu 4   ·   Nếu em sửa giờ điện thoại hoặc máy mở trình duyệt thì sao?   [C03 · 10:30–11:03]
+Thử       Chỉ ra máy nào chạy máy chủ. Đối chiếu thời điểm do máy chủ ghi trên phiếu trước khi thử.
+Đáp       Nếu hai máy tách biệt, đổi giờ phía bạn đọc không trực tiếp đổi thời điểm máy chủ ghi. Đồng hồ đếm ngược và cách hiển thị ở máy đọc vẫn có thể lệch.
+Tiếp      Nếu chạy cả hai trên cùng laptop, tuyệt đối không dùng cách đổi đồng hồ máy để minh họa.
+
+Câu 5   ·   Sửa lịch khi đang có phiếu thì tất cả phiếu có bị đổi hạn không?   [C02 · 09:45–10:30]
+Thử       Ghi lại 0003, 0006. Chỉnh ngày nghỉ cho hạn 0009, lập phiếu mới rồi đối chiếu cả ba.
+Đáp       Ngày hẹn đã ghi không tự tính lại. Lần mượn hoặc gia hạn tiếp theo dùng chính sách lúc xử lý. Việc tính tiền trễ có đọc lịch hiện hành, nên em không hứa mọi mức phí cũng được giữ nguyên.
+Tiếp      Trả 0009 và phục hồi chính sách ngay.
+
+Câu 6   ·   Cho đóng cửa cả tuần hoặc thời hạn bằng 0 được không?   [C01 · 09:15–09:45]
+Thử       Thử đóng cả 7 ngày, đổi giờ đóng sớm hơn mở, rồi mỗi lần tải lại. Thử nhập 0 ở hai trường khác nhau.
+Đáp       Mượn cần ít nhất một ngày. Số lần gia hạn có thể bằng 0. Cần giờ mở trước giờ đóng và còn ít nhất một ngày mở trong tuần.
+Tiếp      Đọc cả giá trị sau tải lại, vì ô số có thể tự đưa về mức tối thiểu.
+
+Câu 7   ·   Ngày đóng cửa có khóa luôn quầy không?   [C08 · 13:15–13:48]
+Thử       Xem mục 6, quầy thử với thẻ còn hạn vào 09/01.
+Đáp       Bản này vẫn lập phiếu được. Ngày nghỉ ảnh hưởng đến hẹn trả và tiền trễ. Việc có khóa thao tác tại quầy là quy định em muốn xin ý kiến thầy.
+Tiếp      Không nói hệ thống đang cấm mượn ngoài giờ.
+
+Câu 8   ·   Đúng giờ đóng cửa và trễ một phút có khác nhau không?   [C04 · 11:03–11:36]
+Thử       Mở mục 2 của bài thử, phóng cặp 17:00 và 17:01 trên cùng ngày đến hạn.
+Đáp       Đúng hạn chưa quá hạn. Sau một phút thì quá hạn khi kiểm tra, nhưng vẫn 0 đồng vì chưa có ngày mở cửa sau ngày đến hạn.
+Tiếp      Phân biệt thời điểm nghiệp vụ và lúc tác vụ định kỳ cập nhật.
+
+Câu 9   ·   Thứ Sáu đến hạn, thứ Bảy nghỉ lễ, Chủ nhật đóng, trả thứ Ba tính mấy ngày?   [C05 · 11:36–12:09]
+Thử       Chỉ vào các ngày 09, 10, 11 và 12/01. Xem mục 3.
+Đáp       Hai ngày là thứ Hai và thứ Ba. Ngày đến hạn không tính. Ngày trả được tính nếu sau hạn và thư viện mở. Hai lần năm nghìn là mười nghìn.
+Tiếp      Nêu rõ đây là ngày mở cửa, không lấy số giờ trễ chia 24.
+
+Câu 10   ·   Quét nhắc hạn liên tục có gửi lặp không?   [C04 · 11:03–11:36]
+Thử       Chỉ mục 2 với số đếm 1 rồi 0. Mở chuông nếu có thông báo thử thật.
+Đáp       Tác vụ kiểm tra các hạn trong 24 giờ tới và ghi mốc đã nhắc cho kỳ đó. Gia hạn đổi hạn thì có thể nhắc cho kỳ mới.
+Tiếp      Nhắc hạn thường quét 5 phút, quá hạn 15 phút. Phép thử gọi chủ động, không hứa email thật.
+
+Câu 11   ·   Phí chưa chốt có thu luôn để cho mượn tiếp không?   [C05 · 11:36–12:09]
+Thử       Ở Thu phạt, tìm dòng Đang cộng dồn. Chỉ Nhận trả trước. Nếu không có, mở mục 3 bài lịch.
+Đáp       Sách chưa trả vẫn có thể phát sinh thêm phí nên phải trả để chốt. Có sách quá hạn thì không mượn mới dù số nợ nhỏ.
+Tiếp      Không nhận trả một cuốn vay thật để diễn thử.
+
+Câu 12   ·   Ba mươi ngày mất sách có bỏ qua ngày nghỉ không?   [C06 · 12:09–12:39]
+Thử       So 07/02 lúc 16:59 và 17:00. Nêu rõ hạn ban đầu 08/01 lúc 17:00.
+Đáp       Mốc chuyển mất là đủ 30 lần 24 giờ sau hạn, xét khi tác vụ chạy. Chỉ phần tiền trễ mới tính theo ngày mở. Trần tiền trễ không xóa khoản đền mất.
+Tiếp      Mẫu có 20.000 đ trễ cộng 100.000 đ mất. Không áp trần 20% cho bản chạy mặc định.
+
+Câu 13   ·   Gia hạn sớm có mất những ngày chưa dùng không?   [B09 · 08:24–08:54]
+Thử       Ghi hạn 0003 và 0006 rồi gia hạn mỗi 0003. Thử lượt thứ ba theo mặc định.
+Đáp       Kỳ mới cộng từ hạn đang có rồi dời qua ngày nghỉ. Quá hạn hoặc đã trả thì không gia hạn được. Mỗi cuốn có số lượt riêng.
+Tiếp      Để nguyên 0006 còn lượt cho bài vượt trần nợ.
+
+Câu 14   ·   Thẻ hết hạn, thẻ không thời hạn và tài khoản bị khóa có giống nhau không?   [G01 · 27:27–28:03]
+Thử       Dùng mục 6 cho hết hạn, còn B để thử khóa và mở lại. Trong danh sách, quan sát nút Gia hạn thẻ.
+Đáp       Thẻ hết hạn cản mượn mới. Thẻ không có hạn không cần cộng năm. Khóa tài khoản ngăn đăng nhập. Gia hạn thẻ không tự mở khóa hoặc gia hạn sách.
+Tiếp      Mở khóa B. Không khẳng định mọi điều kiện mượn mới đều áp dụng giống hệt cho gia hạn sách.
+
+Câu 15   ·   Ảnh chụp QR cũ còn dùng được không?   [B04 · 05:39–06:09]
+Thử       Tải ảnh, chờ quá thời hạn hiển thị vài giây, thử ảnh cũ rồi dán mã mới.
+Đáp       Mã cũ hết hạn bị từ chối. Ảnh mới còn hạn vẫn có thể được đọc, nên em đối chiếu cả người xuất trình và thông tin hiện trên quầy.
+Tiếp      Không tuyên bố QR là mã chỉ dùng một lần. Nếu QR cũ lỗi thì kiểm tra lại giỏ sau khi quét mới.
+
+Câu 16   ·   Đọc nhầm thẻ của bạn đứng sau thì sao?   [B10 · 08:54–09:15]
+Thử       Cho 0009 vào giỏ của A, quét thẻ B. Kiểm tra người hiện tại và số cuốn.
+Đáp       Khi chuyển người, giỏ phải được xóa. Nếu quét lỗi thì không giữ quyền chốt của thẻ trước.
+Tiếp      Quét lại đúng A, chờ có tên rồi thêm lại sách.
+
+Câu 17   ·   Quét lặp với hai bản cùng đầu có khác nhau không?   [B05 · 06:09–06:45]
+Thử       Thử 0003 hai lần, sau đó 0003 với 0004 rồi chốt.
+Đáp       Trùng một mã không thêm dòng. Hai mã khác nhau vẫn bị từ chối khi chúng cùng đầu sách trên một phiếu.
+Tiếp      Bỏ 0004. Không dùng 0003 cùng 0005 khi muốn chứng minh lỗi tại chỗ.
+
+Câu 18   ·   Tách thành hai phiếu có mượn được hai bản cùng đầu không?   [B08 · 07:54–08:24]
+Thử       Sau khi A đã mượn 0003, lấy QR mới và thử mượn 0004 riêng.
+Đáp       Quầy đối chiếu cả những cuốn A đang giữ. Chia ra lượt khác vẫn bị chặn.
+Tiếp      Kiểm tra A chưa bị tăng số cuốn, dọn giỏ.
+
+Câu 19   ·   Cuốn tại chỗ được ghi Sẵn sàng sao không cho mang về?   [B06 · 06:45–07:18]
+Thử       So 0005 với 0003, rồi dùng 0005 riêng hoặc với 0006 khác đầu.
+Đáp       Tình trạng vật lý và loại lưu thông là hai điều kiện khác nhau. Sách có thể ở kệ và chỉ phục vụ tại chỗ.
+Tiếp      Dọn giỏ, dùng 0003 với 0006 cho ca thành công.
+
+Câu 20   ·   Giỏ có một cuốn tốt, một cuốn đang mượn thì có trừ cuốn tốt không?   [B06 · 06:45–07:18]
+Thử       Thử 0006 với 0001 của người khác. Kiểm tra lịch sử, kho, số lượt mượn trước và sau.
+Đáp       Cả lượt phải dừng. Em kiểm tra cuốn hợp lệ vẫn còn và không có dòng mượn mới.
+Tiếp      Bỏ mã lỗi. Không nhầm việc thêm vào giỏ với hoàn tất cho mượn.
+
+Câu 21   ·   Hai quầy cùng muốn giao đúng một cuốn thì sao?   [B07 · 07:18–07:54]
+Thử       Nhánh riêng sau khi đã dọn phiếu. Dùng hai bạn đọc sạch, cùng một mã rảnh ở hai cửa sổ thủ thư. Chốt sát nhau rồi tìm mã ở cả hai.
+Đáp       Kết quả cần kiểm tra là tối đa một phiếu mở cho cuốn đó. Bên còn lại phải làm mới và chọn bản khác. Nếu có hai phiếu, em ghi nhận lỗi.
+Tiếp      Không khẳng định đã thử đồng thời nếu mới bấm lần lượt. Trả cuốn ở đúng phiếu thắng.
+
+Câu 22   ·   Đang giữ một cuốn, giỏ hai cuốn, hạn mức hai thì sao?   [D02 · 14:21–14:51]
+Thử       Đặt hạn mức tạm 2. Thử khi còn 0006 và giỏ gồm 0003, DEMO-A1.
+Đáp       Tổng dự kiến là ba. Bỏ một khỏi giỏ thì vừa đủ hai. Em đối chiếu cả khi đã mượn đủ.
+Tiếp      Trả hạn mức về 5 trước bài nợ.
+
+Câu 23   ·   Tra cuốn A nhưng sửa ô thành B rồi xác nhận thì sao?   [D01 · 13:48–14:21]
+Thử       Kiểm tra 0003 rồi sửa ô thành 0006, quan sát thẻ thông tin cũ.
+Đáp       Phải kiểm tra lại mã mới. Không được dùng dữ liệu lần tra trước để trả nhầm sách.
+Tiếp      Nhập lại 0003, kiểm tra đúng người rồi xác nhận.
+
+Câu 24   ·   Trả lại lần hai hoặc hai người cùng trả một cuốn?   [D01 · 13:48–14:21]
+Thử       Mở sẵn cùng phiếu ở hai quầy. Quầy đầu nhận, quầy sau thử xác nhận hoặc quét lại.
+Đáp       Sau lần đầu, không còn phiếu mở tương ứng. Số bản khả dụng và khoản phạt không được tăng lần hai.
+Tiếp      Tra lịch sử theo mã và kiểm tra số dòng phạt.
+
+Câu 25   ·   Thay tỷ lệ hỏng sau khi quầy đã xem mức phạt thì sao?   [D03 · 14:51–15:24]
+Thử       Nhánh riêng trước khi xác nhận hỏng. Xem dự kiến 50%, đổi thành 60% ở cửa sổ quản trị trên bản thử. Chốt bằng màn hình cũ.
+Đáp       Nếu số tiền đã đổi, quầy phải yêu cầu kiểm tra lại thay vì ghi mức khác với mức vừa cho xem.
+Tiếp      Đưa tỷ lệ về 50%, tải lại quầy, tra lại cuốn rồi mới nhận trả theo luồng chính.
+
+Câu 26   ·   Nợ đúng 50.000 và vượt đúng một đồng thì sao?   [D04 · 15:24–16:00]
+Thử       Ở D03 đang nợ 50.000, thử đổi trần 50.000 thành 49.999 rồi quét mã mới. Không cần tạo khoản lẻ.
+Đáp       Đúng ngưỡng thì điều kiện nợ đạt. Cao hơn trần một đồng thì bị chặn. Vẫn phải thỏa các điều kiện còn lại.
+Tiếp      Khôi phục trần 50.000, làm mới và quét lại. Nếu bộ nhập không nhận số lẻ, dùng hai mức ở D04.
+
+Câu 27   ·   Đặt trần nợ 0 thì có bị hiểu là dùng mặc định không?   [D04 · 15:24–16:00]
+Thử       Trên bản tập còn nợ 50.000 đ, đặt trần 0, lưu, tải lại, quét mới thẻ A.
+Đáp       Trần 0 nghĩa là chỉ cần đang nợ số dương đã vượt. Khi hết nợ và đạt điều kiện khác mới được mượn.
+Tiếp      Đưa trần về giá trị cũ, kiểm tra màn hình đã nhận số mới.
+
+Câu 28   ·   Sách vừa trễ vừa hỏng hoặc mất thì sao?   [D03 · 14:51–15:24]
+Thử       Dùng ví dụ tính tay, cuốn 100.000 đ trễ 2 ngày tính phí rồi trả hỏng 50%.
+Đáp       Trễ 10.000 đ cộng hỏng 50.000 đ thành 60.000 đ. Nếu là mất 100% thì tổng 110.000 đ. Em chỉ cộng một loại tình trạng với khoản trễ đã chốt.
+Tiếp      Nói rõ đây là ví dụ tính, không ghi cả mất và hỏng cho cùng một lần trả.
+
+Câu 29   ·   Hai thủ thư cùng bấm thu hay thu nhầm thì sao?   [D05 · 16:00–16:36]
+Thử       Ở hai tab cùng mở khoản DEMO-A1 chưa thu. Đối chiếu sau khi thu, thử thao tác cũ. Sau đó thử hoàn tác đúng khoản.
+Đáp       Một khoản không được thu hai lần. Chưa thu tiền đưa khoản đã thu về chưa thu và cập nhật lại dư nợ, có dấu vết trong nhật ký.
+Tiếp      Thu lại đúng dòng, tránh chọn nhầm một khoản cũ trùng số tiền.
+
+Câu 30   ·   Mở VietQR có tự hết nợ không? Có tiền thật không?   [D06 · 16:36–17:09]
+Thử       Mở rồi đóng. Bấm Làm mới. Sau đó mới dùng xác nhận thử.
+Đáp       Dạ không. Đây là VietQR mô phỏng để minh họa trạng thái thanh toán, chưa xác nhận nhận tiền từ ngân hàng.
+Tiếp      Không chuyển tiền thật. Kiểm tra cả quầy lẫn tài khoản bạn đọc.
+
+Câu 31   ·   Tìm lại cuốn đã báo mất có tự cho mượn hoặc xóa phạt không?   [D07 · 17:09–17:36]
+Thử       Trong kho chuyển Mất sách sang Sẵn sàng, quan sát bước kiểm tra thực tế.
+Đáp       Thủ thư xác nhận tình trạng trước khi cho lưu thông. Khoản đã ghi cần đối chiếu riêng. Đổi trạng thái kho không tự hoàn tiền.
+Tiếp      Xem lại số trên kệ và lịch sử phí.
+
+Câu 32   ·   Lưu vào tủ có giữ mất một bản cho người khác không?   [A06 · 02:24–02:54]
+Thử       So số còn trước và sau khi lưu ở A. Dùng B xem danh mục và tủ riêng.
+Đáp       Đây là danh sách cá nhân và ghi chú. Tồn kho chỉ thay đổi theo nghiệp vụ bản sao hoặc cho mượn, nhận trả.
+Tiếp      Chỉ thử xóa mục phụ, tránh mất ghi chú chính.
+
+Câu 33   ·   Nếu đề cương nhắc sách chưa có thì AI có tự thêm vào kho không?   [A07 · 02:54–03:33]
+Thử       Xem Chưa khớp và một đề cương khác. Tìm lại ISBN ở Kho sách.
+Đáp       Kết quả phân tích gợi ý tài liệu hiện có hoặc liên quan. Nhắc đến tên một sách không tạo ra bản vật lý hay đơn mua.
+Tiếp      Mở lại IT301. Vào chi tiết để kiểm tra tồn mới nhất.
+
+Câu 34   ·   AI làm gì từ lúc nhận PDF đến lúc trả lời?   [E04 · 19:21–19:57]
+Thử       Nêu 4 bước, rồi bấm trích dẫn về PDF 7.
+Đáp       Tách chữ theo trang và chia đoạn. Tìm đoạn liên quan trong phạm vi được phép. Tạo câu trả lời dựa trên đoạn đó. Kiểm tra căn cứ, giữ số trang cho người dùng xác minh. Cách này thường gọi là RAG.
+Tiếp      Không nói nhóm huấn luyện một mô hình mới trên mọi PDF hoặc khẳng định mọi dữ liệu luôn ở máy.
+
+Câu 35   ·   Tại sao AI ghi trang 7 mà dưới sách in số 1?   [E04 · 19:21–19:57]
+Thử       Mở PDF 7, chỉ số in và sáu trang đầu.
+Đáp       Ứng dụng dùng vị trí trong tệp để nhảy chính xác. Giáo trình mẫu đánh số phần mở đầu riêng.
+Tiếp      Đối chiếu nguyên văn thay vì chỉ nhìn số trang.
+
+Câu 36   ·   Em hỏi sai con số, AI có hùa theo không?   [E05 · 19:57–20:30]
+Thử       Ở trang 8 hỏi “Có đúng 100–1000 ms?” rồi kiểm câu gốc.
+Đáp       Nguồn ghi 10–100 ms. AI nên sửa tiền đề hoặc báo chưa đủ căn cứ. Nếu nhắc lại số sai thì em ghi lỗi và gửi phản hồi.
+Tiếp      Chọn mức giải thích phù hợp, không lấy điểm tin cậy làm bằng chứng.
+
+Câu 37   ·   Có từ CPU sao lại không trả lời giá CPU?   [E06 · 20:30–21:09]
+Thử       So câu về PCB và câu về giá. Mở đoạn nguồn.
+Đáp       Tài liệu có nhắc CPU trong nội dung lập lịch nhưng không có bảng giá. Trùng từ chưa đủ chứng minh câu trả lời.
+Tiếp      Thử thêm nấu phở và câu Coffman ở trang 10 để phân biệt thiếu nguồn với hỏng dịch vụ.
+
+Câu 38   ·   Chỉ hỏi chương 1 mà câu trả lời ở chương 3 thì sao?   [E06 · 20:30–21:09]
+Thử       Hỏi Belady khi giới hạn chương đầu, sau đó mở phạm vi toàn sách và hỏi lại.
+Đáp       Chỉ dùng phần đã chọn. Khi mở rộng, em kiểm chứng bằng đoạn FIFO và Belady ở PDF 12.
+Tiếp      Nếu chương đầu vẫn dẫn chương 3, giữ hình và báo lỗi.
+
+Câu 39   ·   Mất mạng, hết lượt Gemini hoặc AI chậm thì sao?   [E07 · 21:09–21:42]
+Thử       Nhìn nhãn nguồn thật, chuyển sang lịch sử có nguồn hoặc mở trực tiếp PDF.
+Đáp       Nếu dịch vụ trực tuyến bận, một số tác vụ có thể dùng xử lý cục bộ hoặc báo chưa đủ dữ liệu. Em nói đúng nguồn hiện ra. Mượn trả vẫn cần máy chủ thư viện hoạt động.
+Tiếp      Không tắt cả máy chủ để thử mất kết nối AI. Không chiếu khóa API. Không gọi kết quả lưu trước là kết quả trực tuyến vừa sinh.
+
+Câu 40   ·   Phản hồi sai có làm mô hình tự học ngay không?   [E08 · 21:42–22:12]
+Thử       Mở biểu tượng phản hồi và chọn đúng lý do.
+Đáp       Phản hồi ghi lại vấn đề để kiểm tra. Không có căn cứ để nói một lần bấm sẽ huấn luyện lại mô hình.
+Tiếp      Bấm Báo lỗi nếu cần thư viện xử lý một trang tài liệu cụ thể.
+
+Câu 41   ·   Xin 10 câu mà nhận ít hơn, hoặc nộp thiếu đáp án thì sao?   [E10 · 22:48–23:27]
+Thử       Dùng phạm vi ngắn, so số câu thật và số yêu cầu. Bỏ trống một câu rồi bấm nộp.
+Đáp       Chỉ tạo số câu có đủ căn cứ. Thiếu lựa chọn thì cần trả lời đủ trước khi chấm. Điểm phải theo số câu thực nhận.
+Tiếp      Sau đó nộp đủ, cố tình sai một câu và xem trang giải thích.
+
+Câu 42   ·   Vì sao không thấy trắc nghiệm theo hỏi đáp?   [E10 · 22:48–23:27]
+Thử       Tài khoản chưa có câu trả lời hợp lệ chỉ có phạm vi sách hoặc chương. Hỏi về PCB đến khi có trích dẫn rồi mở lại.
+Đáp       Phạm vi hội thoại cần ít nhất một câu được trả lời dựa vào sách và có nguồn. Toàn câu từ chối thì chưa đủ.
+Tiếp      Không xóa hội thoại trước phần ôn.
+
+Câu 43   ·   AI có đổi chéo số của hai tài liệu không?   [F01 · 23:57–24:36]
+Thử       Mở từng trích dẫn trang 1. Đọc tên và phiên bản cùng thông số.
+Đáp       Alpha v1 là 32 MB, Beta là 64 MB. Sau khi thay Alpha bằng v2, số mới là 48 MB. Em phải xem đúng phiên bản trước khi đánh giá.
+Tiếp      Nếu chỉ chọn được Alpha v2, thay mốc kỳ vọng tương ứng. Không ép ra số cũ.
+
+Câu 44   ·   Ảnh có chữ tại sao AI không đọc được?   [F02 · 24:36–25:09]
+Thử       Mở Scan.pdf và Alpha.pdf cạnh nhau. Thử bôi chọn cùng đoạn.
+Đáp       Scan chỉ có hình. Khi không trích được chữ, hệ thống chỉ cho đọc và báo cần nhận dạng ký tự. Thử lập chỉ mục lại chưa chắc giải quyết được.
+Tiếp      Dùng Alpha có lớp chữ hoặc bản đã được nhận dạng đúng.
+
+Câu 45   ·   Gửi đường dẫn tài liệu riêng cho bạn khác thì sao?   [E02 · 18:15–18:45]
+Thử       Đăng nhập B độc lập rồi dán liên kết của A.
+Đáp       B không có quyền đọc tệp riêng của A. Kiểm tra cả lúc tìm kiếm và khi mở đường dẫn.
+Tiếp      Dùng B là bạn đọc thông thường. Không lấy tài khoản quản trị làm đối chứng.
+
+Câu 46   ·   Thu hồi khi người học vẫn đang mở tài liệu có ngăn được không?   [F03 · 25:09–25:48]
+Thử       Thu hồi Beta. Trong tab của A, tải lại hoặc gửi câu hỏi mới rồi kiểm tra.
+Đáp       Yêu cầu mới phải bị từ chối khi không còn quyền. Nội dung đã hiện trên máy có thể còn nhìn thấy. Trình đọc không bảo đảm ngăn mọi cách sao chép.
+Tiếp      Mở lại quyền, bỏ giới hạn thời gian và vai trò, truy cập lại bằng A.
+
+Câu 47   ·   Hai người tải hai bản mới cùng lúc thì sao?   [F04 · 25:48–26:24]
+Thử       Mở sẵn bản gốc ở hai cửa sổ. Dùng hai nội dung thử khác nhau, phiên đầu cập nhật rồi thử phiên đã cũ.
+Đáp       Chỉ một phiên bản mới nhất được tạo từ bản gốc đó. Phiên đã cũ phải tải lại. Dùng tệp giống hệt nhau có thể chỉ kiểm tra được lỗi trùng tệp.
+Tiếp      Xem danh sách phiên bản, kiểm lại tên và nội dung mới nhất.
+
+Câu 48   ·   Gửi lại nhiều đánh giá hay báo lỗi xong tài liệu có tự biến mất không?   [F05 · 26:24–26:54]
+Thử       Sửa sao, xem số dòng. Gửi phiếu thử rồi mở lại tài liệu.
+Đáp       Mỗi bạn đọc cập nhật đánh giá của mình trên cùng mục. Phiếu hỗ trợ chuyển cho người phụ trách xử lý. Báo lỗi không tự thu hồi tài liệu.
+Tiếp      Dùng B kiểm tra ẩn và hiện lại. Kết thúc phiếu bằng phản hồi.
+
+Câu 49   ·   Đã xử lý rồi có kéo ngược về Mới không?   [F06 · 26:54–27:27]
+Thử       Mở Chi tiết phiếu đã xử lý, nhìn lựa chọn trạng thái.
+Đáp       Luồng thử đi từ Mới qua Đang xử lý tới Đã xử lý. Có thể giải quyết ngay từ Mới, nhưng không chuyển ngược từ Đã xử lý về Mới.
+Tiếp      Kiểm tra A đã thấy phản hồi.
+
+Câu 50   ·   Bạn đọc có mở màn hình quản trị bằng đường dẫn không?   [G01 · 27:27–28:03]
+Thử       Sao chép đường dẫn Chính sách từ quản trị viên rồi mở ở B trên bản thử.
+Đáp       Tài khoản bạn đọc không được xem hoặc cập nhật chính sách. Em chỉ kết luận những gì đã thử, không xem việc ẩn menu là đủ bằng chứng.
+Tiếp      Quay lại Kho sách, xác nhận cấu hình gốc vẫn nguyên.
+
+Câu 51   ·   Đề xuất mua là AI mua tự động à?   [G02 · 28:03–28:36]
+Thử       Mở bảng Đề xuất mua, trỏ Tồn kho, Lượt mượn và Căn cứ.
+Đáp       Đây là căn cứ để thư viện xem xét mua bổ sung. Quyết định nhập thêm thuộc người phụ trách. Không có giao dịch mua tự động ở bước này.
+Tiếp      Nếu bảng trống, bỏ bộ lọc rồi giải thích theo số liệu thực.
+
+Câu 52   ·   Trông số dư đã về 0, còn xem ai sửa được không?   [G04 · 29:06–29:36]
+Thử       Lọc Thu phạt tiền mặt và Hoàn tác thu phạt, so với giờ thao tác.
+Đáp       Số dư biểu thị tình trạng hiện tại, còn nhật ký cho biết các thao tác đã xảy ra. Tổng nợ toàn thư viện còn gồm các người đọc khác.
+Tiếp      Phóng đúng dòng và che định danh trước khi quay.

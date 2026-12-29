@@ -1,0 +1,141 @@
+LƯỢT DỰNG RIÊNG   /   C    KHI THẦY YÊU CẦU LÙI LỊCH
+
+Chỉ xuất chương C theo kịch bản bên dưới. Đây là phần 09:15–13:48 của phim tổng. Tính giây 0 tại đầu chương. Nếu chỉ tạo được từng đoạn ngắn, chia theo các dòng “Nói”, giữ mạch nối và cùng giao diện. Không dựng thêm mở đầu hoặc kết thúc.
+
+Đầu chương A đang giữ 0003 đã gia hạn và 0006 chưa gia hạn. 0009 còn trên kệ. C03–C08 chuyển sang kết quả thử riêng.
+
+HÃY DỰNG VIDEO TẬP BẢO VỆ SMARTLIB AI THEO KỊCH BẢN DƯỚI ĐÂY
+Môn Công nghệ phần mềm mới · Dành cho nhóm sinh viên luyện thao tác và đối đáp với giảng viên
+
+ĐẦU RA MONG MUỐN
+Dùng tiếng Việt, chỉ xuất các cảnh trong chương C dưới đây. Quay màn hình thật hoặc dựng từ các đoạn quay thật tôi cung cấp. Người xem cần biết bấm ở đâu, nhập gì, nhìn đâu để biết đúng hay sai và làm sao quay lại luồng chính. Đọc lời thoại theo thứ tự bằng giọng sinh viên thuyết trình, xưng “em” với “thầy”. Chèn những câu chất vấn bằng giọng thứ hai hoặc thẻ chữ. Không đọc mã cảnh, chỉ dẫn dựng, mật khẩu hay chuỗi QR.
+
+CÁCH DỰNG
+• Tỷ lệ 16:9, ưu tiên 1080p, 30 hình/giây. Chữ và tiếng Việt có dấu. Dùng phụ đề tối đa hai dòng ở vùng trống. Không nhạc nền. Giữ vị trí cửa sổ ổn định. Đặt nhãn vai trò tại góc trên, phóng đúng vùng thay đổi và dừng 2 giây ở mã phiếu, hạn, số tiền, thông báo từ chối hoặc câu nguồn.
+• Mỗi ca thử đi theo thứ tự điều kiện ban đầu → thao tác → phản hồi → tải lại và kiểm tra dữ liệu → cách tiếp tục. Dùng nhãn “Kết quả thực tế”, “Bị chặn đúng quy định”, “Cần xác nhận quy định” hoặc “Lỗi đã tái hiện” tùy bằng chứng. Một thông báo đỏ có thể là hành vi đúng. Chỉ dùng dấu đạt sau khi kiểm tra kết quả thật.
+• Có thể rút ngắn lúc gõ và chờ máy, ghi “Đã rút ngắn thời gian chờ”. Không bỏ thao tác xác nhận, nguyên nhân lỗi, số liệu trước và sau. Cắt đúng điểm chuyển vai, giữ cùng tài khoản và mã cuốn. Khi cần, ghép hai màn hình thật cạnh nhau. Chỉnh câu thoại và phụ đề cho khớp những gì quay được.
+• Nếu không xuất được một video dài, hãy dựng từng chương A đến G thành các phần nối tiếp. Nếu một lần chỉ xử lý được đoạn ngắn, tách theo từng câu thoại trong đúng cảnh. Nếu chưa có quyền truy cập màn hình hay video, hãy trả danh sách cảnh cần quay và lời đọc tương ứng, hoặc làm bản ôn bằng thẻ chữ gắn nhãn “Minh họa”. Đừng tự vẽ giao diện, tự đặt kết quả hoặc nói đã quay khi chưa có hình.
+• Nếu có tệp 02-Loi-thoai.srt, đó là phụ đề theo mốc toàn phim. Nếu chỉ có văn bản này, dùng dòng “Nói” làm lời đọc. Không tái sử dụng hình sai nghiệp vụ từ video cũ. Bản hiện hành có ba vai trò đăng nhập và một trạng thái khách. Không thêm đặt chỗ tự học, giữ chỗ sách, hàng đợi, giảng viên riêng, điểm uy tín, ví hay thanh toán ngân hàng thật.
+• Bản quay phục vụ luyện tập. Chỉ dùng tài khoản và dữ liệu giả trên môi trường tập riêng, không tự thao tác hệ thống đang dùng, không đổi đồng hồ máy, không chỉnh mã nguồn. Che mặt người, thông tin đăng nhập, email, IP và mã QR còn hạn. Không đưa tệp cấu hình, khóa API, lịch sử thật hay dữ liệu người dùng vào video.
+
+CHUẨN BỊ TRƯỚC KHI BẤM QUAY
+1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Tài khoản Dùng thử cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng ký ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.
+2. Ở bản tập, kiểm tra A hoạt động, thẻ còn hạn, không mượn, không nợ. Nếu khác thì dùng một bạn đọc thử sạch và thay tên gọi A trong toàn bộ video. Bộ số chuẩn để tập là 5 cuốn, 14 ngày, 2 lần gia hạn, mở 07:30, đóng 20:30, nghỉ Chủ nhật, 5.000 đ mỗi ngày mở trễ, trần trễ 100% giá bìa, hỏng 50%, mất 100%, trần dư nợ 50.000 đ. Chụp ảnh cấu hình gốc trước khi thay. Mục C03–C08 dùng chính sách tạm khác ghi trên hình.
+3. Tìm mã đầy đủ trong kho trước khi quay. Bốn số cuối trong kịch bản là cách gọi tắt. Không nhập riêng phần đuôi vào ô lập phiếu. Nếu bản mẫu đã đổi, thay bằng cuốn tương đương và giữ đúng quan hệ cùng đầu hay khác đầu.
+   • BC-2026-0001 và 0002 thuộc giáo trình Hệ Điều Hành, ISBN 9786040001016, đang được mượn hết. Bản PDF mẫu 12 trang.
+   • BC-2026-0003 và BC-2026-0004 cùng đầu Operating System Concepts, ISBN 9780133591620. BC-2026-0005 cùng đầu nhưng chỉ đọc tại chỗ.
+   • BC-2026-0006 là Modern Operating Systems. BC-2026-0009 là một đầu Kiến trúc Máy tính khác. Hai mã này và 0003, 0004 cần còn sẵn sàng.
+   • DEMO-A1, A2, A3 thuộc đầu tự tạo trong B03. A2, A3 chỉ là ký hiệu, phải chép hai mã thật sau khi sinh, cùng giá 100.000 đ mỗi bản. A1 và A2 được mang về. A3 ở tại chỗ.
+4. Chuẩn bị các tệp trong thư mục Mau đi kèm. Alpha.pdf và Beta.pdf dùng trước Alpha-v2.pdf. Rieng.pdf do A tải lên. Scan.pdf chỉ chứa ảnh. Minh-hoa.png là ảnh Alpha v1 dùng cho phiếu hỗ trợ. Nếu chỉ có văn bản, dùng các tệp tương đương do nhóm tự tạo, mỗi tệp có lớp chữ ghi thông số đúng như mô tả. Dùng tệp syllabus_it301_operating_systems.txt và syllabus_mk205_demand_gap.txt trong bộ mẫu hoặc backend/seeds/samples của dự án.
+5. Kiểm tra máy chiếu, chuột, cỡ chữ, thông báo riêng tư, chế độ mạng và tài liệu AI Sẵn sàng. Chuẩn bị PNG QR đã hết hạn. Lấy QR mới ngay trước từng lần chốt, không lấy sẵn từ đầu buổi. Dùng Tải ảnh QR / Dán mã nếu camera không tiện. Quay thử một câu có trích dẫn và một câu thiếu nguồn trước buổi trình bày. Hạn chế gửi lặp khi dịch vụ bận.
+6. Nếu cần tư liệu C03–C08, dùng kết quả thực đã kèm hoặc quay bài riêng có trong dự án. Bài gọi các hàm mượn, trả, gia hạn, nhắc hạn và tính phạt trên cơ sở dữ liệu tạm. Không dựng nút đổi ngày trên web. Các ngày cố định là năm 2027, múi giờ Việt Nam. Có thể dùng thẻ chữ trình bày số đo, ghi rõ “Kết quả thử nghiệp vụ trên dữ liệu tạm”. C07 dùng bốn ảnh chụp giao diện thật ở thư mục Anh-C07. C08 vẫn là câu hỏi về quy định mở quầy ngày nghỉ.
+7. Chỉ ghi nhận thao tác thật. Nếu dữ liệu thực tế khác dự kiến, giữ cảnh, nói rõ điểm lệch và chuyển sang cuốn hoặc tài liệu dự phòng đã chuẩn bị. Sau mỗi nhánh thay chính sách, quyền đọc hoặc trạng thái tài khoản, trả lại đúng giá trị ban đầu. Bài tập vẫn tạo lịch sử và nhật ký nên hãy dùng bộ dữ liệu luyện riêng mới cho lần quay tiếp theo.
+
+ĐOẠN DÁN Ở A07
+Mã môn học IT301
+Tên môn học Hệ điều hành và Kiến trúc máy tính
+Tuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.
+Tuần 2. Lập lịch CPU, Round-Robin và deadlock.
+Tài liệu tham khảo
+1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)
+2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)
+
+
+KHI THẦY YÊU CẦU LÙI LỊCH  /  C
+
+C01  ·  09:15–09:45  ·  Quản trị viên  /  Thử cấu hình lịch vô lý
+Hình    Giữ nguyên hai dòng trong phiếu đang mở. Chính sách Hệ thống → thử giờ mở 18:00, đóng 17:00 → Lưu. Tải lại. Thử chọn nghỉ cả bảy ngày → lưu rồi tải lại. Thử thời hạn 0 ngày rồi trả về giá trị đúng. Chỉ thao tác tại bản tập.
+Kiểm    Giờ sai thứ tự và tuần không có ngày mở phải bị từ chối. Thời hạn mượn tối thiểu một ngày, riêng số lần gia hạn có thể bằng 0. Chỉ tiếp tục sau khi đối chiếu cấu hình đã lưu.
+Nói     Nếu thầy cho thư viện đóng cửa trước giờ mở thì hệ thống xử lý thế nào?
+Nói     Em thử lưu và tải lại để kiểm tra. Thư viện cũng phải có ít nhất một ngày mở trong tuần.
+Nói     Thời hạn mượn phải dương, còn số lần gia hạn có thể đặt bằng không nếu thư viện không cho gia hạn.
+
+C02  ·  09:45–10:30  ·  Quản trị viên → Thủ thư  /  Thay lịch trước khi mượn ngay trên giao diện
+Hình    Chụp hạn 0003 và 0006. Gọi ngày máy chủ hôm nay là T. Đặt kỳ mượn 1 ngày, giữ giờ đóng mặc định, thêm ngày T+1 vào danh sách nghỉ theo YYYY-MM-DD, tên “Nghỉ tập demo”, lưu và tải lại. Nếu đã nghỉ, chọn một ngày đích vốn mở và đặt số ngày mượn tương ứng. Làm mới quầy, quét A, mượn riêng 0009. Mở ba dòng bên A.
+Kiểm    Tính nháp theo ngày lịch, nếu hạn trúng ngày nghỉ thì tiến đến ngày mở tiếp theo và lấy giờ đóng. Hạn hai dòng cũ chưa gia hạn lại phải giữ nguyên. Trả 0009 ở tình trạng Tốt. Xóa đúng mục vừa thêm, phục hồi kỳ mượn và lưu, xác nhận cả hai bên. Không sửa giờ Windows.
+Nói     Thưa thầy, em thay lịch nghỉ trước khi tạo một phiếu mới để thầy thấy cách tính hạn.
+Nói     Nếu mượn một ngày thì hạn ban đầu là ngày mai. Em vừa khai báo ngày đó nghỉ.
+Nói     Hạn phải dời qua các ngày đóng cửa liên tiếp. Hai cuốn đang mượn từ trước vẫn giữ hạn đã ghi.
+Nói     Em trả cuốn thử và đưa chính sách về như cũ trước khi tiếp tục.
+
+C03  ·  10:30–11:03  ·  Thầy hỏi → Nhóm trả lời  /  Lùi ngày ngay trước lúc mượn được không?
+Hình    Dừng ở Cho mượn và Nhận trả, chỉ rõ hai màn hình không có ô nhập ngày giao dịch. Cắt sang cửa sổ kết quả 04-thu-lich.cjs với nhãn “Thử nghiệp vụ riêng • giờ Việt Nam • dữ liệu tạm”. So hai dòng mượn 07/01 và 08/01/2027. Không dựng màn hình chọn ngày.
+Kiểm    Chính sách thử riêng kéo dài 1 ngày, đóng 17:00, nghỉ thứ Bảy 09/01 theo khai báo và nghỉ Chủ nhật 10/01. Mượn 07/01 → hạn 08/01. Mượn 08/01 → hạn 11/01. Gia hạn sớm cuốn thứ hai → 12/01. Không dùng con số của bài riêng để mô tả phiếu trên web.
+Nói     Thầy hỏi “Em lùi lịch một ngày rồi cho mượn thử xem?”
+Nói     Dạ, quầy lấy giờ từ máy chủ. Nếu chỉ đổi giờ ở máy người đọc thì không chọn lại được ngày mượn.
+Nói     Em dùng cùng nghiệp vụ trên dữ liệu tạm. Mượn thứ Năm thì hạn thứ Sáu, mượn thứ Sáu lại vướng hai ngày nghỉ.
+Nói     Nếu máy chạy trình duyệt cũng chạy máy chủ, đổi giờ máy sẽ ảnh hưởng cả hai nên em tách riêng phép thử.
+
+C04  ·  11:03–11:36  ·  Kiểm thử riêng  /  Trễ một phút có phạt một ngày?
+Hình    Phóng dòng 2 của kết quả thử lịch. Phiếu mới mượn 09:00 ngày 07/01, hạn 17:00 ngày 08/01. Chỉ số lần nhắc 1 rồi 0. Dừng hình tại 17:00 và 17:01 sau khi chạy tác vụ kiểm tra, cho thấy BORROWED rồi OVERDUE cùng 0 đ.
+Kiểm    Nêu rõ tác vụ nhắc trong 24 giờ tới và tác vụ đánh dấu quá hạn được gọi chủ động trong phép thử. Bản chạy bình thường quét định kỳ, không hứa màn hình tự đổi ngay từng giây. Dấu nhắc được đặt lại khi gia hạn.
+Nói     Em thử quét nhắc hạn hai lần trong cùng kỳ. Lần đầu có một thông báo, lần sau không nhắc trùng.
+Nói     Đúng năm giờ chiều, cuốn này vẫn trong hạn. Sau một phút, lần kiểm tra tiếp theo ghi quá hạn.
+Nói     Tiền trễ vẫn bằng không vì chưa sang ngày mở cửa kế tiếp. Trạng thái quá hạn và tiền phạt là hai việc khác nhau.
+
+C05  ·  11:36–12:09  ·  Kiểm thử riêng → Thủ thư  /  Qua ngày nghỉ, có cộng dồn hoặc thu hai lần?
+Hình    Phóng dòng 3. Tô lần lượt 09 nghỉ lễ, 10 Chủ nhật, 11 và 12 mở cửa. Dừng số 10.000 đ. Cho thấy lỗi thu sớm, gia hạn quá hạn và số chốt khi trả. Nếu kho tập có dòng đang cộng dồn, cắt sang Thu phạt → Nhận trả trước và bên bạn đọc → Trả sách để chốt phạt.
+Kiểm    Không gắn phiếu ở cửa sổ thử cho tài khoản web. 2 × 5.000 = 10.000 đ, quét hai lần vẫn một khoản. Không cho mượn mới khi còn sách quá hạn dù nợ nhỏ. Trả xong kiểm tra nợ trước khi mượn tiếp.
+Nói     Hạn là thứ Sáu. Thứ Bảy nghỉ, Chủ nhật đóng cửa, nên đến thứ Ba chỉ tính thứ Hai và thứ Ba.
+Nói     Mỗi ngày năm nghìn, tổng là mười nghìn. Em chạy lại vẫn chỉ có một khoản.
+Nói     Khi sách chưa trả thì tiền còn thay đổi. Quầy phải nhận lại sách để chốt tiền trước khi thu.
+
+C06  ·  12:09–12:39  ·  Kiểm thử riêng  /  Chạm trần tiền trễ và chuyển mất
+Hình    Dùng dòng 4, một cuốn khác cùng hạn 08/01 lúc 17:00. Phóng 07/02 lúc 16:59 và 17:00. Đặt cạnh nhau giá sách 100.000 đ, trần trễ 20%, mất 100%. Gạch dưới OVERDUE, LOST và tổng hai khoản.
+Kiểm    Lúc 16:59 đã có 24 ngày mở tính trễ, tiền trễ bị chặn ở 20.000 đ. Đủ 30 × 24 giờ kể từ hạn, lần quét chuyển mất, đền 100.000 đ. Tổng 120.000 đ. Không đếm 30 ngày làm việc, không áp trần trễ lên toàn hóa đơn.
+Nói     Nếu để lâu, tiền trễ có tăng mãi không? Với trần hai mươi phần trăm, cuốn này chỉ chịu hai mươi nghìn tiền trễ.
+Nói     Khi đủ ba mươi ngày kể từ hạn, lần kiểm tra ghi nhận mất và phát sinh tiền đền riêng.
+Nói     Em cộng hai khoản được một trăm hai mươi nghìn đồng, kể cả khi chạy kiểm tra thêm lần nữa.
+
+C07  ·  12:39–13:15  ·  Thầy hỏi → Nhóm trả lời  /  Đã mượn rồi, lùi về hôm qua để trả hoặc gia hạn
+Hình    Mở mục 5 của bài thử lịch. Gắn nhãn “Giờ máy chủ giả lập • dữ liệu tạm”. Hai phiếu mượn lúc 09:00 ngày 08/01/2027. Lùi về 09:00 ngày 07/01. Dùng ảnh SmartLib-C07-1 và 2 trong thư mục Anh-C07 để chỉ hai cảnh báo. Sau đó đưa giờ thử đến 09:01 ngày 08/01. Dùng ảnh 3 và 4 để đối chiếu kết quả. Không đổi đồng hồ máy thật.
+Kiểm    Ở quầy, LAB-2027-004 vẫn đang mượn, chưa ghi ngày trả, không đổi tồn hay phát sinh phí. Ở tài khoản LAB5, LAB-2027-005 giữ hạn 11/01 lúc 17:00 và số lượt 0/2. Cả hai bị chặn kể cả khi đã mở màn hình trước khi lùi giờ. Khi giờ hợp lệ, bấm Kiểm tra ở quầy, Làm mới ở bạn đọc và thử lại. Bản 004 về kệ, bản 005 thành 1/2 và hạn 12/01 lúc 17:00.
+Nói     Thầy hỏi “Nếu mượn rồi mà cho máy chủ chạy về hôm qua thì sao?”
+Nói     Dạ, hệ thống chặn trả sách vì giờ máy chủ sớm hơn lúc mượn. Cuốn này vẫn đang được mượn.
+Nói     Phiếu thứ hai vẫn giữ hạn cũ và chưa mất lượt gia hạn nào.
+Nói     Em đưa giờ thử về sau lúc mượn. Giờ em trả được cuốn thứ nhất và gia hạn cuốn thứ hai đúng một lần.
+
+C08  ·  13:15–13:48  ·  Thầy hỏi → Nhóm trả lời  /  Thẻ hết hạn khác ngày thư viện nghỉ thế nào?
+Hình    Mở mục 6 trong kết quả riêng. Cùng một chính sách, lần đầu dùng thẻ hết hạn ngày 07/01 để mượn ngày 08/01. Lần sau là tài khoản khác còn hạn, mượn lúc 09:00 ngày nghỉ 09/01. Hiện hạn thực tế 11/01 lúc 17:00. Quay về phiên thủ thư, kiểm tra chính sách chính đã phục hồi.
+Kiểm    Thẻ hết hạn bị chặn khi mượn mới. Bản hiện tại vẫn cho lập phiếu ngày nghỉ nếu đủ các điều kiện khác. Chốt đây là điểm cần xin ý kiến, chưa tự thêm quy tắc khóa quầy hoặc hứa cấm mượn ngoài giờ.
+Nói     Thầy hỏi “Thư viện đã nghỉ thì có lập phiếu được không?”
+Nói     Dạ, em kiểm tra riêng hai điều kiện. Thẻ hết hạn bị chặn khi mượn mới.
+Nói     Với thẻ còn hạn, quầy vẫn lập được phiếu ngày nghỉ. Lịch đang dùng để tính hạn trả và ngày tính phạt.
+Nói     Em xin ý kiến thầy về việc có cần cấm luôn giao dịch tại quầy trong ngày nghỉ hay không.
+
+TƯ LIỆU THỬ LỊCH   /   KHÔNG ĐỌC ĐOẠN SAU
+SMARTLIB AI  |  THỬ LỊCH TRÊN DỮ LIỆU TẠM  |  GIỜ VIỆT NAM
+Mượn 1 ngày, đóng cửa 17 giờ. Nghỉ 09/01/2027 và các Chủ nhật.
+Giá 100.000 đ. Trễ 5.000 đ/ngày mở cửa, trần 20%. Mất đền 100%.
+
+1. Hạn rơi vào ngày nghỉ
+Mượn 09:00 08/01/2027 → hạn 17:00 11/01/2027
+Gia hạn ngay ngày mượn → hạn mới 17:00 12/01/2027
+
+2. Nhắc hạn, đúng hạn và trễ một phút
+Mượn 09:00 07/01/2027 → hạn 17:00 08/01/2027
+Số phiếu được nhắc khi quét hai lần cùng hạn: 1 rồi 0
+17:00 BORROWED → 17:01 OVERDUE · tiền trễ 0 đ
+
+3. Tính phạt, chặn thu sớm, chốt khi trả
+Ngày 12/01, quét hai lần → 1 khoản, 2 ngày mở cửa, 10.000 đ
+Thử thu sớm → Sách vẫn chưa được hoàn trả tại quầy. Vui lòng hoàn trả sách để chốt số ngày trễ hạn trước khi thanh toán phạt.
+Thử gia hạn → Sách đã quá hạn hoặc đã trả, không thể gia hạn
+Trả bình thường → RETURNED · chốt 10.000 đ
+
+4. Trần tiền trễ và mốc 30 ngày
+07/02 lúc 16:59 → OVERDUE · 24 ngày tính phạt · 20.000 đ
+07/02 lúc 17:00 → LOST · OVERDUE 20.000 đ + LOST 100.000 đ = 120.000 đ
+
+5. Lùi đồng hồ máy chủ giả lập trước ngày mượn
+Mượn 09:00 08/01/2027 → thử trả 09:00 07/01/2027
+Đã chặn trả trước thời điểm mượn. Phiếu và bản sách vẫn đang mượn, chưa ghi ngày trả hay tiền phạt.
+Đã chặn gia hạn ngày 07/01 cho phiếu 08/01 → 0 lượt, giữ hạn 17:00 11/01/2027
+Khôi phục giờ 09:01 08/01/2027 → phiếu thứ nhất đã trả, phiếu thứ hai gia hạn 1 lần đến 17:00 12/01/2027
+
+6. Thẻ hết hạn và một lượt mượn vào ngày thư viện nghỉ
+Thẻ hết hạn, thử mượn mới → Thẻ bạn đọc đã hết hạn từ 2027-01-07. Vui lòng gia hạn thẻ tại thư viện.
+Ngày nghỉ 09:00 09/01/2027 → vẫn lập phiếu, hạn 17:00 11/01/2027
+Quy tắc nghỉ dùng khi tính hạn và tiền trễ. Cần thống nhất riêng về việc khóa quầy.
+
+Đã dọn cơ sở dữ liệu tạm. Đồng hồ máy không thay đổi.

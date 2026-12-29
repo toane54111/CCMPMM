@@ -14,7 +14,7 @@ const { embedText, generateStructuredJson } = require('../../shared/services/aiP
 const { normalizeText, tokenize, hybridRankItems } = require('../../shared/services/vectorSearch.service');
 const { inferFacultyFromCategory, inferBookTypeFromTitle, VALID_BOOK_TYPES } = require('../../shared/utils/academicTaxonomy');
 const { getPolicy } = require('../../shared/utils/datePolicy');
-const { syncBookTitleCounts } = require('./m1.helpers');
+const { loanTimeError, syncBookTitleCounts } = require('./m1.helpers');
 
 function computeMissingFields(book = {}) {
   const missing = [];
@@ -698,6 +698,7 @@ async function lookupCopyByCode(rawCode) {
       ),
     },
     activeLoan: activeLoan || null,
+    returnDisabledReason: activeLoan ? loanTimeError(activeLoan, new Date(), 'trả sách')?.message || '' : '',
   };
 }
 

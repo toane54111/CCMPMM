@@ -2146,3 +2146,73 @@ test('[R16] A zero overdue rate clears unpaid accruals in both normal and automa
   assert.equal((await User.findById(b.user.id)).unpaidFineTotal, lost.amount);
   await setRate(5000);
 });
+
+test('[Clock] Refuse backdated returns without changing the loan, stock, fines or debt', async () => {
+  const { loan, copy, user } = await createReviewLoan('CLOCK-RETURN', 4);
+  const submit = conditionIn => demoRequest('librarian', 'post', '/loans/return-copy')
+    .send({ copyCode: copy.copyCode, loanItemId: loan.id, conditionIn });
+  const lookup = () => demoRequest('librarian', 'get', '/copies/by-code/' + copy.copyCode);
+  // A stale POS tab may still hold a valid preview when the server clock changes.
+  assert.equal((await lookup()).body.data.returnDisabledReason, '');
+  const future = new Date(Date.now() + 86400000);
+  await LoanItem.updateOne({ _id: loan.id }, { borrowedAt: future });
+  const readState = () => Promise.all([
+    LoanItem.findById(loan.id).lean(), BookCopy.findById(copy.id).lean(),
+    BookTitle.findById(copy.bookTitleId).lean(), User.findById(user.id).lean(),
+    FineLedger.find({ loanItemId: loan.id }).lean(), Notification.countDocuments({ userId: user.id }),
+  ]);
+  const before = await readState();
+  for (const condition of ['GOOD', 'DAMAGED', 'LOST']) {
+    const result = await submit(condition);
+    assert.equal(result.status, 409);
+    assert.equal(result.body.errorCode, 'LOAN_TIME_CONFLICT');
+    assert.match(result.body.message, /trước thời điểm mượn/);
+    assert.equal((await lookup()).body.data.returnDisabledReason, result.body.message);
+    assert.deepEqual(await readState(), before);
+  }
+  await LoanItem.updateOne({ _id: loan.id }, { borrowedAt: loan.borrowedAt });
+  assert.equal((await submit('GOOD')).status, 200);
+});
+
+test('[Clock] Refuse early renewals in the reader list and on submit without resetting reminders', async () => {
+  const { user, loan } = await createReviewLoan('CLOCK-RENEW', 4);
+  const token = await loginAs(user.email, 'Test@1234');
+  const list = async () => (await request(app).get('/api/v1/loans/my')
+    .set('Authorization', 'Bearer ' + token).expect(200)).body.data[0];
+  const renew = () => request(app).post('/api/v1/loans/items/' + loan.id + '/renew')
+    .set('Authorization', 'Bearer ' + token).send({});
+  assert.equal((await list()).canRenew, true);
+  await LoanItem.updateOne({ _id: loan.id }, {
+    borrowedAt: new Date(Date.now() + 60000), dueSoonReminderSentAt: new Date(),
+  });
+  const before = await LoanItem.findById(loan.id).lean();
+  const result = await renew();
+  assert.equal(result.status, 409);
+  assert.equal(result.body.errorCode, 'LOAN_TIME_CONFLICT');
+  const item = await list();
+  assert.equal(item.canRenew, false);
+  assert.equal(item.renewDisabledCode, 'LOAN_TIME_CONFLICT');
+  assert.match(item.renewDisabledReason, /trước thời điểm mượn/);
+  assert.equal(item.renewDisabledReason, result.body.message);
+  assert.deepEqual(await LoanItem.findById(loan.id).lean(), before);
+  await LoanItem.updateOne({ _id: loan.id }, { borrowedAt: loan.borrowedAt });
+  assert.equal((await list()).canRenew, true);
+  assert.equal((await renew()).status, 200);
+  assert.equal((await LoanItem.findById(loan.id)).renewalCount, 1);
+});
+
+test('[Clock] A one-millisecond rollback is blocked, equality is allowed for returns and renewals', async t => {
+  const { user, copy, loan } = await createReviewLoan('CLOCK-BOUNDARY', 4);
+  const service = require('../src/modules/m1-loans/m1.loans.service');
+  const renew = () => service.renewLoanItem(loan.id, user);
+  const giveBack = () => service.returnCopy(ctx.users.librarian, { copyCode: copy.copyCode, conditionIn: 'GOOD' });
+  t.mock.timers.enable({ apis: ['Date'], now: +loan.borrowedAt - 1 });
+  await assert.rejects(renew(), { errorCode: 'LOAN_TIME_CONFLICT' });
+  await assert.rejects(giveBack(), { errorCode: 'LOAN_TIME_CONFLICT' });
+  t.mock.timers.tick(1);
+  assert.equal((await renew()).renewalCount, 1);
+  await giveBack();
+  const returned = await LoanItem.findById(loan.id);
+  assert.equal(returned.status, 'RETURNED');
+  assert.equal(+returned.returnedAt, +loan.borrowedAt);
+});

@@ -251,7 +251,7 @@ export default function LibrarianPosPage() {
   };
 
   const handleConfirmReturn = async () => {
-    if (returnLoading || !returnPreview?.activeLoan?._id ||
+    if (returnLoading || !returnPreview?.activeLoan?._id || returnPreview.returnDisabledReason ||
         returnCopyCode.trim().toUpperCase() !== returnPreview.copy?.copyCode) return;
     setReturnLoading(true);
     try {
@@ -267,7 +267,11 @@ export default function LibrarianPosPage() {
       message.success('Trả sách thành công!');
       await loadPosLists();
     } catch (err) {
-      if (err.statusCode === 409 || err.errorCode === 'ACTIVE_LOAN_NOT_FOUND') resetReturn(returnCopyCode);
+      if (err.errorCode === 'LOAN_TIME_CONFLICT') {
+        setReturnPreview(previous => previous && { ...previous, returnDisabledReason: err.message });
+      } else if (err.statusCode === 409 || err.errorCode === 'ACTIVE_LOAN_NOT_FOUND') {
+        resetReturn(returnCopyCode);
+      }
       message.error(err.message || 'Không thể xử lý trả sách');
     } finally {
       setReturnLoading(false);
@@ -700,6 +704,10 @@ export default function LibrarianPosPage() {
 
               {returnPreview.activeLoan && (
                 <div className="space-y-3">
+                  {returnPreview.returnDisabledReason && (
+                    <Alert type="warning" showIcon message={returnPreview.returnDisabledReason}
+                      description="Sau khi giờ máy chủ được điều chỉnh, bấm Kiểm tra để tra lại phiếu." />
+                  )}
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
                       <Text className="text-xs block mb-1">Tình trạng sách khi nhận:</Text>
@@ -742,6 +750,7 @@ export default function LibrarianPosPage() {
                     size="large"
                     block
                     loading={returnLoading}
+                    disabled={Boolean(returnPreview.returnDisabledReason)}
                     onClick={handleConfirmReturn}
                   >
                     Xác nhận nhận trả

@@ -1,6 +1,19 @@
 const crypto = require('crypto');
 const { BookTitle, BookCopy, LoanItem, FineLedger, User } = require('../../models');
 const { formatLocalDate } = require('../../shared/utils/datePolicy');
+const { AppError } = require('../../shared/utils/apiResponse');
+
+// Compare server timestamps, including the time of day. A same-instant action is valid.
+function loanTimeError(loanItem, now, action) {
+  if (now < loanItem.borrowedAt) {
+    return new AppError(
+      `Không thể ${action} trước thời điểm mượn. Giờ máy chủ đang sớm hơn giờ ghi trên phiếu.`,
+      409,
+      'LOAN_TIME_CONFLICT'
+    );
+  }
+  return null;
+}
 
 /**
  * Recompute totalCopies and circulating availableCopies on BookTitle from BookCopy collection.
@@ -139,6 +152,7 @@ async function syncOverdueCharge(item, overdueDays, amount, notes, processedById
 }
 
 module.exports = {
+  loanTimeError,
   syncOverdueCharge,
   syncBookTitleCounts,
   recalculateUserUnpaidFines,

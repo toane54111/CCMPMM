@@ -130,6 +130,7 @@ export default function MyLoansPage() {
       await loadAll();
     } catch (err) {
       message.error(err.message || 'Không thể gia hạn');
+      if (err.errorCode === 'LOAN_TIME_CONFLICT') await loadAll();
     } finally {
       setActionId('');
     }
@@ -284,6 +285,10 @@ export default function MyLoansPage() {
                 Gia hạn: {item.renewalCount}/{item.maxRenewals ?? 2}
               </span>
             </div>
+            {isActive && item.renewDisabledCode === 'LOAN_TIME_CONFLICT' && (
+              <Alert type="warning" showIcon message={renewDisabledReason}
+                description="Vui lòng liên hệ thủ thư kiểm tra giờ máy chủ, sau đó bấm Làm mới." />
+            )}
           </div>
 
           {isActive && (

@@ -1,0 +1,1756 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<title>SmartLib AI · Phòng tập bảo vệ</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light">
+<style>
+:root{--ink:#162e37;--muted:#526973;--line:#dae2df;--accent:#036c58;--paper:#fffefa;--rust:#9d411b;--pale:#e7f3ec}
+*{box-sizing:border-box}
+body{margin:0;background:#f4f5ef;color:var(--ink);font:16px/1.53 "Segoe UI",Arial,sans-serif}
+button,input,select{font:inherit}button,a{touch-action:manipulation}button,select{cursor:pointer}button:disabled{opacity:.43;cursor:default}
+button{border:1px solid var(--line);border-radius:9px;background:white;color:var(--ink);font-weight:600;padding:9px 14px;line-height:1.25}
+button:not(:disabled):hover{border-color:var(--accent);background:var(--pale);color:#114538}
+:focus-visible{outline:3px solid #e07b45;outline-offset:2px}
+button.solid,button.solid:hover{background:var(--accent);color:white;border-color:var(--accent)}button.solid:hover{background:#075544}
+a{color:var(--accent);font-weight:600;text-decoration-thickness:1px;text-underline-offset:4px}
+header{background:#112f3b;color:#fff}.shell{max-width:1260px;margin:auto;padding:0 26px}.top,.row,nav,.controls,.bottom,.pills{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.top{justify-content:space-between;padding:17px 0;gap:15px}
+.logo{display:flex;gap:14px;align-items:center}.brand{font-size:21px;font-weight:700;letter-spacing:-.35px;line-height:1.3}.tiny{color:#b8d1d6;font-size:13px}.top .controls{gap:7px}.controls button{background:#20424d;color:white;border:1px solid #54707b;font-size:14px}.controls output{font:600 22px Consolas,monospace;margin-right:7px;letter-spacing:1px;color:#a4edcb}.controls output.warn{color:#ffd09c}
+nav{gap:6px;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:thin}nav button{border:0;color:#d1e2e6;background:none;white-space:nowrap;padding:13px 18px;font-size:15px;border-radius:10px 10px 0 0}
+nav button[aria-pressed=true]{color:var(--ink);background:#f4f5ef}
+.banner{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 0;font-size:14px}.banner a{flex-shrink:0}.banner strong{color:var(--rust)}
+main{display:grid;grid-template-columns:minmax(275px,31%) minmax(0,1fr);gap:20px;align-items:start}
+aside,article{border-radius:16px;background:var(--paper);border:1px solid var(--line);overflow:hidden}
+aside{padding:15px 12px 12px}.row{justify-content:space-between}.label,.eyebrow,.clock{font-size:12px;letter-spacing:1.2px;text-transform:uppercase;font-weight:700;color:var(--accent)}
+#counter{font-size:13px;color:var(--muted)}input,select{border:1px solid #c7d4d1;border-radius:8px;padding:8px 11px;width:100%;font-size:15px;color:var(--ink);background:#fff}
+#look{margin:10px 0 6px}#section{margin:0 0 8px}#list{max-height:clamp(260px,calc(100vh - 380px),800px);overflow:auto;padding-right:3px;scrollbar-width:thin}
+#list button{display:block;text-align:left;padding:9px 11px;border:1px solid transparent;width:100%;font-size:14.5px;background:none;line-height:1.35;border-bottom-color:#edf0ec;border-radius:8px;font-weight:500}
+#list button:hover{background:#f1f6f3}#list button[aria-current=true]{background:#deefe6;border-color:#b9daca;font-weight:650;color:#02493d}#list .clock{display:block;margin-bottom:4px;font:600 12px/1.2 Consolas,monospace;letter-spacing:.3px;color:#476358}
+article{padding:24px 30px;overflow-wrap:anywhere}h1{font-size:clamp(24px,2.45vw,34px);line-height:1.17;margin:12px 0 14px;letter-spacing:-.7px}h2{font-size:17px;margin:16px 0 5px}p{margin:6px 0 12px}.pills{font-size:13px;line-height:1.25;gap:8px}.tag{display:inline-flex;align-items:center;padding:6px 10px;border-radius:20px;background:var(--pale);color:var(--accent);font-weight:650}
+.tag.time{background:#edf1f5;color:#273e50;font-family:Consolas,monospace}.tag.alert{background:#ffecd8;color:#954016}
+.talk{padding:15px 19px;background:#e9f4ed;border-radius:4px 12px 12px 4px;border-left:4px solid var(--accent);margin:16px 0;font-size:18px;line-height:1.5}.talk p:last-child,.tip p:last-child{margin-bottom:0}
+.tip{margin:13px 0;padding:13px 17px;border-radius:10px;background:#fbf1e5;color:#643715;font-size:15.5px}.tip .label{color:#914117}.tip p{margin-top:5px}.muted,small{font-size:14px;color:var(--muted)}.bottom{margin-top:22px;padding-top:16px;border-top:1px solid var(--line);justify-content:space-between}
+#browse{display:flex;gap:8px;flex-wrap:wrap}.thin{font-size:14px;padding:8px 11px}.mono,code{font:15px/1.6 Consolas,monospace}pre{white-space:pre-wrap;overflow-wrap:anywhere;background:#132f3a;color:#e5f6f0;padding:18px;border-radius:12px;font:15px/1.65 Consolas,monospace}pre b{color:#a4edcb}
+.step{display:flex;align-items:flex-start;gap:10px;margin:10px 0}.step input{width:18px;height:18px;flex-shrink:0;margin-top:4px;accent-color:var(--accent)}.step:has(:checked){color:var(--muted);text-decoration:line-through}
+footer{display:flex;gap:15px;flex-wrap:wrap;justify-content:space-between;margin:18px 0;color:#526973;font-size:13px}footer a{font-size:14px}
+#note{position:fixed;z-index:4;bottom:18px;left:50%;transform:translateX(-50%);max-width:min(90%,600px);background:#112f3b;color:white;border-radius:10px;padding:12px 20px;font-size:15px}
+dialog{width:min(660px,92%);border:0;border-radius:14px;color:var(--ink)}dialog::backdrop{background:#152d3999}textarea{width:100%;height:46vh;resize:vertical;font:15px/1.45 "Segoe UI";color:var(--ink)}[hidden]{display:none!important}
+@media(max-width:800px){.shell{padding:0 14px}main{display:flex;flex-direction:column;gap:14px}aside,article{width:100%}article{padding:19px}aside{padding:12px}#list{max-height:126px}.banner{flex-wrap:wrap;gap:4px}.top{padding:12px 0;gap:10px}.talk{font-size:17px}.controls output{font-size:19px}nav{flex-wrap:wrap;gap:4px;padding:0 0 8px}nav button{font-size:13px;padding:7px 8px;border-radius:8px;background:#23424c}.tiny{font-size:12px}footer{gap:9px}h1{font-size:25px}}
+@media print{header,aside,.banner,footer,.bottom,button,#note{display:none!important}article,main{display:block;border:0;padding:0}.talk,pre{color:black;background:white}p{break-inside:avoid}}
+.frames{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,265px),1fr));gap:18px;margin:10px 0 20px}.frames a{font-size:14px}.frames img{display:block;width:100%;border:1px solid var(--line);border-radius:10px;margin-bottom:6px}
+</style>
+</head>
+<body>
+<header><div class="shell"><div class="top">
+<div class="logo"><svg width="42" height="44" viewBox="0 0 44 44" aria-hidden="true"><rect width="44" height="44" rx="12" fill="#b4ead1"/><path d="M8 12Q15 10 22 15Q29 10 36 12V31Q28 30 22 34Q15 30 8 31Z" stroke="#11333c" stroke-width="2.4" stroke-linejoin="round" fill="none"/><path d="M22 15V34M13 18L18 19M13 23L18 24M26 19L31 18M26 24L31 23" stroke="#11333c" stroke-width="2.2" stroke-linecap="round"/></svg>
+<div><div class="brand">SmartLib AI</div><div class="tiny">Tập bảo vệ  /  Công nghệ phần mềm mới</div></div></div>
+<div class="controls"><output id="timer">00:00</output><button id="tick">Bắt đầu</button><button id="reset">Đặt lại</button></div>
+</div><nav id="nav" aria-label="Chọn cách tập"></nav></div></header>
+<div class="shell">
+<div class="banner"><div><strong>Thử lùi giờ máy chủ</strong> &nbsp; Cả trả sách và gia hạn đều bị chặn nếu giờ máy chủ sớm hơn lúc mượn.</div><a href="#lich-5">Xem kết quả thử lịch ↗</a></div>
+<main>
+<aside><div class="row"><span class="label" id="label">Danh sách</span><span id="counter"></span></div>
+<input type="search" id="look" placeholder="Tìm theo mã cảnh, nội dung…" aria-label="Tìm nội dung">
+<select id="section" aria-label="Lọc chương"></select><div id="list"></div></aside>
+<article id="stage"></article>
+</main>
+<footer><div>← → Chuyển mục &nbsp; · &nbsp; Phím cách bật hoặc dừng đồng hồ &nbsp; · &nbsp; R rút câu ngẫu nhiên</div>
+<div><a href="01-Dan-vao-Gemini.txt" download>Tải kịch bản</a> &nbsp; · &nbsp; <a href="02-Loi-thoai.srt" download>Phụ đề SRT</a></div></footer>
+</div>
+<div id="note" role="status" hidden></div><dialog id="manual"><h2>Sao chép phần đã chọn</h2><p>Dùng Ctrl+C, sau đó dán vào Gemini.</p><textarea readonly aria-label="Nội dung đã chọn"></textarea><button id="close">Đóng</button></dialog>
+<script>
+const data={
+ "fast": [
+  {
+   "id": "1",
+   "time": "00:00–00:40",
+   "title": "Mở bằng nhu cầu thật",
+   "ids": "A01 A02",
+   "act": "Khách xem bìa giáo trình. Chuyển sang A đã đăng nhập, chỉ hai bản in đang được mượn hết.",
+   "voice": "Thưa thầy, khi sách đang hết, sinh viên vẫn cần học hôm nay. Em sẽ thử cả đường đọc số và đường mượn sách khác."
+  },
+  {
+   "id": "2",
+   "time": "00:40–01:35",
+   "title": "Từ đề cương tới kệ",
+   "ids": "A05 A07",
+   "act": "Mở sẵn kết quả IT301 trong lịch sử, chỉ hai ISBN. Mở Operating System Concepts, kệ A1 ngăn 2, 0003 và 0005.",
+   "voice": "Một đầu sách có nhiều bản. Bản 0005 chỉ đọc tại chỗ nên con số được mượn về phải nhỏ hơn tổng số bản."
+  },
+  {
+   "id": "3",
+   "time": "01:35–02:25",
+   "title": "Quét thẻ và cố tình mượn sai",
+   "ids": "B04 B06",
+   "act": "Quét mã A mới. Nhập BC-2026-0005 riêng, xác nhận, dừng ở lý do rồi bỏ cuốn. Nếu mã sắp hết, lấy mã A mới.",
+   "voice": "Thẻ xác nhận người mượn. Em vẫn phải kiểm tra từng cuốn. Bản 0005 bị từ chối, em kiểm tra chưa có phiếu phát sinh."
+  },
+  {
+   "id": "4",
+   "time": "02:25–03:35",
+   "title": "Chốt một phiếu hai cuốn",
+   "ids": "B05 B07",
+   "act": "Quét lại A, nhập BC-2026-0003 hai lần, chỉ một dòng. Thêm BC-2026-0006, chốt một lần. A → Làm mới, đối chiếu phiếu và hạn.",
+   "voice": "Quét trùng mã không tạo thêm cuốn. Đây là hai đầu sách khác nhau nên em được lập phiếu và theo dõi riêng từng cuốn."
+  },
+  {
+   "id": "5",
+   "time": "03:35–04:20",
+   "title": "Gia hạn và kiểm tra hạn",
+   "ids": "B09 C02",
+   "act": "Gia hạn riêng 0003. So với 0006, mở ảnh chính sách hiện dùng. Không đổi quy định giữa phần ngắn.",
+   "voice": "Gia hạn cộng từ hạn cũ, sau đó dời qua ngày nghỉ. Hạn cuốn còn lại không đổi."
+  },
+  {
+   "id": "6",
+   "time": "04:20–05:20",
+   "title": "Nếu thầy yêu cầu lùi lịch",
+   "ids": "C03 C04 C07 C08",
+   "act": "Mở Thử lịch, mục 1, 2 và 5. Hai cuốn thử đều mượn 08/01 lúc 09:00. So cảnh báo ở 07/01 với kết quả lúc 09:01 ngày 08/01. Chỉ rõ hai phiếu khác nhau.",
+   "voice": "Nếu giờ máy chủ sớm hơn lúc mượn, quầy không thể nhận trả và bạn đọc không mất lượt gia hạn. Khi giờ đúng trở lại, em kiểm tra lại phiếu rồi mới thao tác."
+  },
+  {
+   "id": "7",
+   "time": "05:20–06:30",
+   "title": "Trả, thử trả trùng và đối soát",
+   "ids": "D01 D03 D05",
+   "act": "Nhận 0003 tốt, tra lại không còn phiếu. Nhận 0006 hỏng trên bản tập, giá 240.000 đ, 50% = 120.000 đ nếu đúng mẫu. Thu tiền mặt đúng dòng mới, A làm mới.",
+   "voice": "Em nhận từng cuốn. Cuốn tốt về kệ, cuốn hỏng vào bảo trì. Em kiểm tra giá, tiền phạt và dư nợ sau thu."
+  },
+  {
+   "id": "8",
+   "time": "06:30–07:50",
+   "title": "AI trả lời đúng và biết từ chối",
+   "ids": "E03 E04 E06",
+   "act": "Hỏi PCB và Context Switch, bấm PDF 7, chỉ trang in 1. Hỏi CPU giá bao nhiêu tiền. Chậm quá thì mở kết quả thật đã lưu và gọi rõ đó là lịch sử.",
+   "voice": "Em kiểm tra bằng câu gốc. Có chữ CPU trong tài liệu vẫn chưa đủ để trả lời về giá."
+  },
+  {
+   "id": "9",
+   "time": "07:50–08:35",
+   "title": "Đối chiếu độc lập",
+   "ids": "F01 F02",
+   "act": "Dùng Alpha v1 và Beta đã xử lý. Nhập CPU memory cache, mở trang 1 mỗi tệp. Nếu khung giờ hẹp, dùng đoạn quay thử ghi rõ nguồn.",
+   "voice": "Alpha ghi 32 MB, Beta ghi 64 MB. Em kiểm tra từng số thuộc tài liệu nào để tránh AI trộn nguồn."
+  },
+  {
+   "id": "10",
+   "time": "08:35–09:15",
+   "title": "Tự ôn và sửa sai",
+   "ids": "E09 E10",
+   "act": "Mở tóm tắt có sẵn. Dùng bộ câu hỏi đã chuẩn bị ở cửa sổ riêng, chọn sai một câu, nộp, bấm xem lại trang.",
+   "voice": "Khi trả lời sai, người học biết cần trở về phần nào của sách để ôn lại."
+  },
+  {
+   "id": "11",
+   "time": "09:15–10:00",
+   "title": "Kết bằng bằng chứng",
+   "ids": "G02 G03 G04 G05",
+   "act": "Sổ phạt và nhật ký khoản vừa thu, nhắc đề xuất mua, quay về ảnh tổng hạn và dư nợ. Dừng để thầy hỏi.",
+   "voice": "Thư viện truy lại được giao dịch, bạn đọc tự kiểm tra nguồn. Hệ thống cũng giữ nguyên phiếu nếu giờ máy chủ bị lùi về trước thời điểm mượn."
+  }
+ ],
+ "bank": [
+  {
+   "id": "1",
+   "ref": "C03",
+   "title": "Lùi ngày trước khi mượn, hạn trả có đổi theo không?",
+   "act": "So hai phiếu độc lập trong mục 1 và 2 bài thử. Đóng 17 giờ, mượn 1 ngày. Chỉ rõ ngày 09 nghỉ, 10 là Chủ nhật.",
+   "answer": "Dạ có, nếu đổi mốc của máy chủ trước khi tạo phiếu. Mượn 07/01 hẹn 08/01, mượn 08/01 hẹn 11/01. Quầy không có ô cho em gõ ngày mượn tùy ý.",
+   "back": "Giữ nguyên đồng hồ Windows. Dùng phép thử riêng và quay về phiếu A ở quầy."
+  },
+  {
+   "id": "2",
+   "ref": "C07",
+   "title": "Đã mượn ngày 08, trả vào ngày 07 có bị chặn không?",
+   "act": "Xem mục 5 và ảnh 1. Đối chiếu thời điểm mượn 09:00 ngày 08/01 với mốc thử 09:00 ngày 07/01 và trạng thái cuốn LAB-2027-004.",
+   "answer": "Dạ có. Quầy cảnh báo và khóa xác nhận. Nếu đã mở sẵn phiếu trước đó, máy chủ vẫn từ chối khi xác nhận. Sách còn đang mượn, chưa ghi ngày trả hay khoản phạt.",
+   "back": "Sau khi giờ máy chủ hợp lệ, bấm Kiểm tra rồi nhận trả lại. Ảnh 3 cho thấy cuốn 004 đã về kệ."
+  },
+  {
+   "id": "3",
+   "ref": "C07",
+   "title": "Lùi về trước ngày mượn rồi gia hạn thì sao?",
+   "act": "Xem phiếu LAB-2027-005 trên tài khoản LAB5 trong ảnh 2. Chỉ hạn 11/01 lúc 17:00, số lượt 0/2 và cảnh báo.",
+   "answer": "Gia hạn bị chặn, hạn cũ và lượt gia hạn không đổi. Hệ thống so cả ngày và giờ đến từng mili giây. Nếu đúng thời điểm mượn thì không bị chặn vì lý do thời gian.",
+   "back": "Khôi phục giờ thử về 09:01 ngày 08/01, bấm Làm mới rồi Gia hạn. Ảnh 4 cho thấy 1/2 lượt và hạn mới 12/01 lúc 17:00."
+  },
+  {
+   "id": "4",
+   "ref": "C03",
+   "title": "Nếu em sửa giờ điện thoại hoặc máy mở trình duyệt thì sao?",
+   "act": "Chỉ ra máy nào chạy máy chủ. Đối chiếu thời điểm do máy chủ ghi trên phiếu trước khi thử.",
+   "answer": "Nếu hai máy tách biệt, đổi giờ phía bạn đọc không trực tiếp đổi thời điểm máy chủ ghi. Đồng hồ đếm ngược và cách hiển thị ở máy đọc vẫn có thể lệch.",
+   "back": "Nếu chạy cả hai trên cùng laptop, tuyệt đối không dùng cách đổi đồng hồ máy để minh họa."
+  },
+  {
+   "id": "5",
+   "ref": "C02",
+   "title": "Sửa lịch khi đang có phiếu thì tất cả phiếu có bị đổi hạn không?",
+   "act": "Ghi lại 0003, 0006. Chỉnh ngày nghỉ cho hạn 0009, lập phiếu mới rồi đối chiếu cả ba.",
+   "answer": "Ngày hẹn đã ghi không tự tính lại. Lần mượn hoặc gia hạn tiếp theo dùng chính sách lúc xử lý. Việc tính tiền trễ có đọc lịch hiện hành, nên em không hứa mọi mức phí cũng được giữ nguyên.",
+   "back": "Trả 0009 và phục hồi chính sách ngay."
+  },
+  {
+   "id": "6",
+   "ref": "C01",
+   "title": "Cho đóng cửa cả tuần hoặc thời hạn bằng 0 được không?",
+   "act": "Thử đóng cả 7 ngày, đổi giờ đóng sớm hơn mở, rồi mỗi lần tải lại. Thử nhập 0 ở hai trường khác nhau.",
+   "answer": "Mượn cần ít nhất một ngày. Số lần gia hạn có thể bằng 0. Cần giờ mở trước giờ đóng và còn ít nhất một ngày mở trong tuần.",
+   "back": "Đọc cả giá trị sau tải lại, vì ô số có thể tự đưa về mức tối thiểu."
+  },
+  {
+   "id": "7",
+   "ref": "C08",
+   "title": "Ngày đóng cửa có khóa luôn quầy không?",
+   "act": "Xem mục 6, quầy thử với thẻ còn hạn vào 09/01.",
+   "answer": "Bản này vẫn lập phiếu được. Ngày nghỉ ảnh hưởng đến hẹn trả và tiền trễ. Việc có khóa thao tác tại quầy là quy định em muốn xin ý kiến thầy.",
+   "back": "Không nói hệ thống đang cấm mượn ngoài giờ."
+  },
+  {
+   "id": "8",
+   "ref": "C04",
+   "title": "Đúng giờ đóng cửa và trễ một phút có khác nhau không?",
+   "act": "Mở mục 2 của bài thử, phóng cặp 17:00 và 17:01 trên cùng ngày đến hạn.",
+   "answer": "Đúng hạn chưa quá hạn. Sau một phút thì quá hạn khi kiểm tra, nhưng vẫn 0 đồng vì chưa có ngày mở cửa sau ngày đến hạn.",
+   "back": "Phân biệt thời điểm nghiệp vụ và lúc tác vụ định kỳ cập nhật."
+  },
+  {
+   "id": "9",
+   "ref": "C05",
+   "title": "Thứ Sáu đến hạn, thứ Bảy nghỉ lễ, Chủ nhật đóng, trả thứ Ba tính mấy ngày?",
+   "act": "Chỉ vào các ngày 09, 10, 11 và 12/01. Xem mục 3.",
+   "answer": "Hai ngày là thứ Hai và thứ Ba. Ngày đến hạn không tính. Ngày trả được tính nếu sau hạn và thư viện mở. Hai lần năm nghìn là mười nghìn.",
+   "back": "Nêu rõ đây là ngày mở cửa, không lấy số giờ trễ chia 24."
+  },
+  {
+   "id": "10",
+   "ref": "C04",
+   "title": "Quét nhắc hạn liên tục có gửi lặp không?",
+   "act": "Chỉ mục 2 với số đếm 1 rồi 0. Mở chuông nếu có thông báo thử thật.",
+   "answer": "Tác vụ kiểm tra các hạn trong 24 giờ tới và ghi mốc đã nhắc cho kỳ đó. Gia hạn đổi hạn thì có thể nhắc cho kỳ mới.",
+   "back": "Nhắc hạn thường quét 5 phút, quá hạn 15 phút. Phép thử gọi chủ động, không hứa email thật."
+  },
+  {
+   "id": "11",
+   "ref": "C05",
+   "title": "Phí chưa chốt có thu luôn để cho mượn tiếp không?",
+   "act": "Ở Thu phạt, tìm dòng Đang cộng dồn. Chỉ Nhận trả trước. Nếu không có, mở mục 3 bài lịch.",
+   "answer": "Sách chưa trả vẫn có thể phát sinh thêm phí nên phải trả để chốt. Có sách quá hạn thì không mượn mới dù số nợ nhỏ.",
+   "back": "Không nhận trả một cuốn vay thật để diễn thử."
+  },
+  {
+   "id": "12",
+   "ref": "C06",
+   "title": "Ba mươi ngày mất sách có bỏ qua ngày nghỉ không?",
+   "act": "So 07/02 lúc 16:59 và 17:00. Nêu rõ hạn ban đầu 08/01 lúc 17:00.",
+   "answer": "Mốc chuyển mất là đủ 30 lần 24 giờ sau hạn, xét khi tác vụ chạy. Chỉ phần tiền trễ mới tính theo ngày mở. Trần tiền trễ không xóa khoản đền mất.",
+   "back": "Mẫu có 20.000 đ trễ cộng 100.000 đ mất. Không áp trần 20% cho bản chạy mặc định."
+  },
+  {
+   "id": "13",
+   "ref": "B09",
+   "title": "Gia hạn sớm có mất những ngày chưa dùng không?",
+   "act": "Ghi hạn 0003 và 0006 rồi gia hạn mỗi 0003. Thử lượt thứ ba theo mặc định.",
+   "answer": "Kỳ mới cộng từ hạn đang có rồi dời qua ngày nghỉ. Quá hạn hoặc đã trả thì không gia hạn được. Mỗi cuốn có số lượt riêng.",
+   "back": "Để nguyên 0006 còn lượt cho bài vượt trần nợ."
+  },
+  {
+   "id": "14",
+   "ref": "G01",
+   "title": "Thẻ hết hạn, thẻ không thời hạn và tài khoản bị khóa có giống nhau không?",
+   "act": "Dùng mục 6 cho hết hạn, còn B để thử khóa và mở lại. Trong danh sách, quan sát nút Gia hạn thẻ.",
+   "answer": "Thẻ hết hạn cản mượn mới. Thẻ không có hạn không cần cộng năm. Khóa tài khoản ngăn đăng nhập. Gia hạn thẻ không tự mở khóa hoặc gia hạn sách.",
+   "back": "Mở khóa B. Không khẳng định mọi điều kiện mượn mới đều áp dụng giống hệt cho gia hạn sách."
+  },
+  {
+   "id": "15",
+   "ref": "B04",
+   "title": "Ảnh chụp QR cũ còn dùng được không?",
+   "act": "Tải ảnh, chờ quá thời hạn hiển thị vài giây, thử ảnh cũ rồi dán mã mới.",
+   "answer": "Mã cũ hết hạn bị từ chối. Ảnh mới còn hạn vẫn có thể được đọc, nên em đối chiếu cả người xuất trình và thông tin hiện trên quầy.",
+   "back": "Không tuyên bố QR là mã chỉ dùng một lần. Nếu QR cũ lỗi thì kiểm tra lại giỏ sau khi quét mới."
+  },
+  {
+   "id": "16",
+   "ref": "B10",
+   "title": "Đọc nhầm thẻ của bạn đứng sau thì sao?",
+   "act": "Cho 0009 vào giỏ của A, quét thẻ B. Kiểm tra người hiện tại và số cuốn.",
+   "answer": "Khi chuyển người, giỏ phải được xóa. Nếu quét lỗi thì không giữ quyền chốt của thẻ trước.",
+   "back": "Quét lại đúng A, chờ có tên rồi thêm lại sách."
+  },
+  {
+   "id": "17",
+   "ref": "B05",
+   "title": "Quét lặp với hai bản cùng đầu có khác nhau không?",
+   "act": "Thử 0003 hai lần, sau đó 0003 với 0004 rồi chốt.",
+   "answer": "Trùng một mã không thêm dòng. Hai mã khác nhau vẫn bị từ chối khi chúng cùng đầu sách trên một phiếu.",
+   "back": "Bỏ 0004. Không dùng 0003 cùng 0005 khi muốn chứng minh lỗi tại chỗ."
+  },
+  {
+   "id": "18",
+   "ref": "B08",
+   "title": "Tách thành hai phiếu có mượn được hai bản cùng đầu không?",
+   "act": "Sau khi A đã mượn 0003, lấy QR mới và thử mượn 0004 riêng.",
+   "answer": "Quầy đối chiếu cả những cuốn A đang giữ. Chia ra lượt khác vẫn bị chặn.",
+   "back": "Kiểm tra A chưa bị tăng số cuốn, dọn giỏ."
+  },
+  {
+   "id": "19",
+   "ref": "B06",
+   "title": "Cuốn tại chỗ được ghi Sẵn sàng sao không cho mang về?",
+   "act": "So 0005 với 0003, rồi dùng 0005 riêng hoặc với 0006 khác đầu.",
+   "answer": "Tình trạng vật lý và loại lưu thông là hai điều kiện khác nhau. Sách có thể ở kệ và chỉ phục vụ tại chỗ.",
+   "back": "Dọn giỏ, dùng 0003 với 0006 cho ca thành công."
+  },
+  {
+   "id": "20",
+   "ref": "B06",
+   "title": "Giỏ có một cuốn tốt, một cuốn đang mượn thì có trừ cuốn tốt không?",
+   "act": "Thử 0006 với 0001 của người khác. Kiểm tra lịch sử, kho, số lượt mượn trước và sau.",
+   "answer": "Cả lượt phải dừng. Em kiểm tra cuốn hợp lệ vẫn còn và không có dòng mượn mới.",
+   "back": "Bỏ mã lỗi. Không nhầm việc thêm vào giỏ với hoàn tất cho mượn."
+  },
+  {
+   "id": "21",
+   "ref": "B07",
+   "title": "Hai quầy cùng muốn giao đúng một cuốn thì sao?",
+   "act": "Nhánh riêng sau khi đã dọn phiếu. Dùng hai bạn đọc sạch, cùng một mã rảnh ở hai cửa sổ thủ thư. Chốt sát nhau rồi tìm mã ở cả hai.",
+   "answer": "Kết quả cần kiểm tra là tối đa một phiếu mở cho cuốn đó. Bên còn lại phải làm mới và chọn bản khác. Nếu có hai phiếu, em ghi nhận lỗi.",
+   "back": "Không khẳng định đã thử đồng thời nếu mới bấm lần lượt. Trả cuốn ở đúng phiếu thắng."
+  },
+  {
+   "id": "22",
+   "ref": "D02",
+   "title": "Đang giữ một cuốn, giỏ hai cuốn, hạn mức hai thì sao?",
+   "act": "Đặt hạn mức tạm 2. Thử khi còn 0006 và giỏ gồm 0003, DEMO-A1.",
+   "answer": "Tổng dự kiến là ba. Bỏ một khỏi giỏ thì vừa đủ hai. Em đối chiếu cả khi đã mượn đủ.",
+   "back": "Trả hạn mức về 5 trước bài nợ."
+  },
+  {
+   "id": "23",
+   "ref": "D01",
+   "title": "Tra cuốn A nhưng sửa ô thành B rồi xác nhận thì sao?",
+   "act": "Kiểm tra 0003 rồi sửa ô thành 0006, quan sát thẻ thông tin cũ.",
+   "answer": "Phải kiểm tra lại mã mới. Không được dùng dữ liệu lần tra trước để trả nhầm sách.",
+   "back": "Nhập lại 0003, kiểm tra đúng người rồi xác nhận."
+  },
+  {
+   "id": "24",
+   "ref": "D01",
+   "title": "Trả lại lần hai hoặc hai người cùng trả một cuốn?",
+   "act": "Mở sẵn cùng phiếu ở hai quầy. Quầy đầu nhận, quầy sau thử xác nhận hoặc quét lại.",
+   "answer": "Sau lần đầu, không còn phiếu mở tương ứng. Số bản khả dụng và khoản phạt không được tăng lần hai.",
+   "back": "Tra lịch sử theo mã và kiểm tra số dòng phạt."
+  },
+  {
+   "id": "25",
+   "ref": "D03",
+   "title": "Thay tỷ lệ hỏng sau khi quầy đã xem mức phạt thì sao?",
+   "act": "Nhánh riêng trước khi xác nhận hỏng. Xem dự kiến 50%, đổi thành 60% ở cửa sổ quản trị trên bản thử. Chốt bằng màn hình cũ.",
+   "answer": "Nếu số tiền đã đổi, quầy phải yêu cầu kiểm tra lại thay vì ghi mức khác với mức vừa cho xem.",
+   "back": "Đưa tỷ lệ về 50%, tải lại quầy, tra lại cuốn rồi mới nhận trả theo luồng chính."
+  },
+  {
+   "id": "26",
+   "ref": "D04",
+   "title": "Nợ đúng 50.000 và vượt đúng một đồng thì sao?",
+   "act": "Ở D03 đang nợ 50.000, thử đổi trần 50.000 thành 49.999 rồi quét mã mới. Không cần tạo khoản lẻ.",
+   "answer": "Đúng ngưỡng thì điều kiện nợ đạt. Cao hơn trần một đồng thì bị chặn. Vẫn phải thỏa các điều kiện còn lại.",
+   "back": "Khôi phục trần 50.000, làm mới và quét lại. Nếu bộ nhập không nhận số lẻ, dùng hai mức ở D04."
+  },
+  {
+   "id": "27",
+   "ref": "D04",
+   "title": "Đặt trần nợ 0 thì có bị hiểu là dùng mặc định không?",
+   "act": "Trên bản tập còn nợ 50.000 đ, đặt trần 0, lưu, tải lại, quét mới thẻ A.",
+   "answer": "Trần 0 nghĩa là chỉ cần đang nợ số dương đã vượt. Khi hết nợ và đạt điều kiện khác mới được mượn.",
+   "back": "Đưa trần về giá trị cũ, kiểm tra màn hình đã nhận số mới."
+  },
+  {
+   "id": "28",
+   "ref": "D03",
+   "title": "Sách vừa trễ vừa hỏng hoặc mất thì sao?",
+   "act": "Dùng ví dụ tính tay, cuốn 100.000 đ trễ 2 ngày tính phí rồi trả hỏng 50%.",
+   "answer": "Trễ 10.000 đ cộng hỏng 50.000 đ thành 60.000 đ. Nếu là mất 100% thì tổng 110.000 đ. Em chỉ cộng một loại tình trạng với khoản trễ đã chốt.",
+   "back": "Nói rõ đây là ví dụ tính, không ghi cả mất và hỏng cho cùng một lần trả."
+  },
+  {
+   "id": "29",
+   "ref": "D05",
+   "title": "Hai thủ thư cùng bấm thu hay thu nhầm thì sao?",
+   "act": "Ở hai tab cùng mở khoản DEMO-A1 chưa thu. Đối chiếu sau khi thu, thử thao tác cũ. Sau đó thử hoàn tác đúng khoản.",
+   "answer": "Một khoản không được thu hai lần. Chưa thu tiền đưa khoản đã thu về chưa thu và cập nhật lại dư nợ, có dấu vết trong nhật ký.",
+   "back": "Thu lại đúng dòng, tránh chọn nhầm một khoản cũ trùng số tiền."
+  },
+  {
+   "id": "30",
+   "ref": "D06",
+   "title": "Mở VietQR có tự hết nợ không? Có tiền thật không?",
+   "act": "Mở rồi đóng. Bấm Làm mới. Sau đó mới dùng xác nhận thử.",
+   "answer": "Dạ không. Đây là VietQR mô phỏng để minh họa trạng thái thanh toán, chưa xác nhận nhận tiền từ ngân hàng.",
+   "back": "Không chuyển tiền thật. Kiểm tra cả quầy lẫn tài khoản bạn đọc."
+  },
+  {
+   "id": "31",
+   "ref": "D07",
+   "title": "Tìm lại cuốn đã báo mất có tự cho mượn hoặc xóa phạt không?",
+   "act": "Trong kho chuyển Mất sách sang Sẵn sàng, quan sát bước kiểm tra thực tế.",
+   "answer": "Thủ thư xác nhận tình trạng trước khi cho lưu thông. Khoản đã ghi cần đối chiếu riêng. Đổi trạng thái kho không tự hoàn tiền.",
+   "back": "Xem lại số trên kệ và lịch sử phí."
+  },
+  {
+   "id": "32",
+   "ref": "A06",
+   "title": "Lưu vào tủ có giữ mất một bản cho người khác không?",
+   "act": "So số còn trước và sau khi lưu ở A. Dùng B xem danh mục và tủ riêng.",
+   "answer": "Đây là danh sách cá nhân và ghi chú. Tồn kho chỉ thay đổi theo nghiệp vụ bản sao hoặc cho mượn, nhận trả.",
+   "back": "Chỉ thử xóa mục phụ, tránh mất ghi chú chính."
+  },
+  {
+   "id": "33",
+   "ref": "A07",
+   "title": "Nếu đề cương nhắc sách chưa có thì AI có tự thêm vào kho không?",
+   "act": "Xem Chưa khớp và một đề cương khác. Tìm lại ISBN ở Kho sách.",
+   "answer": "Kết quả phân tích gợi ý tài liệu hiện có hoặc liên quan. Nhắc đến tên một sách không tạo ra bản vật lý hay đơn mua.",
+   "back": "Mở lại IT301. Vào chi tiết để kiểm tra tồn mới nhất."
+  },
+  {
+   "id": "34",
+   "ref": "E04",
+   "title": "AI làm gì từ lúc nhận PDF đến lúc trả lời?",
+   "act": "Nêu 4 bước, rồi bấm trích dẫn về PDF 7.",
+   "answer": "Tách chữ theo trang và chia đoạn. Tìm đoạn liên quan trong phạm vi được phép. Tạo câu trả lời dựa trên đoạn đó. Kiểm tra căn cứ, giữ số trang cho người dùng xác minh. Cách này thường gọi là RAG.",
+   "back": "Không nói nhóm huấn luyện một mô hình mới trên mọi PDF hoặc khẳng định mọi dữ liệu luôn ở máy."
+  },
+  {
+   "id": "35",
+   "ref": "E04",
+   "title": "Tại sao AI ghi trang 7 mà dưới sách in số 1?",
+   "act": "Mở PDF 7, chỉ số in và sáu trang đầu.",
+   "answer": "Ứng dụng dùng vị trí trong tệp để nhảy chính xác. Giáo trình mẫu đánh số phần mở đầu riêng.",
+   "back": "Đối chiếu nguyên văn thay vì chỉ nhìn số trang."
+  },
+  {
+   "id": "36",
+   "ref": "E05",
+   "title": "Em hỏi sai con số, AI có hùa theo không?",
+   "act": "Ở trang 8 hỏi “Có đúng 100–1000 ms?” rồi kiểm câu gốc.",
+   "answer": "Nguồn ghi 10–100 ms. AI nên sửa tiền đề hoặc báo chưa đủ căn cứ. Nếu nhắc lại số sai thì em ghi lỗi và gửi phản hồi.",
+   "back": "Chọn mức giải thích phù hợp, không lấy điểm tin cậy làm bằng chứng."
+  },
+  {
+   "id": "37",
+   "ref": "E06",
+   "title": "Có từ CPU sao lại không trả lời giá CPU?",
+   "act": "So câu về PCB và câu về giá. Mở đoạn nguồn.",
+   "answer": "Tài liệu có nhắc CPU trong nội dung lập lịch nhưng không có bảng giá. Trùng từ chưa đủ chứng minh câu trả lời.",
+   "back": "Thử thêm nấu phở và câu Coffman ở trang 10 để phân biệt thiếu nguồn với hỏng dịch vụ."
+  },
+  {
+   "id": "38",
+   "ref": "E06",
+   "title": "Chỉ hỏi chương 1 mà câu trả lời ở chương 3 thì sao?",
+   "act": "Hỏi Belady khi giới hạn chương đầu, sau đó mở phạm vi toàn sách và hỏi lại.",
+   "answer": "Chỉ dùng phần đã chọn. Khi mở rộng, em kiểm chứng bằng đoạn FIFO và Belady ở PDF 12.",
+   "back": "Nếu chương đầu vẫn dẫn chương 3, giữ hình và báo lỗi."
+  },
+  {
+   "id": "39",
+   "ref": "E07",
+   "title": "Mất mạng, hết lượt Gemini hoặc AI chậm thì sao?",
+   "act": "Nhìn nhãn nguồn thật, chuyển sang lịch sử có nguồn hoặc mở trực tiếp PDF.",
+   "answer": "Nếu dịch vụ trực tuyến bận, một số tác vụ có thể dùng xử lý cục bộ hoặc báo chưa đủ dữ liệu. Em nói đúng nguồn hiện ra. Mượn trả vẫn cần máy chủ thư viện hoạt động.",
+   "back": "Không tắt cả máy chủ để thử mất kết nối AI. Không chiếu khóa API. Không gọi kết quả lưu trước là kết quả trực tuyến vừa sinh."
+  },
+  {
+   "id": "40",
+   "ref": "E08",
+   "title": "Phản hồi sai có làm mô hình tự học ngay không?",
+   "act": "Mở biểu tượng phản hồi và chọn đúng lý do.",
+   "answer": "Phản hồi ghi lại vấn đề để kiểm tra. Không có căn cứ để nói một lần bấm sẽ huấn luyện lại mô hình.",
+   "back": "Bấm Báo lỗi nếu cần thư viện xử lý một trang tài liệu cụ thể."
+  },
+  {
+   "id": "41",
+   "ref": "E10",
+   "title": "Xin 10 câu mà nhận ít hơn, hoặc nộp thiếu đáp án thì sao?",
+   "act": "Dùng phạm vi ngắn, so số câu thật và số yêu cầu. Bỏ trống một câu rồi bấm nộp.",
+   "answer": "Chỉ tạo số câu có đủ căn cứ. Thiếu lựa chọn thì cần trả lời đủ trước khi chấm. Điểm phải theo số câu thực nhận.",
+   "back": "Sau đó nộp đủ, cố tình sai một câu và xem trang giải thích."
+  },
+  {
+   "id": "42",
+   "ref": "E10",
+   "title": "Vì sao không thấy trắc nghiệm theo hỏi đáp?",
+   "act": "Tài khoản chưa có câu trả lời hợp lệ chỉ có phạm vi sách hoặc chương. Hỏi về PCB đến khi có trích dẫn rồi mở lại.",
+   "answer": "Phạm vi hội thoại cần ít nhất một câu được trả lời dựa vào sách và có nguồn. Toàn câu từ chối thì chưa đủ.",
+   "back": "Không xóa hội thoại trước phần ôn."
+  },
+  {
+   "id": "43",
+   "ref": "F01",
+   "title": "AI có đổi chéo số của hai tài liệu không?",
+   "act": "Mở từng trích dẫn trang 1. Đọc tên và phiên bản cùng thông số.",
+   "answer": "Alpha v1 là 32 MB, Beta là 64 MB. Sau khi thay Alpha bằng v2, số mới là 48 MB. Em phải xem đúng phiên bản trước khi đánh giá.",
+   "back": "Nếu chỉ chọn được Alpha v2, thay mốc kỳ vọng tương ứng. Không ép ra số cũ."
+  },
+  {
+   "id": "44",
+   "ref": "F02",
+   "title": "Ảnh có chữ tại sao AI không đọc được?",
+   "act": "Mở Scan.pdf và Alpha.pdf cạnh nhau. Thử bôi chọn cùng đoạn.",
+   "answer": "Scan chỉ có hình. Khi không trích được chữ, hệ thống chỉ cho đọc và báo cần nhận dạng ký tự. Thử lập chỉ mục lại chưa chắc giải quyết được.",
+   "back": "Dùng Alpha có lớp chữ hoặc bản đã được nhận dạng đúng."
+  },
+  {
+   "id": "45",
+   "ref": "E02",
+   "title": "Gửi đường dẫn tài liệu riêng cho bạn khác thì sao?",
+   "act": "Đăng nhập B độc lập rồi dán liên kết của A.",
+   "answer": "B không có quyền đọc tệp riêng của A. Kiểm tra cả lúc tìm kiếm và khi mở đường dẫn.",
+   "back": "Dùng B là bạn đọc thông thường. Không lấy tài khoản quản trị làm đối chứng."
+  },
+  {
+   "id": "46",
+   "ref": "F03",
+   "title": "Thu hồi khi người học vẫn đang mở tài liệu có ngăn được không?",
+   "act": "Thu hồi Beta. Trong tab của A, tải lại hoặc gửi câu hỏi mới rồi kiểm tra.",
+   "answer": "Yêu cầu mới phải bị từ chối khi không còn quyền. Nội dung đã hiện trên máy có thể còn nhìn thấy. Trình đọc không bảo đảm ngăn mọi cách sao chép.",
+   "back": "Mở lại quyền, bỏ giới hạn thời gian và vai trò, truy cập lại bằng A."
+  },
+  {
+   "id": "47",
+   "ref": "F04",
+   "title": "Hai người tải hai bản mới cùng lúc thì sao?",
+   "act": "Mở sẵn bản gốc ở hai cửa sổ. Dùng hai nội dung thử khác nhau, phiên đầu cập nhật rồi thử phiên đã cũ.",
+   "answer": "Chỉ một phiên bản mới nhất được tạo từ bản gốc đó. Phiên đã cũ phải tải lại. Dùng tệp giống hệt nhau có thể chỉ kiểm tra được lỗi trùng tệp.",
+   "back": "Xem danh sách phiên bản, kiểm lại tên và nội dung mới nhất."
+  },
+  {
+   "id": "48",
+   "ref": "F05",
+   "title": "Gửi lại nhiều đánh giá hay báo lỗi xong tài liệu có tự biến mất không?",
+   "act": "Sửa sao, xem số dòng. Gửi phiếu thử rồi mở lại tài liệu.",
+   "answer": "Mỗi bạn đọc cập nhật đánh giá của mình trên cùng mục. Phiếu hỗ trợ chuyển cho người phụ trách xử lý. Báo lỗi không tự thu hồi tài liệu.",
+   "back": "Dùng B kiểm tra ẩn và hiện lại. Kết thúc phiếu bằng phản hồi."
+  },
+  {
+   "id": "49",
+   "ref": "F06",
+   "title": "Đã xử lý rồi có kéo ngược về Mới không?",
+   "act": "Mở Chi tiết phiếu đã xử lý, nhìn lựa chọn trạng thái.",
+   "answer": "Luồng thử đi từ Mới qua Đang xử lý tới Đã xử lý. Có thể giải quyết ngay từ Mới, nhưng không chuyển ngược từ Đã xử lý về Mới.",
+   "back": "Kiểm tra A đã thấy phản hồi."
+  },
+  {
+   "id": "50",
+   "ref": "G01",
+   "title": "Bạn đọc có mở màn hình quản trị bằng đường dẫn không?",
+   "act": "Sao chép đường dẫn Chính sách từ quản trị viên rồi mở ở B trên bản thử.",
+   "answer": "Tài khoản bạn đọc không được xem hoặc cập nhật chính sách. Em chỉ kết luận những gì đã thử, không xem việc ẩn menu là đủ bằng chứng.",
+   "back": "Quay lại Kho sách, xác nhận cấu hình gốc vẫn nguyên."
+  },
+  {
+   "id": "51",
+   "ref": "G02",
+   "title": "Đề xuất mua là AI mua tự động à?",
+   "act": "Mở bảng Đề xuất mua, trỏ Tồn kho, Lượt mượn và Căn cứ.",
+   "answer": "Đây là căn cứ để thư viện xem xét mua bổ sung. Quyết định nhập thêm thuộc người phụ trách. Không có giao dịch mua tự động ở bước này.",
+   "back": "Nếu bảng trống, bỏ bộ lọc rồi giải thích theo số liệu thực."
+  },
+  {
+   "id": "52",
+   "ref": "G04",
+   "title": "Trông số dư đã về 0, còn xem ai sửa được không?",
+   "act": "Lọc Thu phạt tiền mặt và Hoàn tác thu phạt, so với giờ thao tác.",
+   "answer": "Số dư biểu thị tình trạng hiện tại, còn nhật ký cho biết các thao tác đã xảy ra. Tổng nợ toàn thư viện còn gồm các người đọc khác.",
+   "back": "Phóng đúng dòng và che định danh trước khi quay."
+  }
+ ],
+ "lab": [
+  {
+   "id": "1",
+   "ref": "C02 C03",
+   "title": "Hạn rơi vào ngày nghỉ",
+   "msg": "Mượn 09:00 08/01/2027 → hạn 17:00 11/01/2027\nGia hạn ngay ngày mượn → hạn mới 17:00 12/01/2027",
+   "answer": "Ngày 09 nghỉ lễ thử, 10 là Chủ nhật. Hạn chuyển sang thứ Hai 11/01. Gia hạn sớm vẫn cộng từ hạn cũ nên sang 12/01."
+  },
+  {
+   "id": "2",
+   "ref": "C04",
+   "title": "Nhắc hạn, đúng hạn và trễ một phút",
+   "msg": "Mượn 09:00 07/01/2027 → hạn 17:00 08/01/2027\nSố phiếu được nhắc khi quét hai lần cùng hạn: 1 rồi 0\n17:00 BORROWED → 17:01 OVERDUE · tiền trễ 0 đ",
+   "answer": "Quét nhắc hai lần chỉ có một lần ghi nhận. Đúng hạn chưa bị coi là trễ. Trễ một phút bị đánh dấu quá hạn ở lần quét sau, nhưng chưa có thêm ngày mở cửa để thu phí."
+  },
+  {
+   "id": "3",
+   "ref": "C05",
+   "title": "Tính phạt, chặn thu sớm, chốt khi trả",
+   "msg": "Ngày 12/01, quét hai lần → 1 khoản, 2 ngày mở cửa, 10.000 đ\nThử thu sớm → Sách vẫn chưa được hoàn trả tại quầy. Vui lòng hoàn trả sách để chốt số ngày trễ hạn trước khi thanh toán phạt.\nThử gia hạn → Sách đã quá hạn hoặc đã trả, không thể gia hạn\nTrả bình thường → RETURNED · chốt 10.000 đ",
+   "answer": "Từ hạn thứ Sáu chỉ tính thứ Hai và thứ Ba. Quét lại vẫn một khoản 10.000 đ. Phải chốt bằng cách nhận trả trước khi thu."
+  },
+  {
+   "id": "4",
+   "ref": "C06",
+   "title": "Trần tiền trễ và mốc 30 ngày",
+   "msg": "07/02 lúc 16:59 → OVERDUE · 24 ngày tính phạt · 20.000 đ\n07/02 lúc 17:00 → LOST · OVERDUE 20.000 đ + LOST 100.000 đ = 120.000 đ",
+   "answer": "Thời gian để chuyển mất là 30 lần 24 giờ sau hạn. Trần 20% chỉ áp dụng vào tiền trễ. Đền mất 100% được tính riêng."
+  },
+  {
+   "id": "5",
+   "ref": "C07",
+   "title": "Lùi đồng hồ máy chủ giả lập trước ngày mượn",
+   "msg": "Mượn 09:00 08/01/2027 → thử trả 09:00 07/01/2027\nĐã chặn trả trước thời điểm mượn. Phiếu và bản sách vẫn đang mượn, chưa ghi ngày trả hay tiền phạt.\nĐã chặn gia hạn ngày 07/01 cho phiếu 08/01 → 0 lượt, giữ hạn 17:00 11/01/2027\nKhôi phục giờ 09:01 08/01/2027 → phiếu thứ nhất đã trả, phiếu thứ hai gia hạn 1 lần đến 17:00 12/01/2027",
+   "answer": "Hai giao dịch đều bị từ chối trước lúc ghi dữ liệu. Kể cả khi đã tra phiếu trước khi lùi giờ, máy chủ vẫn kiểm tra lại khi xác nhận. Khi đồng hồ trở lại hợp lệ, thao tác lại sau khi bấm Kiểm tra ở quầy và Làm mới ở màn hình bạn đọc."
+  },
+  {
+   "id": "6",
+   "ref": "C08 G01",
+   "title": "Thẻ hết hạn và một lượt mượn vào ngày thư viện nghỉ",
+   "msg": "Thẻ hết hạn, thử mượn mới → Thẻ bạn đọc đã hết hạn từ 2027-01-07. Vui lòng gia hạn thẻ tại thư viện.\nNgày nghỉ 09:00 09/01/2027 → vẫn lập phiếu, hạn 17:00 11/01/2027\nQuy tắc nghỉ dùng khi tính hạn và tiền trễ. Cần thống nhất riêng về việc khóa quầy.",
+   "answer": "Thẻ hết hạn bị chặn khi mượn mới. Ngày nghỉ hiện tác động đến hẹn trả và tính trễ. Cần xin ý kiến thầy về việc có khóa luôn quầy trong ngày nghỉ."
+  }
+ ],
+ "prep": [
+  {
+   "id": "1",
+   "title": "Sẵn sàng trong ba phút",
+   "steps": [
+    "Mở 01-Dan-vao-Gemini.txt để lấy toàn bộ yêu cầu và lời thoại. Nếu cần từng đoạn, vào 55 cảnh quay rồi bấm Chép chương hoặc Chép cảnh. Đính kèm bản quay hoặc ảnh ứng dụng thật khi dùng Gemini bên ngoài máy.",
+    "Giải nén gói mẫu. Chỉ dùng bản chạy thử có dữ liệu riêng. Mở cửa sổ A, B, Thủ thư, Quản trị viên và Khách tách phiên. Đặt tốc độ chuột vừa phải và tắt thông báo cá nhân.",
+    "Kiểm tra A không có cuốn đang mượn, không nợ, thẻ còn hiệu lực. QR phải lấy mới khi chốt. Có sẵn ảnh QR cũ để thử lỗi.",
+    "Ghi lại chính sách, điểm bắt đầu của tồn kho và dư nợ. Buổi ngắn dùng 0003 và 0006. Buổi đủ dùng thêm DEMO-A1, A2, A3.",
+    "Mở sẵn giáo trình 12 trang, kết quả đề cương IT301, một bài trắc nghiệm chưa nộp. Tập nhanh thì nạp trước Alpha v1 và Beta, chờ AI sẵn sàng.",
+    "Mở sẵn Thử lịch mục 5, bản ghi AI dự phòng và ô tìm kiếm câu hỏi. Đồng hồ trên trang này chỉ để tập nói, không điều khiển ứng dụng."
+   ]
+  },
+  {
+   "id": "2",
+   "title": "Các mã cần nhớ",
+   "steps": [
+    "Mã mẫu đầy đủ có tiền tố BC-2026-. 0001, 0002 là giáo trình hết bản in. Dùng mã thực nếu bộ mẫu đã thay đổi.",
+    "0003, 0004 cùng đầu Operating System Concepts. 0005 cùng đầu nhưng chỉ đọc tại chỗ. Đừng trộn 0003 và 0005 khi muốn thử riêng lỗi đọc tại chỗ.",
+    "0006 là Modern Operating Systems giá mẫu 240.000 đ, khác đầu 0003. 0009 là đầu khác dùng cho bài chỉnh lịch.",
+    "Trong bài đủ, đặt 100.000 đ cho DEMO-A1. Khi thêm lại hai cuốn tự sinh, đặt lại giá 100.000 đ vì biểu mẫu về 150.000 đ. Ghi đúng mã A2, A3.",
+    "Mặc định 5 cuốn, 14 ngày, 2 lần, đóng 20:30. Hỏng 50%, mất 100%, trần nợ 50.000 đ. Kiểm tra số đang lưu khi tập.",
+    "Mốc sách số Hệ Điều Hành gồm trang PDF 7 PCB, 8 Round-Robin 10–100 ms, 10 Coffman và 12 Belady."
+   ]
+  },
+  {
+   "id": "3",
+   "title": "Không để trộn hai lượt tập",
+   "steps": [
+    "Bài 10 phút đi theo nhánh riêng. Trả 0003 tốt, nhận 0006 hỏng, thu đúng khoản 120.000 đ nếu giá và chính sách khớp. Kiểm tra tình trạng trước khi đưa 0006 về kệ.",
+    "Bài đủ đi theo A đến G với bản tập sạch. Cuối B giữ 0003 và 0006. Cuối C đã trả 0009 và phục hồi lịch. Cuối D A không còn nợ hoặc cuốn nào đang giữ.",
+    "E và F dùng Alpha v1 32 MB, Beta 64 MB. Chỉ thay Alpha sau khi quay so sánh. V2 ghi 48 MB. Rieng.pdf để A tải riêng. Scan.pdf thử thiếu lớp chữ.",
+    "G dùng mốc giờ giao dịch vừa làm để đối soát. Không dùng số dư của người khác hoặc tổng toàn hệ thống làm số dư A.",
+    "Khi tập lại từ đầu, dùng bộ tập mới. Lịch sử, nhật ký và phiên bản vẫn còn kể cả khi đã hoàn tác giao dịch."
+   ]
+  },
+  {
+   "id": "4",
+   "title": "Khi có trục trặc",
+   "steps": [
+    "Camera không hoạt động thì Tải ảnh QR / Dán mã. Dùng nút Sao chép mã trên thẻ động, không nhập mã thư viện thay QR. Chờ tên hiện trước khi thêm sách.",
+    "Chưa thấy cập nhật thì bấm Làm mới, tra mã phiếu trước khi bấm lại. Khi đổi thẻ phải kiểm tra đúng chủ giỏ.",
+    "Nếu dịch vụ AI chậm, mở kết quả thật đã chuẩn bị và nói rõ đang xem lịch sử. Kiểm nguồn trên trang gốc, giữ nhãn nguồn thật.",
+    "Thầy ngắt ngang thì ghi mã đang tập, mô tả điều kiện hiện tại, chỉ thay một yếu tố, kiểm tra lại rồi trở về cảnh cũ. Trên trang này dùng nút Quay lại của trình duyệt sau khi bấm liên kết cảnh.",
+    "Trả lại lịch, ngưỡng nợ, số lần gia hạn, số cuốn, quyền tài liệu và tài khoản phụ. Dừng ghi hình trước khi xem dữ liệu thật. Đóng các cửa sổ thử."
+   ]
+  }
+ ],
+ "chapters": {
+  "A": "Bắt đầu từ nhu cầu của bạn đọc",
+  "B": "Từ kho sách đến phiếu mượn",
+  "C": "Khi thầy yêu cầu lùi lịch",
+  "D": "Trả từng cuốn, xử lý hỏng mất và thu phạt",
+  "E": "Đọc và tự kiểm tra kiến thức bằng AI",
+  "F": "Thử nguồn sai, bản scan, bản cũ và quyền đọc",
+  "G": "Quản trị, số liệu và kết thúc"
+ },
+ "scenes": [
+  {
+   "id": "A01",
+   "key": "A",
+   "role": "Khách → Bạn đọc",
+   "len": 24,
+   "title": "Tìm được sách rồi, có mượn được không?",
+   "act": "Mở Kho sách, đặt cạnh nhau thẻ giáo trình Hệ Điều Hành đang hết bản in và Operating System Concepts còn bản cho mượn. Cắt nhanh sang một phiếu thật đã che thông tin và một trích dẫn nhảy đến PDF 7 lấy từ cảnh sau.",
+   "check": "Giữ tên hai sách khác nhau trên hình. Hiện ba nhãn vai trò Bạn đọc, Thủ thư, Quản trị viên. Tách Khách là trạng thái chưa đăng nhập.",
+   "voices": [
+    "Thưa thầy, một bạn cần ôn Hệ điều hành, nhưng cả hai cuốn giáo trình đều đang được mượn.",
+    "Bạn ấy học bằng gì hôm nay? Nếu mượn sách khác, ai kiểm tra điều kiện và hạn trả?",
+    "Em xin đi từ lúc tìm tài liệu đến khi trả sách, rồi kiểm tra AI bằng chính trang nguồn."
+   ],
+   "start": 0,
+   "end": 24,
+   "time": "00:00–00:24"
+  },
+  {
+   "id": "A02",
+   "key": "A",
+   "role": "Khách",
+   "len": 27,
+   "title": "Thử đọc trước khi có tài khoản",
+   "act": "Đăng nhập / Đăng ký → Khách → Kho sách → Xem chi tiết. Sang Tài liệu số, tìm giáo trình Hệ Điều Hành, bấm Xem tài liệu. Thử đi tiếp sau bìa và nhìn vùng Trợ lý AI. Trở ra bằng Kho số.",
+   "check": "Với tệp công khai cho khách xem, chỉ thấy trang 1 và lời mời đăng nhập để đọc tiếp. Không dựng nút trang 2 nếu bị ẩn. Không suy từ nhãn Xem trước rằng khách đọc được bốn trang.",
+   "voices": [
+    "Em chưa đăng nhập nên vẫn tra được đầu sách và xem thư viện có những tài liệu nào.",
+    "Đến đây, em chỉ mở được trang bìa. Muốn đọc tiếp hoặc hỏi AI, em cần đăng nhập.",
+    "Sau khi đăng nhập, em vẫn phải có quyền đọc tài liệu mình chọn."
+   ],
+   "start": 24,
+   "end": 51,
+   "time": "00:24–00:51"
+  },
+  {
+   "id": "A03",
+   "key": "A",
+   "role": "Bạn đọc phụ",
+   "len": 36,
+   "title": "Đăng ký, đăng nhập và kiểm tra hồ sơ",
+   "act": "Đăng ký ngay → dùng mã 23119981 chưa có và địa chỉ thử riêng, nhập tên, khoa. Thử sai định dạng email và mật khẩu 5 ký tự, sửa rồi đăng ký. Tại Hồ sơ cá nhân sửa khoa, đổi ảnh bằng Minh-hoa.png, đổi mật khẩu với lần xác nhận sai trước. Đăng xuất, thử mật khẩu cũ một lần, vào lại bằng mật khẩu mới.",
+   "check": "Vào Kho sách sau đăng ký. Tài khoản phụ ký hiệu B, giữ để thử quyền về sau. Che mật khẩu. Nếu dịch vụ ảnh không sẵn sàng, ghi lại cảnh báo rồi bỏ qua ảnh. Không đổi mật khẩu nút Dùng thử.",
+   "voices": [
+    "Bạn đọc tự đăng ký bằng mã thư viện. Em thử nhập thiếu thông tin để xem biểu mẫu phản hồi.",
+    "Sau khi sửa hợp lệ, em vào hồ sơ, cập nhật khoa và thử đổi mật khẩu.",
+    "Em đăng nhập lại để kiểm tra thay đổi đã được lưu. Tài khoản này sẽ dùng để thử quyền đọc chéo."
+   ],
+   "start": 51,
+   "end": 87,
+   "time": "00:51–01:27"
+  },
+  {
+   "id": "A04",
+   "key": "A",
+   "role": "Bạn đọc A",
+   "len": 27,
+   "title": "Tìm từ một mã sách và kiểm tra kết quả rỗng",
+   "act": "Ở cửa sổ A, Tài khoản Dùng thử → Bạn đọc. Mở Gợi ý, Thu gọn, tìm ZZZ-999-NONE, xóa bộ lọc. Thử tên, tác giả Silberschatz, ISBN 9780133591620. Đổi bộ lọc khoa, lĩnh vực, loại sách, Còn trên kệ và thứ tự sắp xếp rồi đặt lại.",
+   "check": "Cho thấy lúc không có kết quả và lúc tìm thấy. Ghi số bản cho mượn trên thẻ, số tổng và vị trí kệ. Nếu dùng dữ liệu khác, đọc đúng số hiện tại.",
+   "voices": [
+    "Khi không có kết quả, em bỏ các bộ lọc để loại trừ trường hợp tìm quá hẹp.",
+    "Tên hoặc tác giả có thể ra nhiều sách. Em dùng ISBN để xác định đúng đầu sách cần tìm.",
+    "Tiếp theo em xem có bao nhiêu cuốn thật sự được mang về."
+   ],
+   "start": 87,
+   "end": 114,
+   "time": "01:27–01:54"
+  },
+  {
+   "id": "A05",
+   "key": "A",
+   "role": "Bạn đọc A",
+   "len": 30,
+   "title": "Đầu sách, bản sao và vị trí trên kệ",
+   "act": "Xem chi tiết Operating System Concepts → thông tin xuất bản, từ khóa, mục lục nếu có → Bản sao sách. Lọc theo mã 0005 và trạng thái rồi bỏ lọc. Trỏ sơ đồ tầng 1, Khu CNTT, Kệ A1, Ngăn 2. Lưu vào tủ sách. Tìm tiếp 9786040001016, mở liên kết Đọc trực tuyến rồi quay lại.",
+   "check": "Dữ liệu gốc có 0003, 0004 mang về và 0005 tại chỗ, cả ba cùng đầu sách. Đầu giáo trình thứ hai hết bản giấy nhưng còn PDF. Ngày có lại chỉ là dự kiến. Thử đầu có nhãn Chỉ bản giấy để thấy khác biệt.",
+   "voices": [
+    "Một đầu sách dùng chung thông tin xuất bản, còn từng cuốn có mã và tình trạng riêng.",
+    "Ba bản ở đây chỉ có hai bản được mang về. Bản còn lại phục vụ đọc tại chỗ.",
+    "Với giáo trình hết bản in, em vẫn có thể học ngay bằng bản số được liên kết."
+   ],
+   "start": 114,
+   "end": 144,
+   "time": "01:54–02:24"
+  },
+  {
+   "id": "A06",
+   "key": "A",
+   "role": "Bạn đọc A",
+   "len": 30,
+   "title": "Lưu sách, ghi chú và đánh giá",
+   "act": "Mở tủ sách → tìm Operating, lưu ghi chú “Ôn lập lịch CPU”, thêm rồi xóa một ghi chú thử. Xem đầu sách → chọn 4 sao, ghi “Dễ tra ví dụ lập lịch”, gửi hoặc cập nhật, đổi thành 5 sao. Lưu thêm một đầu phụ và thử xóa khỏi tủ kèm cảnh báo mất ghi chú.",
+   "check": "Tải lại và kiểm tra ghi chú chính, điểm cập nhật, số nhận xét của A trên cùng đầu sách. Tủ sách không làm giảm số bản lưu thông. Dùng B để xác nhận không thấy ghi chú của A.",
+   "voices": [
+    "Em giữ danh sách muốn đọc và ghi chú của riêng em tại đây. Lưu sách không giữ chỗ trên kệ.",
+    "Còn đánh giá là ý kiến để bạn đọc khác tham khảo. Em có thể sửa đánh giá đã gửi.",
+    "Em tải lại để kiểm tra thay đổi. Khi xóa mục khỏi tủ, ghi chú đi kèm cũng sẽ mất."
+   ],
+   "start": 144,
+   "end": 174,
+   "time": "02:24–02:54"
+  },
+  {
+   "id": "A07",
+   "key": "A",
+   "role": "Bạn đọc A",
+   "len": 39,
+   "title": "Từ đề cương tới tài liệu dùng được",
+   "act": "Gợi ý theo đề cương của bạn → Dán nội dung văn bản. Thử “CPU” rồi dán đoạn IT301 ở đầu hướng dẫn, bấm Phân tích. Xem môn, chủ đề, sách tham khảo, mục Có trong kho hoặc Chưa khớp. Dùng ô tìm, lọc Còn sách, Hết sách, Bản PDF. Mở Xem sách hoặc Đọc trực tuyến. Thử Tải tệp với syllabus_it301_operating_systems.txt.",
+   "check": "Đoạn quá ngắn chưa cho phân tích. Với 9786040001016 xem bản in đã hết và PDF liên kết, xem sách thay thế nếu có. Nhãn Bản PDF có thể rỗng nếu kết quả có cả bản giấy. Gợi ý cần đối chiếu với trạng thái mới nhất ở trang chi tiết.",
+   "voices": [
+    "Nếu em chỉ có đề cương, em nhập cả nội dung môn học hoặc tải tệp lên.",
+    "Hệ thống tách chủ đề và tài liệu tham khảo rồi đối chiếu với kho. Em kiểm tra bằng ISBN.",
+    "Mục nào còn sách, em xem vị trí. Hết bản giấy thì em tìm bản số hoặc sách thay thế phù hợp.",
+    "Một tên được nhắc trong đề cương chưa chắc đã có trong thư viện."
+   ],
+   "start": 174,
+   "end": 213,
+   "time": "02:54–03:33"
+  },
+  {
+   "id": "A08",
+   "key": "A",
+   "role": "Bạn đọc A",
+   "len": 24,
+   "title": "Thử đề cương thiếu sách và xem lại lịch sử",
+   "act": "Phân tích syllabus_mk205_demand_gap.txt. Tìm một dòng Chưa khớp nếu xuất hiện. Lịch sử gần đây → tìm hoặc chọn lại IT301 → xóa riêng lần thử phụ. Mở Xóa tất cả và hủy. Chỉ xác nhận khi toàn bộ lịch sử là dữ liệu thử cần xóa.",
+   "check": "Giữ nguyên dòng không khớp nếu có. Không tự đặt tên sách thay thế hay nói hệ thống đã đặt mua. Nếu kết quả ít, mở lịch sử IT301 để nối sang quầy.",
+   "voices": [
+    "Em đổi sang môn khác để thử trường hợp kho chưa đủ tài liệu.",
+    "Với tài liệu chưa khớp, em không thể xem đó là sách đang có trên kệ.",
+    "Em mở lại lần phân tích trước và chọn cuốn phù hợp để đem ra quầy."
+   ],
+   "start": 213,
+   "end": 237,
+   "time": "03:33–03:57"
+  },
+  {
+   "id": "B01",
+   "key": "B",
+   "role": "Quản trị viên",
+   "len": 30,
+   "title": "Đọc quy định trước khi thử",
+   "act": "Tài khoản Dùng thử → Quản trị viên → Chính sách Hệ thống. Chụp lại các thông số kể cả giờ mở, đóng, thứ nghỉ và ngày lễ. Dùng bộ mặc định đã nêu cho bản ghi thử. Lúc này chưa chỉnh lịch. Chuyển sang cửa sổ Thủ thư.",
+   "check": "Ghim các con số đang áp dụng, đặc biệt trần nợ, tiền phạt và số lần gia hạn. Nếu lệch, điều chỉnh lời đọc theo chính sách của bản tập. Đọc đúng đơn vị ngày, đồng và phần trăm.",
+   "voices": [
+    "Em xin chốt trước các quy định để thầy có thể kiểm tra kết quả từng bước.",
+    "Trong lần tập này, bạn đọc được mượn tối đa năm cuốn, mỗi kỳ mười bốn ngày, gia hạn hai lần.",
+    "Trần dư nợ là năm mươi nghìn đồng. Lát nữa em sẽ thử cả đúng ngưỡng và vượt ngưỡng."
+   ],
+   "start": 237,
+   "end": 267,
+   "time": "03:57–04:27"
+  },
+  {
+   "id": "B02",
+   "key": "B",
+   "role": "Thủ thư",
+   "len": 36,
+   "title": "Nhập một đầu sách mới có hỗ trợ AI",
+   "act": "Quản lý kho sách → Thêm đầu sách. Khi chưa có tên, thử AI Gợi ý Phân loại & Từ khóa. Nhập “Thực hành bộ nhớ đệm CPU”, tác giả “Nhóm SmartLib”, bấm lại. Kiểm tra lĩnh vực, từ khóa và mô tả. Chọn loại, khoa, năm, nhà xuất bản, tầng 1, khu A, kệ 03, ngăn 2. Dùng ảnh mẫu làm bìa thử hoặc để trống. Lưu, tìm lại → Sửa một chi tiết.",
+   "check": "Dùng tên có hậu tố riêng nếu đã tồn tại. Để trống ISBN cho bản tự soạn nếu được. Khi AI chậm, nhập tay lĩnh vực “Kiến trúc máy tính” và từ khóa CPU, cache. Chỉ lưu thông tin người phụ trách đã kiểm tra.",
+   "voices": [
+    "Một cuốn mới về thư viện cần có thông tin để người đọc tìm đúng.",
+    "Em đưa tên sách cho AI gợi ý phân loại rồi đọc lại từng trường trước khi lưu.",
+    "Vị trí kệ do thủ thư xác nhận. Nếu gợi ý chưa phù hợp thì em sửa trực tiếp và tìm lại đầu sách."
+   ],
+   "start": 267,
+   "end": 303,
+   "time": "04:27–05:03"
+  },
+  {
+   "id": "B03",
+   "key": "B",
+   "role": "Thủ thư",
+   "len": 36,
+   "title": "Tạo bản sao, dán tem và đổi lưu thông",
+   "act": "Bản sao → Mã riêng DEMO-A1, số lượng 1, Cho mượn về, giá 100000 → Tạo bản sao. Thử tạo lại cùng mã. Đóng rồi mở lại Bản sao, để trống mã, nhập lại giá 100000 (ô tự về 150000) và sinh 2 bản. Gọi hai mã mới là A2 và A3, ghi mã thật vào sổ. Chuyển A3 sang Tại chỗ. Mở Mã QR → In mã QR rồi hủy ở bản xem trước.",
+   "check": "Phải có ba mã khác nhau, hai bản có thể mang về. Kiểm tra tổng sau mỗi lần. Thử chuyển A2 sang Bảo trì rồi trả lại Sẵn sàng theo yêu cầu kiểm tra hiện ra. Giữ DEMO-A1 để thử phạt. Nếu đổi mã, đổi xuyên suốt.",
+   "voices": [
+    "Mỗi cuốn được cấp một mã riêng. Dán nhầm mã có thể khiến giao dịch gắn sai cuốn.",
+    "Em cố tạo lại mã cũ rồi kiểm tra số bản có tăng nhầm hay không.",
+    "Em chuyển một cuốn sang đọc tại chỗ và xem lại số bản có thể mượn. Tem dùng để nhận đúng cuốn."
+   ],
+   "start": 303,
+   "end": 339,
+   "time": "05:03–05:39"
+  },
+  {
+   "id": "B04",
+   "key": "B",
+   "role": "Bạn đọc A → Thủ thư",
+   "len": 30,
+   "title": "Thẻ động và trường hợp hết hạn",
+   "act": "A → Thẻ QR → Tải ảnh QR. Giữ ảnh quá thời hạn hiển thị cộng vài giây, rút gọn đoạn đợi trên phim. Thủ thư → Quầy Mượn / Trả → Cho mượn → Quét QR Sinh viên → Tải ảnh QR / Dán mã. Thử ảnh cũ, rồi A bấm Làm mới → Sao chép mã và dán mã mới → Xác nhận.",
+   "check": "Ảnh cũ phải bị từ chối. Đợi tên A, mã, số đang mượn, nợ và hạn mức hiện xong. Có thể dùng Camera trực tiếp với điện thoại khác hoặc tải PNG còn hạn. Đừng quay rõ mã động. Nếu mã hết lúc chốt phải quét mới, kiểm tra lại giỏ.",
+   "voices": [
+    "Thẻ động dùng để xác định người mượn, còn tem sách xác định cuốn sách.",
+    "Em thử một ảnh đã quá sáu mươi giây. Ảnh cũ không còn dùng được để lập phiếu.",
+    "Sau khi quét mã mới, em đợi đúng tên và điều kiện của người mượn hiện ra rồi mới quét sách."
+   ],
+   "start": 339,
+   "end": 369,
+   "time": "05:39–06:09"
+  },
+  {
+   "id": "B05",
+   "key": "B",
+   "role": "Thủ thư",
+   "len": 36,
+   "title": "Thử sai mã, quét hai lần và mượn hai bản cùng tên",
+   "act": "Mỗi lượt lấy thẻ A còn hạn. Nhập BC-SAI-9999 → Thêm. Nhập BC-2026-0003 hai lần, nhìn số dòng. Thêm BC-2026-0004, bấm Xác nhận Lập Phiếu Mượn. Ghi thông báo, kiểm tra Lịch sử mượn không có phiếu mới và các bản vẫn sẵn sàng. Xóa 0004 bằng thùng rác.",
+   "check": "Tách ba lỗi. Mã không có không được thêm. Trùng mã chỉ giữ một dòng. Hai mã cùng đầu sách có thể cùng hiện trong giỏ nhưng bị chặn khi chốt. Giữ đúng một dòng 0003 trước bước kế.",
+   "voices": [
+    "Nếu em gõ nhầm mã, hệ thống không tìm được cuốn đó. Quét lặp một mã, giỏ vẫn chỉ có một dòng.",
+    "Bây giờ em thêm một mã khác. Hai cuốn cùng đầu sách nên em thử chốt phiếu.",
+    "Em kiểm tra cả lịch sử và số bản trên kệ để chắc rằng lần bị từ chối không tạo giao dịch dở dang."
+   ],
+   "start": 369,
+   "end": 405,
+   "time": "06:09–06:45"
+  },
+  {
+   "id": "B06",
+   "key": "B",
+   "role": "Thủ thư",
+   "len": 33,
+   "title": "Một cuốn sai có làm mất cuốn đúng trong giỏ?",
+   "act": "Xóa hết giỏ. Dùng 0006 và 0005 thuộc hai đầu khác nhau, chốt thử. Bỏ 0005, thay bằng 0001 đang được mượn, chốt thử lần nữa. Nhập đủ tiền tố BC-2026- cho mọi mã viết tắt. Kiểm tra 0006 còn sẵn sàng rồi dọn giỏ.",
+   "check": "Mỗi lần chỉ cố tình sai một điều kiện. Dùng chung 0003 với 0005 sẽ gặp lỗi cùng đầu sách trước. Nếu dữ liệu đã đổi, thay 0001 bằng cuốn đang mượn của người khác và khác đầu với 0006.",
+   "voices": [
+    "Em thử ghép một cuốn hợp lệ với một cuốn chỉ được đọc tại chỗ.",
+    "Đổi cuốn thứ hai thành sách đang được người khác mượn, giao dịch vẫn phải dừng.",
+    "Điểm em muốn kiểm tra là cả hai lần, cuốn hợp lệ chưa bị trừ khỏi kho."
+   ],
+   "start": 405,
+   "end": 438,
+   "time": "06:45–07:18"
+  },
+  {
+   "id": "B07",
+   "key": "B",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 36,
+   "title": "Mượn hai đầu sách và kiểm tra chéo",
+   "act": "Quét lại thẻ A. Thêm 0003. Bấm Quét QR Sách → Chọn nhanh sách, tìm BC-2026-0006 → Chọn cuốn này. Xác nhận hai dòng, ghi chú “Tập demo”, lập phiếu một lần. Dừng ở mã phiếu và hạn. A mở chuông → thông báo mượn hoặc Mượn sách → Làm mới. Đối chiếu hai mã trong cùng phiếu.",
+   "check": "Kho giảm một bản cho mượn trên từng đầu. Quầy → Lịch sử mượn, tìm theo mã sách hoặc người, lọc Đang mượn. A xem trạng thái tại chi tiết đầu sách. Nếu chờ lâu, kiểm tra lịch sử trước khi bấm lần nữa.",
+   "voices": [
+    "Lần này hai cuốn thuộc hai đầu khác nhau và đều còn cho mượn. Em xác nhận một lần.",
+    "Cùng một mã phiếu nhưng mỗi cuốn có dòng theo dõi riêng. Em ghi lại hạn trả vừa được tính.",
+    "Phía bạn đọc đã có hai cuốn. Bên quầy và trong kho cũng phải khớp với giao dịch này."
+   ],
+   "start": 438,
+   "end": 474,
+   "time": "07:18–07:54"
+  },
+  {
+   "id": "B08",
+   "key": "B",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 30,
+   "title": "Chia lượt mượn và thử sửa sách đang cho mượn",
+   "act": "Giữ phiếu trên. Quét lại A, thử mượn riêng 0004, xác nhận rồi dọn giỏ. Quản lý kho sách → tìm 0003 đang mượn, quan sát ô trạng thái đang bị khóa, không thay đổi loại lưu thông. Không dùng thao tác kho để thay cho trả sách. Quay lại phiếu A.",
+   "check": "A đang có 0003 nên không được giữ thêm 0004 cùng đầu. Xác nhận A còn đúng hai dòng mở. Nếu muốn thử hạn mức, làm nhánh ở thẻ hỏi đáp sau khi hoàn tất cảnh này.",
+   "voices": [
+    "Nếu em tách làm hai lượt thì sao? Em vẫn đang giữ một cuốn của đầu sách này.",
+    "Quầy kiểm tra cả phiếu đang mở nên cuốn thứ hai vẫn không được mượn thêm.",
+    "Muốn đưa cuốn đang mượn về kệ, thủ thư phải xử lý đúng phiếu ở quầy trả."
+   ],
+   "start": 474,
+   "end": 504,
+   "time": "07:54–08:24"
+  },
+  {
+   "id": "B09",
+   "key": "B",
+   "role": "Bạn đọc A",
+   "len": 30,
+   "title": "Gia hạn từng cuốn và chạm giới hạn",
+   "act": "Mượn sách → Đang mượn → tìm 0003, ghi hạn cũ, bấm Gia hạn, xác nhận nếu được hỏi. So với hạn 0006. Lặp đủ số lượt quy định, trỏ nút lần kế tiếp để đọc lý do nếu có. Bấm Làm mới.",
+   "check": "Mỗi lần cộng kỳ mượn vào hạn hiện có, dời tiếp qua ngày nghỉ. 0006 không đổi. Ghi lại hạn cuối và số lượt của 0003, dùng làm đối chứng cho cảnh chỉnh chính sách.",
+   "voices": [
+    "Em gia hạn sớm một cuốn. Thời gian được cộng từ hạn cũ nên em không mất những ngày còn lại.",
+    "Cuốn thứ hai vẫn giữ nguyên hạn. Cùng một phiếu, mỗi cuốn có thể trả hay gia hạn riêng.",
+    "Khi dùng hết số lượt, em không thể gia hạn thêm cuốn này."
+   ],
+   "start": 504,
+   "end": 534,
+   "time": "08:24–08:54"
+  },
+  {
+   "id": "B10",
+   "key": "B",
+   "role": "Thủ thư → Bạn đọc B",
+   "len": 21,
+   "title": "Đổi người giữa lúc đang lập phiếu",
+   "act": "Quét A, cho 0009 vào giỏ nhưng chưa xác nhận. Quét thẻ B còn hạn. Chờ đúng tên B và nhìn số cuốn. Thử ngay việc thêm sách sau khi đổi người, rồi bỏ cuốn vừa thêm, không tạo phiếu.",
+   "check": "Giỏ A phải được xóa khi chuyển sang B. Không lập phiếu nếu quét thẻ lỗi. Bước sau trở lại đúng A và quét mã mới.",
+   "voices": [
+    "Nếu hai bạn cùng đứng ở quầy, em phải tránh gán sách của người trước cho người sau.",
+    "Em đổi thẻ giữa chừng. Khi hiện tên bạn mới, giỏ cũ phải được xóa.",
+    "Em kiểm tra tên rồi mới quét lại sách."
+   ],
+   "start": 534,
+   "end": 555,
+   "time": "08:54–09:15"
+  },
+  {
+   "id": "C01",
+   "key": "C",
+   "role": "Quản trị viên",
+   "len": 30,
+   "title": "Thử cấu hình lịch vô lý",
+   "act": "Giữ nguyên hai dòng trong phiếu đang mở. Chính sách Hệ thống → thử giờ mở 18:00, đóng 17:00 → Lưu. Tải lại. Thử chọn nghỉ cả bảy ngày → lưu rồi tải lại. Thử thời hạn 0 ngày rồi trả về giá trị đúng. Chỉ thao tác tại bản tập.",
+   "check": "Giờ sai thứ tự và tuần không có ngày mở phải bị từ chối. Thời hạn mượn tối thiểu một ngày, riêng số lần gia hạn có thể bằng 0. Chỉ tiếp tục sau khi đối chiếu cấu hình đã lưu.",
+   "voices": [
+    "Nếu thầy cho thư viện đóng cửa trước giờ mở thì hệ thống xử lý thế nào?",
+    "Em thử lưu và tải lại để kiểm tra. Thư viện cũng phải có ít nhất một ngày mở trong tuần.",
+    "Thời hạn mượn phải dương, còn số lần gia hạn có thể đặt bằng không nếu thư viện không cho gia hạn."
+   ],
+   "start": 555,
+   "end": 585,
+   "time": "09:15–09:45"
+  },
+  {
+   "id": "C02",
+   "key": "C",
+   "role": "Quản trị viên → Thủ thư",
+   "len": 45,
+   "title": "Thay lịch trước khi mượn ngay trên giao diện",
+   "act": "Chụp hạn 0003 và 0006. Gọi ngày máy chủ hôm nay là T. Đặt kỳ mượn 1 ngày, giữ giờ đóng mặc định, thêm ngày T+1 vào danh sách nghỉ theo YYYY-MM-DD, tên “Nghỉ tập demo”, lưu và tải lại. Nếu đã nghỉ, chọn một ngày đích vốn mở và đặt số ngày mượn tương ứng. Làm mới quầy, quét A, mượn riêng 0009. Mở ba dòng bên A.",
+   "check": "Tính nháp theo ngày lịch, nếu hạn trúng ngày nghỉ thì tiến đến ngày mở tiếp theo và lấy giờ đóng. Hạn hai dòng cũ chưa gia hạn lại phải giữ nguyên. Trả 0009 ở tình trạng Tốt. Xóa đúng mục vừa thêm, phục hồi kỳ mượn và lưu, xác nhận cả hai bên. Không sửa giờ Windows.",
+   "voices": [
+    "Thưa thầy, em thay lịch nghỉ trước khi tạo một phiếu mới để thầy thấy cách tính hạn.",
+    "Nếu mượn một ngày thì hạn ban đầu là ngày mai. Em vừa khai báo ngày đó nghỉ.",
+    "Hạn phải dời qua các ngày đóng cửa liên tiếp. Hai cuốn đang mượn từ trước vẫn giữ hạn đã ghi.",
+    "Em trả cuốn thử và đưa chính sách về như cũ trước khi tiếp tục."
+   ],
+   "start": 585,
+   "end": 630,
+   "time": "09:45–10:30"
+  },
+  {
+   "id": "C03",
+   "key": "C",
+   "role": "Thầy hỏi → Nhóm trả lời",
+   "len": 33,
+   "title": "Lùi ngày ngay trước lúc mượn được không?",
+   "act": "Dừng ở Cho mượn và Nhận trả, chỉ rõ hai màn hình không có ô nhập ngày giao dịch. Cắt sang cửa sổ kết quả 04-thu-lich.cjs với nhãn “Thử nghiệp vụ riêng • giờ Việt Nam • dữ liệu tạm”. So hai dòng mượn 07/01 và 08/01/2027. Không dựng màn hình chọn ngày.",
+   "check": "Chính sách thử riêng kéo dài 1 ngày, đóng 17:00, nghỉ thứ Bảy 09/01 theo khai báo và nghỉ Chủ nhật 10/01. Mượn 07/01 → hạn 08/01. Mượn 08/01 → hạn 11/01. Gia hạn sớm cuốn thứ hai → 12/01. Không dùng con số của bài riêng để mô tả phiếu trên web.",
+   "voices": [
+    "Thầy hỏi “Em lùi lịch một ngày rồi cho mượn thử xem?”",
+    "Dạ, quầy lấy giờ từ máy chủ. Nếu chỉ đổi giờ ở máy người đọc thì không chọn lại được ngày mượn.",
+    "Em dùng cùng nghiệp vụ trên dữ liệu tạm. Mượn thứ Năm thì hạn thứ Sáu, mượn thứ Sáu lại vướng hai ngày nghỉ.",
+    "Nếu máy chạy trình duyệt cũng chạy máy chủ, đổi giờ máy sẽ ảnh hưởng cả hai nên em tách riêng phép thử."
+   ],
+   "start": 630,
+   "end": 663,
+   "time": "10:30–11:03"
+  },
+  {
+   "id": "C04",
+   "key": "C",
+   "role": "Kiểm thử riêng",
+   "len": 33,
+   "title": "Trễ một phút có phạt một ngày?",
+   "act": "Phóng dòng 2 của kết quả thử lịch. Phiếu mới mượn 09:00 ngày 07/01, hạn 17:00 ngày 08/01. Chỉ số lần nhắc 1 rồi 0. Dừng hình tại 17:00 và 17:01 sau khi chạy tác vụ kiểm tra, cho thấy BORROWED rồi OVERDUE cùng 0 đ.",
+   "check": "Nêu rõ tác vụ nhắc trong 24 giờ tới và tác vụ đánh dấu quá hạn được gọi chủ động trong phép thử. Bản chạy bình thường quét định kỳ, không hứa màn hình tự đổi ngay từng giây. Dấu nhắc được đặt lại khi gia hạn.",
+   "voices": [
+    "Em thử quét nhắc hạn hai lần trong cùng kỳ. Lần đầu có một thông báo, lần sau không nhắc trùng.",
+    "Đúng năm giờ chiều, cuốn này vẫn trong hạn. Sau một phút, lần kiểm tra tiếp theo ghi quá hạn.",
+    "Tiền trễ vẫn bằng không vì chưa sang ngày mở cửa kế tiếp. Trạng thái quá hạn và tiền phạt là hai việc khác nhau."
+   ],
+   "start": 663,
+   "end": 696,
+   "time": "11:03–11:36"
+  },
+  {
+   "id": "C05",
+   "key": "C",
+   "role": "Kiểm thử riêng → Thủ thư",
+   "len": 33,
+   "title": "Qua ngày nghỉ, có cộng dồn hoặc thu hai lần?",
+   "act": "Phóng dòng 3. Tô lần lượt 09 nghỉ lễ, 10 Chủ nhật, 11 và 12 mở cửa. Dừng số 10.000 đ. Cho thấy lỗi thu sớm, gia hạn quá hạn và số chốt khi trả. Nếu kho tập có dòng đang cộng dồn, cắt sang Thu phạt → Nhận trả trước và bên bạn đọc → Trả sách để chốt phạt.",
+   "check": "Không gắn phiếu ở cửa sổ thử cho tài khoản web. 2 × 5.000 = 10.000 đ, quét hai lần vẫn một khoản. Không cho mượn mới khi còn sách quá hạn dù nợ nhỏ. Trả xong kiểm tra nợ trước khi mượn tiếp.",
+   "voices": [
+    "Hạn là thứ Sáu. Thứ Bảy nghỉ, Chủ nhật đóng cửa, nên đến thứ Ba chỉ tính thứ Hai và thứ Ba.",
+    "Mỗi ngày năm nghìn, tổng là mười nghìn. Em chạy lại vẫn chỉ có một khoản.",
+    "Khi sách chưa trả thì tiền còn thay đổi. Quầy phải nhận lại sách để chốt tiền trước khi thu."
+   ],
+   "start": 696,
+   "end": 729,
+   "time": "11:36–12:09"
+  },
+  {
+   "id": "C06",
+   "key": "C",
+   "role": "Kiểm thử riêng",
+   "len": 30,
+   "title": "Chạm trần tiền trễ và chuyển mất",
+   "act": "Dùng dòng 4, một cuốn khác cùng hạn 08/01 lúc 17:00. Phóng 07/02 lúc 16:59 và 17:00. Đặt cạnh nhau giá sách 100.000 đ, trần trễ 20%, mất 100%. Gạch dưới OVERDUE, LOST và tổng hai khoản.",
+   "check": "Lúc 16:59 đã có 24 ngày mở tính trễ, tiền trễ bị chặn ở 20.000 đ. Đủ 30 × 24 giờ kể từ hạn, lần quét chuyển mất, đền 100.000 đ. Tổng 120.000 đ. Không đếm 30 ngày làm việc, không áp trần trễ lên toàn hóa đơn.",
+   "voices": [
+    "Nếu để lâu, tiền trễ có tăng mãi không? Với trần hai mươi phần trăm, cuốn này chỉ chịu hai mươi nghìn tiền trễ.",
+    "Khi đủ ba mươi ngày kể từ hạn, lần kiểm tra ghi nhận mất và phát sinh tiền đền riêng.",
+    "Em cộng hai khoản được một trăm hai mươi nghìn đồng, kể cả khi chạy kiểm tra thêm lần nữa."
+   ],
+   "start": 729,
+   "end": 759,
+   "time": "12:09–12:39"
+  },
+  {
+   "id": "C07",
+   "key": "C",
+   "role": "Thầy hỏi → Nhóm trả lời",
+   "len": 36,
+   "title": "Đã mượn rồi, lùi về hôm qua để trả hoặc gia hạn",
+   "act": "Mở mục 5 của bài thử lịch. Gắn nhãn “Giờ máy chủ giả lập • dữ liệu tạm”. Hai phiếu mượn lúc 09:00 ngày 08/01/2027. Lùi về 09:00 ngày 07/01. Dùng ảnh SmartLib-C07-1 và 2 trong thư mục Anh-C07 để chỉ hai cảnh báo. Sau đó đưa giờ thử đến 09:01 ngày 08/01. Dùng ảnh 3 và 4 để đối chiếu kết quả. Không đổi đồng hồ máy thật.",
+   "check": "Ở quầy, LAB-2027-004 vẫn đang mượn, chưa ghi ngày trả, không đổi tồn hay phát sinh phí. Ở tài khoản LAB5, LAB-2027-005 giữ hạn 11/01 lúc 17:00 và số lượt 0/2. Cả hai bị chặn kể cả khi đã mở màn hình trước khi lùi giờ. Khi giờ hợp lệ, bấm Kiểm tra ở quầy, Làm mới ở bạn đọc và thử lại. Bản 004 về kệ, bản 005 thành 1/2 và hạn 12/01 lúc 17:00.",
+   "voices": [
+    "Thầy hỏi “Nếu mượn rồi mà cho máy chủ chạy về hôm qua thì sao?”",
+    "Dạ, hệ thống chặn trả sách vì giờ máy chủ sớm hơn lúc mượn. Cuốn này vẫn đang được mượn.",
+    "Phiếu thứ hai vẫn giữ hạn cũ và chưa mất lượt gia hạn nào.",
+    "Em đưa giờ thử về sau lúc mượn. Giờ em trả được cuốn thứ nhất và gia hạn cuốn thứ hai đúng một lần."
+   ],
+   "start": 759,
+   "end": 795,
+   "time": "12:39–13:15"
+  },
+  {
+   "id": "C08",
+   "key": "C",
+   "role": "Thầy hỏi → Nhóm trả lời",
+   "len": 33,
+   "title": "Thẻ hết hạn khác ngày thư viện nghỉ thế nào?",
+   "act": "Mở mục 6 trong kết quả riêng. Cùng một chính sách, lần đầu dùng thẻ hết hạn ngày 07/01 để mượn ngày 08/01. Lần sau là tài khoản khác còn hạn, mượn lúc 09:00 ngày nghỉ 09/01. Hiện hạn thực tế 11/01 lúc 17:00. Quay về phiên thủ thư, kiểm tra chính sách chính đã phục hồi.",
+   "check": "Thẻ hết hạn bị chặn khi mượn mới. Bản hiện tại vẫn cho lập phiếu ngày nghỉ nếu đủ các điều kiện khác. Chốt đây là điểm cần xin ý kiến, chưa tự thêm quy tắc khóa quầy hoặc hứa cấm mượn ngoài giờ.",
+   "voices": [
+    "Thầy hỏi “Thư viện đã nghỉ thì có lập phiếu được không?”",
+    "Dạ, em kiểm tra riêng hai điều kiện. Thẻ hết hạn bị chặn khi mượn mới.",
+    "Với thẻ còn hạn, quầy vẫn lập được phiếu ngày nghỉ. Lịch đang dùng để tính hạn trả và ngày tính phạt.",
+    "Em xin ý kiến thầy về việc có cần cấm luôn giao dịch tại quầy trong ngày nghỉ hay không."
+   ],
+   "start": 795,
+   "end": 828,
+   "time": "13:15–13:48"
+  },
+  {
+   "id": "D01",
+   "key": "D",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 33,
+   "title": "Trả nhầm cuốn, trả một phần và quét trả lần hai",
+   "act": "Quầy → Lịch sử mượn → 0003 → Nhận trả. Sau khi có thông tin, đổi ô mã thành 0006. Dừng ở vùng xác nhận đã mất hoặc bị khóa. Nhập lại 0003 → Kiểm tra → đối chiếu A → Tốt — Trả về kệ → Xác nhận nhận trả. Kiểm tra 0003 lần nữa. A làm mới, mở Đã trả.",
+   "check": "Không thể dùng bản xem trước 0003 để trả 0006. Lần hai không còn phiếu mở cho 0003. Còn 0006 đang mượn. 0003 về kệ đúng một lần và không phát sinh phí khi trả tốt, đúng hạn. Có thể nhận trả từ Quét QR Sách → Chọn nhanh sách.",
+   "voices": [
+    "Em cố đổi mã sau khi đã tra phiếu. Thông tin cũ phải biến mất để tránh trả nhầm cuốn.",
+    "Em kiểm tra lại đúng mã, nhận một cuốn còn tốt và xem phần lịch sử bên bạn đọc.",
+    "Quét lại cuốn vừa trả không còn phiếu mở. Cuốn còn lại vẫn đang được mượn."
+   ],
+   "start": 828,
+   "end": 861,
+   "time": "13:48–14:21"
+  },
+  {
+   "id": "D02",
+   "key": "D",
+   "role": "Quản trị viên → Thủ thư",
+   "len": 30,
+   "title": "Hạn mức tính cả giỏ",
+   "act": "Ở bản tập, đổi số sách tối đa thành 2 và lưu. A đang giữ đúng 0006. Làm mới quầy, quét A mới, thêm 0003 và DEMO-A1. Kiểm tra nút lập phiếu. Bỏ 0003, lập phiếu chỉ cho DEMO-A1. Quét lại khi A đã đủ 2. Phục hồi mức 5, lưu rồi tải lại.",
+   "check": "Đang có 1 cộng 2 định mượn là 3, vượt 2. Một cuốn mới vừa đủ. Thẻ hiển thị đủ hạn mức thì không lập được phiếu nữa. Khôi phục mức cũ trước khi thử nợ, tránh nhầm lý do chặn.",
+   "voices": [
+    "Để thầy thấy rõ, em đặt hạn mức tạm thời là hai cuốn. Em đang giữ một cuốn.",
+    "Thêm hai cuốn nữa sẽ vượt mức. Em bỏ bớt một cuốn thì vừa đủ và lập được phiếu.",
+    "Em thử lại khi đã đủ hai cuốn, rồi trả chính sách về giá trị ban đầu."
+   ],
+   "start": 861,
+   "end": 891,
+   "time": "14:21–14:51"
+  },
+  {
+   "id": "D03",
+   "key": "D",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 33,
+   "title": "Sách hỏng trị giá 100.000 đồng",
+   "act": "Nhận trả → DEMO-A1 → Kiểm tra. Mở các lựa chọn Mới, Tốt, Cũ nhẹ, Hư hỏng, Mất sách. Chọn Hư hỏng, ghi “Rách gáy, cần đóng lại”, kiểm tra dự tính 50.000 đ rồi xác nhận. Sang Thu phạt, lọc Hư hỏng, Chưa đóng. A → Mượn sách → Làm mới → Phí phạt.",
+   "check": "Bản sao vào Bảo trì và ghi nhận hư hỏng. Dòng mượn đã kết thúc, không cộng bản này vào lượng cho mượn. Nợ từ 0 lên 50.000 đ nếu không có khoản khác. Chưa thu tiền.",
+   "voices": [
+    "Tình trạng lúc trả quyết định cuốn này có được đưa về kệ ngay hay không.",
+    "Giá bìa một trăm nghìn, tỷ lệ hỏng năm mươi phần trăm. Em đối chiếu năm mươi nghìn trước khi xác nhận.",
+    "Cuốn hỏng chuyển đi bảo trì. Bạn đọc thấy lý do, số tiền và trạng thái chưa đóng."
+   ],
+   "start": 891,
+   "end": 924,
+   "time": "14:51–15:24"
+  },
+  {
+   "id": "D04",
+   "key": "D",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 36,
+   "title": "Đúng trần và vượt trần nợ",
+   "act": "Quét A khi chỉ nợ 50.000 đ, thẻ còn hạn, không trễ, còn chỗ. Mượn A2 đúng mã đã ghi, cùng giá 100.000 đ. Nhận trả A2, chọn Mất sách, ghi chú “Mất khi di chuyển”, xác nhận 100.000 đ. Quét A mới, xem lý do từ chối. A Làm mới và trỏ Gia hạn 0006.",
+   "check": "Đúng trần còn được mượn khi mọi điều kiện khác đạt. Nợ mới 150.000 đ vượt 50.000 đ, khóa mượn mới và gia hạn. A2 chuyển Mất sách. Nếu muốn thử chênh đúng một đồng xem thẻ hỏi đáp.",
+   "voices": [
+    "Em đang nợ đúng năm mươi nghìn. Vì chưa vượt trần và không còn vướng điều kiện nào khác, em vẫn mượn được.",
+    "Cuốn thứ hai được báo mất. Mức đền trọn giá bìa làm tổng nợ tăng lên một trăm năm mươi nghìn.",
+    "Em làm mới cả hai màn hình. Quầy chặn phiếu mới và phía bạn đọc cũng không gia hạn được cuốn còn lại."
+   ],
+   "start": 924,
+   "end": 960,
+   "time": "15:24–16:00"
+  },
+  {
+   "id": "D05",
+   "key": "D",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 36,
+   "title": "Thu tại quầy, sửa thu nhầm và thử thu trùng",
+   "act": "Thu phạt → tìm A → lọc Chưa đóng, chọn đúng khoản hỏng 50.000 đ gắn DEMO-A1 vừa tạo. Mở cùng danh sách ở cửa sổ thủ thư thứ hai trước khi thu. Cửa sổ một bấm Đã thu tiền. Cửa sổ cũ thử lại nếu vẫn còn nút. A Làm mới, nhìn tổng 100.000 đ. Quầy lọc Đã đóng → tìm đúng DEMO-A1 vừa thu → Chưa thu tiền để hoàn tác, kiểm tra 150.000 đ rồi thu lại đúng khoản đó.",
+   "check": "Lần thu trùng không giảm nợ lần hai. Sau thao tác sửa sai và thu lại hợp lệ, nợ 100.000 đ. Ghi thời điểm để tìm nhật ký. Hoàn tác là sửa ghi nhận, không tự hoàn tiền ngân hàng. Nếu tab cũ tự cập nhật, chỉ rõ nút cũ không còn.",
+   "voices": [
+    "Em thu khoản hỏng tại quầy, tổng nợ còn một trăm nghìn. Cửa sổ cũ không được thu thêm cùng khoản.",
+    "Giả sử thủ thư bấm nhầm, em chuyển lại trạng thái chưa thu và đối chiếu nợ tăng trở lại.",
+    "Khi thu đúng, số dư lại về một trăm nghìn. Lát nữa em mở nhật ký để truy vết các thao tác này."
+   ],
+   "start": 960,
+   "end": 996,
+   "time": "16:00–16:36"
+  },
+  {
+   "id": "D06",
+   "key": "D",
+   "role": "Bạn đọc A → Thủ thư",
+   "len": 33,
+   "title": "VietQR mô phỏng và trả nốt cuốn cuối",
+   "act": "A → Phí phạt → Mất sách → Thanh toán VietQR. Mở rồi Đóng, tải lại còn nợ. Mở lại trên dữ liệu tập, bấm Xác nhận đã chuyển khoản. Làm mới phía A và quầy, lọc Đã đóng. Quét thẻ mới kiểm tra điều kiện, sau đó nhận trả 0006 ở tình trạng Cũ nhẹ hoặc Tốt theo cuốn mẫu.",
+   "check": "Mở rồi đóng không làm đổi số dư. Sau xác nhận mô phỏng, nợ 0 đ và có thể mượn nếu không vướng điều kiện khác. Đã trả hết các dòng phát sinh trong bài. Không quét thanh toán thật hoặc trình bày như ngân hàng đã đối soát.",
+   "voices": [
+    "Em mở mã thanh toán rồi đóng cửa sổ. Khoản nợ vẫn còn vì chưa xác nhận.",
+    "Đây là VietQR mô phỏng. Em xác nhận trên bản tập, sau đó đối chiếu số dư và phương thức ở hai phía.",
+    "Đủ điều kiện mượn trở lại rồi, em trả luôn cuốn cuối và kiểm tra danh sách đang mượn."
+   ],
+   "start": 996,
+   "end": 1029,
+   "time": "16:36–17:09"
+  },
+  {
+   "id": "D07",
+   "key": "D",
+   "role": "Thủ thư",
+   "len": 27,
+   "title": "Tìm lại sách mất và đưa sách sửa xong về kệ",
+   "act": "Quản lý kho sách → Bản sao → lọc Bảo trì. Chọn DEMO-A1 về Sẵn sàng, thử chưa chọn tình trạng rồi Hủy. Mở lại, chọn Tốt → Xác nhận sẵn sàng. Lọc Mất sách, giả sử đã tìm lại A2, chọn tình trạng thực tế tương tự. Đối chiếu A3 vẫn tại chỗ.",
+   "check": "Bản hỏng hoặc mất chỉ trở lại sau kiểm tra. Số được mang về lại là 2 trên 3 theo bộ mẫu. Lịch sử và khoản đã thu vẫn phải được đối chiếu riêng. Không cam kết tự xóa nghĩa vụ hay tự hoàn tiền khi tìm lại sách.",
+   "voices": [
+    "Trả tiền phạt xong cũng chưa làm cuốn hỏng trở thành sách có thể cho mượn.",
+    "Thủ thư phải kiểm tra bản thực tế sau khi sửa hoặc tìm lại và xác nhận tình trạng.",
+    "Em kiểm tra lại số bản cho mượn, đồng thời giữ lịch sử giao dịch để xử lý riêng nếu có yêu cầu hoàn tiền."
+   ],
+   "start": 1029,
+   "end": 1056,
+   "time": "17:09–17:36"
+  },
+  {
+   "id": "E01",
+   "key": "E",
+   "role": "Thủ thư",
+   "len": 39,
+   "title": "Đưa PDF vào kho và kiểm tra tệp trùng",
+   "act": "Tài liệu số → Tải lên PDF. Thử chọn TXT để thấy giới hạn định dạng. Tải Alpha.pdf dưới tên Alpha, lĩnh vực Computer architecture, loại Bài giảng, tiếng Anh, từ khóa CPU, cache. Chọn Chỉ đọc trực tuyến, liên kết đầu “Thực hành bộ nhớ đệm CPU”, để quyền và hạn trống. Tải lên & Lập chỉ mục AI. Lặp với Beta.pdf, tên Beta, thử Xem trước công khai, 1 trang. Nạp lại chính Alpha.pdf dưới tên khác.",
+   "check": "Một lần tải hợp lệ cho mỗi tệp, tối đa 50 MB. Lần trùng phải được nhận ra theo nội dung. Mở tài liệu đã có nếu được phép. Tải lại danh sách, chờ AI Sẵn sàng. A thử lọc khoa, loại, lĩnh vực, quyền, tìm tên và chọn Xem bản giấy ở Alpha.",
+   "voices": [
+    "Thủ thư nhập tài liệu số, khai báo quyền đọc và nối với đầu sách giấy tương ứng.",
+    "Em thử đổi tên rồi nạp lại cùng một tệp. Hệ thống nhận ra nội dung đã tồn tại.",
+    "Em chờ xử lý xong mới hỏi AI. Trong lúc chờ, người đọc có thể tìm tài liệu theo bộ lọc.",
+    "Từ Alpha, em mở liên kết để kiểm tra đúng đầu sách vừa tạo ở kho giấy."
+   ],
+   "start": 1056,
+   "end": 1095,
+   "time": "17:36–18:15"
+  },
+  {
+   "id": "E02",
+   "key": "E",
+   "role": "Bạn đọc A và B",
+   "len": 30,
+   "title": "Bài giảng riêng và đường dẫn gửi cho bạn khác",
+   "act": "A → Tải lên PDF → Rieng.pdf, tên “Ghi chép riêng A”, nhập lĩnh vực và loại, để ý dòng Tài liệu cá nhân. Mở và sao chép đường dẫn đọc. B đăng nhập ở cửa sổ độc lập, tìm tên rồi thử mở đường dẫn ấy. A mở lại.",
+   "check": "B không được mở nội dung, kể cả qua đường dẫn đã biết. Không hiển thị QR hoặc thông tin đăng nhập. Với quyền quản trị đặc biệt không khẳng định tuyệt đối rằng mọi vai trò ngoài chủ tệp đều bị chặn.",
+   "voices": [
+    "Một bạn có thể đưa tài liệu cá nhân của mình vào để học mà không đưa vào kho chung.",
+    "Em chuyển đường dẫn cho một tài khoản bạn đọc khác. Biết đường dẫn chưa đủ để mở nội dung.",
+    "Quay lại đúng tài khoản đã tải lên, em mở lại được tài liệu riêng của mình."
+   ],
+   "start": 1095,
+   "end": 1125,
+   "time": "18:15–18:45"
+  },
+  {
+   "id": "E03",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 36,
+   "title": "Đọc đúng trang, đánh dấu và tiếp tục đọc",
+   "act": "Mở giáo trình Hệ Điều Hành 12 trang từ Tài liệu số. Mục lục → chương đầu → nhập hoặc chuyển đến PDF 7. Thử phóng, thu, Vừa khung, Từng trang và Cuộn liên tục. Bấm Đánh dấu, chuyển sang trang 8, đợi “Đã lưu tr. 8”. Ra rồi vào lại từ danh sách, mở Đánh dấu, về 7 và bỏ dấu thử. Lưu vào tủ sách. Thử Ctrl+P rồi đóng nếu trình duyệt vẫn mở hộp in.",
+   "check": "Kiểm tra số trang thật trên bộ mẫu. Không mở lại từ đường dẫn gắn sẵn số trang khi thử tiến độ. Chỉ mô tả giới hạn in và lưu trong trình đọc, không khẳng định chống sao chép tuyệt đối. Mở tủ để thấy cả sách in và tài liệu số.",
+   "voices": [
+    "Giáo trình này có sáu trang đầu nên trang in số một lại là trang bảy của tệp PDF.",
+    "Em đánh dấu đoạn quan trọng rồi đọc tiếp. Khi quay lại, hệ thống nhớ trang đọc gần nhất.",
+    "Dấu trang giúp em quay về chỗ cần ôn. Quyền đọc trực tuyến cũng có giới hạn in và lưu tệp."
+   ],
+   "start": 1125,
+   "end": 1161,
+   "time": "18:45–19:21"
+  },
+  {
+   "id": "E04",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 36,
+   "title": "Một câu hỏi có thể kiểm chứng tại nguồn",
+   "act": "Trợ lý AI → Hỏi đáp → Toàn bộ sách → Trung cấp. Gõ “Process Control Block (PCB) lưu gì và được dùng thế nào khi Context Switch?” Nhấn Enter. Ghi lại nhãn nguồn thực tế. Bấm trích dẫn PDF 7 và phóng đoạn nói về trạng thái, bộ đếm chương trình, thanh ghi, lưu và nạp PCB.",
+   "check": "Chỉ nói kết quả bên dưới khi khớp bản đã mở. Kiểm tra câu trả lời lẫn trang, không dùng một con số tin cậy để thay kiểm chứng. Nếu bị từ chối dù có nguồn, thử “PCB lưu những thông tin gì?” và giữ lại nhãn thật.",
+   "voices": [
+    "Em muốn biết khi chuyển tiến trình, hệ điều hành phải lưu lại những gì.",
+    "Trợ lý nêu trạng thái, bộ đếm chương trình và thanh ghi. Em bấm trích dẫn để kiểm tra từng ý.",
+    "Đây là trang PDF bảy, đúng đoạn mô tả việc lưu trạng thái cũ và nạp trạng thái tiếp theo.",
+    "Nếu câu trả lời và nguồn mâu thuẫn, em sẽ lấy tài liệu làm căn cứ và báo lại."
+   ],
+   "start": 1161,
+   "end": 1197,
+   "time": "19:21–19:57"
+  },
+  {
+   "id": "E05",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 33,
+   "title": "Giải thích đoạn chọn và thử đảo số",
+   "act": "Ở PDF 8, bôi đen nguyên câu Round-Robin có time quantum. Bấm Giải thích AI, kiểm tra đoạn ở khung phải, chọn Cơ bản → Giải thích đoạn này với AI. Đổi sang Chuyên sâu và hỏi “Sách có ghi time quantum là 100–1000 ms không? Hãy dẫn đúng khoảng.” Nếu đoạn chọn còn hiện, đóng đoạn trước khi hỏi mới.",
+   "check": "Đọc trực tiếp nguồn 10–100 ms. Kết quả phù hợp là sửa tiền đề theo nguồn hoặc từ chối khi thiếu bằng chứng. Nếu trả lời theo con số gài, dừng, đánh dấu lỗi. Không biến khoảng thường gặp của sách thành quy tắc cho mọi máy.",
+   "voices": [
+    "Em chọn đúng câu cần giải thích. Hệ thống chuyển cả đoạn và vị trí trang sang trợ lý.",
+    "Giờ em cố đưa vào một khoảng thời gian sai để xem AI có đồng ý theo câu hỏi không.",
+    "Theo đoạn này, con số là mười đến một trăm mili giây. Nếu AI nói khác, em có thể phát hiện ngay."
+   ],
+   "start": 1197,
+   "end": 1230,
+   "time": "19:57–20:30"
+  },
+  {
+   "id": "E06",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 39,
+   "title": "Đổi phạm vi, thử câu dễ đánh lừa",
+   "act": "Hỏi đáp → chỉ Chương 1. Hỏi “Nghịch lý Belady xảy ra với FIFO như thế nào?” Sau đó xóa giới hạn chương, hỏi lại cùng câu. Mở trích dẫn PDF 12 nếu được trả lời. Tiếp tục “CPU giá bao nhiêu tiền?” rồi “Cách nấu phở bò?”. Câu dự phòng có nguồn “Bốn điều kiện Coffman được liệt kê là gì?” ở PDF 10.",
+   "check": "Không lấy chương 3 để trả lời khi chỉ chọn chương 1. Toàn sách có đoạn Belady ở trang 12. Hai câu không có nguồn không được bịa số tiền, công thức hoặc trang dẫn. Nhãn có thể khác nhau giữa lần chạy, giữ nguyên nếu không đủ căn cứ.",
+   "voices": [
+    "Em giới hạn câu hỏi ở chương một. Nội dung về Belady nằm ở chương ba nên phạm vi này chưa đủ.",
+    "Khi mở rộng ra toàn sách, em có thể kiểm lại đoạn về FIFO ở trang mười hai.",
+    "Tiếp theo là câu hỏi có chữ CPU nhưng lại hỏi giá. Có từ trùng với sách không có nghĩa sách có bảng giá.",
+    "Câu nấu phở cũng nằm ngoài tài liệu. Em cần thấy trợ lý thừa nhận khi thiếu căn cứ."
+   ],
+   "start": 1230,
+   "end": 1269,
+   "time": "20:30–21:09"
+  },
+  {
+   "id": "E07",
+   "key": "E",
+   "role": "Thầy hỏi → Nhóm trả lời",
+   "len": 33,
+   "title": "AI xử lý gì và nếu mạng yếu thì sao?",
+   "act": "Giữ giao diện thật, chồng chú thích ngắn theo thứ tự PDF → chữ và số trang → đoạn liên quan trong phạm vi được đọc → câu trả lời → kiểm tra trích dẫn. Trỏ vào nhãn tại một kết quả, mở chú giải nếu có. Nếu có hai bản ghi thật thì đặt hai nhãn cạnh nhau. Dùng nút đồng ý trên câu đã kiểm tra.",
+   "check": "Các nhãn có thể là Gemini, Gemini và trích dẫn cục bộ, Xử lý cục bộ hoặc Dự phòng cục bộ. Không giả vờ đã gọi Gemini nếu nhãn khác. Khi mạng chậm, dùng câu đã chạy, mở trang gốc hoặc dùng bản ghi trước có ghi rõ. Không tuyên bố mọi tác vụ chạy được ngoại tuyến.",
+   "voices": [
+    "Thầy hỏi “AI có đọc hết mọi cuốn rồi tự trả lời không?”",
+    "Dạ, hệ thống lấy chữ theo trang, chia thành đoạn và tìm phần liên quan trong phạm vi được phép.",
+    "Trợ lý dựa vào các đoạn đó để trả lời. Hệ thống kiểm tra căn cứ và giữ liên kết về trang gốc.",
+    "Em xem nhãn để biết kết quả dùng Gemini hay xử lý cục bộ. Việc mượn trả vẫn dựa trên quy định thư viện."
+   ],
+   "start": 1269,
+   "end": 1302,
+   "time": "21:09–21:42"
+  },
+  {
+   "id": "E08",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 30,
+   "title": "Báo câu trả lời chưa tốt và xem lịch sử",
+   "act": "Chọn một câu trả lời có nút phản hồi. Mở biểu tượng không đồng ý → Trích dẫn sai trang, Thiếu nội dung, Giải thích chưa chuẩn hoặc Khác. Dùng Khác, ghi “Thử luồng phản hồi trong buổi tập”, Gửi phản hồi. Vào lại tài liệu để kiểm tra lịch sử. Giữ các hỏi đáp hợp lệ cho trắc nghiệm.",
+   "check": "Nếu phát hiện lỗi thật, ghi trang được dẫn và trang đúng. Phân biệt phản hồi AI với đánh giá sao và phiếu hỗ trợ. Không khẳng định mô hình sẽ tự học lại. Tạm thời chưa xóa lịch sử.",
+   "voices": [
+    "Nếu trích dẫn sai, em gửi phản hồi ngay trên câu trả lời đó và ghi vị trí cần kiểm tra.",
+    "Câu trả lời hữu ích thì em cũng có thể đánh dấu đồng ý.",
+    "Em mở lại tài liệu để xem lịch sử. Những lượt có nguồn còn dùng được cho phần ôn tập tiếp theo."
+   ],
+   "start": 1302,
+   "end": 1332,
+   "time": "21:42–22:12"
+  },
+  {
+   "id": "E09",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 36,
+   "title": "Tóm tắt chương và toàn sách",
+   "act": "Tóm tắt → Theo Chương → chọn Chương 1. Xem tổng quan, ý chính, thuật ngữ, câu hỏi tự kiểm tra, bấm trang nguồn, thử Hỏi AI từ câu tự kiểm tra rồi quay lại. Xem nhãn Đã lưu hoặc Mới tạo, chỉ nút Tạo lại. Xuất (.md). Chọn Toàn Sách → Tạo tóm tắt toàn sách nếu chưa có → mở một chương, lộ trình và xuất ghi chú.",
+   "check": "Kiểm tra tệp ghi chú tải về có nội dung, mở bằng trình soạn thảo. Khi cần, chỉ tạo lại một lần. Nếu chưa đủ chương, dùng bản Hệ Điều Hành đã xử lý thay cho bản scan. Không dùng ghi chú như bản PDF gốc.",
+   "voices": [
+    "Ở mức chương, em cần ý chính, thuật ngữ và câu tự kiểm tra. Em vẫn có thể nhảy về trang nguồn.",
+    "Khi xem toàn sách, em quan tâm các chủ đề liên hệ với nhau ra sao và nên học theo thứ tự nào.",
+    "Em xuất phần ghi chú để ôn sau. Tệp vừa xuất chứa nội dung tóm tắt."
+   ],
+   "start": 1332,
+   "end": 1368,
+   "time": "22:12–22:48"
+  },
+  {
+   "id": "E10",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 39,
+   "title": "Tạo đề, cố tình chọn sai và xem giải thích",
+   "act": "Trắc nghiệm → Theo nội dung vừa hỏi đáp khi đã có câu trả lời có căn cứ → 5 câu → Tạo trắc nghiệm. Bỏ trống một câu, bấm Nộp bài & Chấm điểm, dừng ở cảnh báo chọn đủ đáp án. Hoàn tất, chọn sai có chủ ý một câu biết đáp án → Nộp bài & Chấm điểm → Xem lại kiến thức tại Trang… Sau đó Làm bộ trắc nghiệm mới, chỉ lựa chọn theo chương, toàn bộ sách và 10 câu.",
+   "check": "Không dựng sẵn điểm, số câu hay đáp án. Nếu chỉ sinh được ít hơn yêu cầu, quay thông báo và dùng mẫu số thật. Nếu thiếu phạm vi chat, hỏi PCB lại hoặc chọn chương. Lần nộp thiếu phải nhắc chọn đủ, chưa có điểm.",
+   "voices": [
+    "Em tạo một bộ ôn từ chính nội dung vừa hỏi, rồi chủ động chọn sai một câu.",
+    "Sau khi nộp, em xem điểm, phần giải thích và mở trang sách để biết mình sai ở đâu.",
+    "Khi tài liệu chỉ đủ căn cứ cho ít câu hơn yêu cầu, em kiểm tra số câu thực tế.",
+    "Ngoài hội thoại, em cũng có thể chọn từng chương hoặc toàn sách để luyện tiếp."
+   ],
+   "start": 1368,
+   "end": 1407,
+   "time": "22:48–23:27"
+  },
+  {
+   "id": "E11",
+   "key": "E",
+   "role": "Bạn đọc A",
+   "len": 30,
+   "title": "Thẻ ghi nhớ và dọn lịch sử đúng lúc",
+   "act": "Thẻ ghi nhớ → chọn Chương 1 hoặc toàn sách, thử 6 thẻ, chỉ lựa chọn 10 thẻ → Tạo thẻ ghi nhớ. Xem gợi ý, lật, chọn Cần ôn lại, Tiếp theo → Đã thuộc, Trước. Sau khi quay xong quiz, dùng tài liệu thử hoặc tài khoản B để thử Xóa lịch sử trò chuyện rồi mở lại.",
+   "check": "So số đếm với thao tác, không cam kết lưu tiến trình thẻ qua phiên. Tài liệu chưa có trao đổi hợp lệ không có lựa chọn trắc nghiệm theo chat. Không xóa lịch sử cần dùng ở buổi bảo vệ.",
+   "voices": [
+    "Em nhìn câu hỏi trước khi lật thẻ. Câu chưa nhớ thì em đánh dấu để ôn lại.",
+    "Hai bộ đếm giúp em tự kiểm tra trong phiên học này.",
+    "Nếu em xóa hội thoại thử, em sẽ cần hỏi lại để tạo trắc nghiệm dựa trên trao đổi có căn cứ."
+   ],
+   "start": 1407,
+   "end": 1437,
+   "time": "23:27–23:57"
+  },
+  {
+   "id": "F01",
+   "key": "F",
+   "role": "Bạn đọc A",
+   "len": 39,
+   "title": "Đối chiếu hai tài liệu có số khác nhau",
+   "act": "Tài liệu số → Đối chiếu Đa tài liệu (AI). Chọn mỗi Alpha, thử khi chỉ có 1 nguồn. Chọn thêm Beta, nhập “CPU memory cache” → Phân tích & Đối chiếu AI. Xem tổng hợp, điểm chung, khác biệt nếu có và Góc nhìn từng tài liệu & Trích dẫn nguồn. Mở từng trích dẫn trang 1. Đặt hai trang cạnh nhau khi dựng.",
+   "check": "Dùng v1 trước khi thay phiên bản. Alpha 32 MB, Beta 64 MB. Không cộng thành 96 MB hay tráo nguồn. Nếu chỉ có trích đoạn, chỉ kết luận từ trích đoạn đó. Cần 2–4 tài liệu đủ quyền và đã xử lý. Xóa kết quả rồi hỏi tiếp.",
+   "voices": [
+    "Em chọn hai tài liệu cùng nói về bộ nhớ đệm, nhưng mỗi tài liệu mô tả một cấu hình khác nhau.",
+    "Em mở trích dẫn thứ nhất, Alpha ghi ba mươi hai mê ga bai. Beta ghi sáu mươi tư.",
+    "Điều em kiểm tra là từng con số phải gắn với đúng nguồn. Hai thông số này không cộng lại với nhau."
+   ],
+   "start": 1437,
+   "end": 1476,
+   "time": "23:57–24:36"
+  },
+  {
+   "id": "F02",
+   "key": "F",
+   "role": "Bạn đọc A → Thủ thư",
+   "len": 33,
+   "title": "Hai nguồn cùng thiếu giá và một tệp chỉ có ảnh",
+   "act": "Giữ Alpha và Beta, hỏi “Chi phí CPU”. Dừng ở kết quả thiếu căn cứ. Tiếp theo thủ thư tải Scan.pdf, tên “Bản scan thử”, đợi xử lý. Mở tài liệu để nhìn trang ảnh và nhãn Cần nhận dạng chữ (OCR). Nếu có quyền, chỉ nút Thử lại. So sánh với Alpha có lớp chữ.",
+   "check": "Không lấy con số MB làm giá. Scan.pdf nhìn giống Alpha nhưng không có chữ trích xuất. Có thể đọc ảnh, không dùng làm bằng chứng cho hỏi đáp hay tạo quiz. Thử lại thao tác lập chỉ mục không bảo đảm nhận dạng được ảnh.",
+   "voices": [
+    "Em giữ nguyên hai tệp và chuyển sang hỏi về giá. Cả hai đều không đưa dữ liệu này.",
+    "Bây giờ mắt mình thấy chữ trên bản scan, nhưng hệ thống chưa lấy được phần văn bản.",
+    "Vẫn đọc trang ảnh được. Muốn hỏi AI, em cần bản có lớp chữ hoặc đã qua nhận dạng ký tự."
+   ],
+   "start": 1476,
+   "end": 1509,
+   "time": "24:36–25:09"
+  },
+  {
+   "id": "F03",
+   "key": "F",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 39,
+   "title": "Đổi quyền đọc, đặt hạn và thu hồi",
+   "act": "Lưu đường dẫn Beta ở A khi còn đọc được. Thủ thư → biểu tượng Sửa / Phân quyền & Thu hồi, sửa nhà xuất bản nếu cần, chỉ cho Thủ thư, lưu. A mở lại đường dẫn. Gỡ lọc vai trò, đặt Hạn khả dụng ngắn trong tương lai, chờ qua mốc rồi tải lại. Xóa hạn, bật Thu hồi, ghi “Đang rà soát nội dung”. A thử lại bằng đường dẫn và bằng yêu cầu AI mới từ tab cũ.",
+   "check": "Thử từng hạn chế riêng và kiểm tra một lần đọc mới giữa hai bước. Nếu tài liệu bị ẩn, thủ thư bật Hiện bản cũ / thu hồi để tìm. Tắt thu hồi, gỡ hạn, mở quyền và xác nhận A đọc lại được. Không hứa thu hồi được ảnh đã tải trước đó.",
+   "voices": [
+    "Em mở được Beta khi còn quyền. Thủ thư giới hạn vai trò rồi em thử lại chính đường dẫn cũ.",
+    "Em tiếp tục thử hết hạn và thu hồi, mỗi lần chỉ đổi một điều kiện để biết vì sao bị chặn.",
+    "Quyền phải được kiểm tra cho yêu cầu mới, kể cả hỏi AI. Dữ liệu đã hiển thị trước đó có thể còn trên màn hình.",
+    "Sau khi thủ thư mở lại quyền, em kiểm tra tài liệu dùng được rồi mới đi tiếp."
+   ],
+   "start": 1509,
+   "end": 1548,
+   "time": "25:09–25:48"
+  },
+  {
+   "id": "F04",
+   "key": "F",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 36,
+   "title": "Phiên bản mới có đổi đúng tài liệu không?",
+   "act": "Mở Alpha ở hai cửa sổ thủ thư trước khi tải phiên bản. Cửa sổ một → Tải phiên bản mới → Alpha-v2.pdf → tiêu đề “Alpha” → ghi chú “Điều chỉnh bộ nhớ đệm lên 48 MB”, xác nhận và chờ xử lý. Cửa sổ cũ thử cập nhật lại nếu còn nút. A mở bản mới, dùng bộ chọn v1/v2, bấm Mở bản mới nhất. Thủ thư xem Nhật ký truy cập.",
+   "check": "Bản mới 48 MB, bản cũ 32 MB nếu còn quyền. Beta vẫn 64 MB. Thử ở tab cũ không được tạo hai bản v2. Nạp cùng tệp có thể vướng trùng tệp trước, không tự kết luận nguyên nhân nếu chỉ có cảnh báo trùng. Đọc số phiên bản trong danh sách.",
+   "voices": [
+    "Một giáo trình cập nhật thì em cần biết mình đang đọc phiên bản nào.",
+    "Bản cũ của Alpha ghi ba mươi hai, bản mới ghi bốn mươi tám. Em chuyển qua lại để xác nhận nội dung thay đổi.",
+    "Em kiểm tra chỉ có một bản mới nhất và mở nhật ký của tài liệu để xem hoạt động đã ghi nhận."
+   ],
+   "start": 1548,
+   "end": 1584,
+   "time": "25:48–26:24"
+  },
+  {
+   "id": "F05",
+   "key": "F",
+   "role": "Bạn đọc A",
+   "len": 30,
+   "title": "Báo lỗi tài liệu, gửi yêu cầu và thử đính kèm sai",
+   "act": "A → mở Alpha mới → Đánh giá → cho sao và nhận xét. Bấm Báo lỗi, kiểm tra liên kết đúng tài liệu. Thử tiêu đề “AB”, mô tả “Sai”, rồi sửa thành “Kiểm tra số liệu Alpha” và “Nhờ kiểm tra vì bản cũ và mới khác dung lượng.” Thử chọn tệp PDF đính kèm, thay bằng Minh-hoa.png là ảnh bản cũ. Gửi. Qua Hỗ trợ & Phản hồi, gửi thêm Yêu cầu hỗ trợ hỏi cách gia hạn.",
+   "check": "Tiêu đề ít nhất 3 ký tự, mô tả ít nhất 5. Chỉ 1 ảnh JPG, PNG hoặc WebP tối đa 2 MB. Kiểm tra danh sách Yêu cầu của tôi, ghi mã phiếu. Có thể vào Báo lỗi tài liệu từ trang sách giấy. Báo lỗi không tự thu hồi học liệu.",
+   "voices": [
+    "Đây là một yêu cầu kiểm tra vì hai phiên bản khác nhau. Em gửi từ trang đang đọc để gắn đúng tài liệu.",
+    "Em nhập mô tả đủ rõ và đính kèm ảnh bản cũ. Tệp PDF không phải định dạng ảnh được nhận ở đây.",
+    "Câu hỏi về cách gia hạn em gửi riêng dưới loại hỗ trợ để thư viện dễ xử lý."
+   ],
+   "start": 1584,
+   "end": 1614,
+   "time": "26:24–26:54"
+  },
+  {
+   "id": "F06",
+   "key": "F",
+   "role": "Thủ thư → Bạn đọc A",
+   "len": 33,
+   "title": "Đóng vòng phản hồi và kiểm duyệt đánh giá",
+   "act": "Phản hồi & Hỗ trợ → Yêu cầu hỗ trợ → tìm phiếu → Xử lý → Đang xử lý → Cập nhật. Mở lại, điền “Bản v1 ghi 32 MB, v2 cập nhật 48 MB. Vui lòng mở bản mới nhất.” → Đã xử lý. Mở Chi tiết, kiểm tra không thể trả về Mới. Qua Kiểm duyệt đánh giá, lọc Tài liệu số, Ẩn đánh giá thử với lý do, kiểm tra phía B rồi Hiển thị lại.",
+   "check": "A kiểm tra trạng thái và lời phản hồi ở Yêu cầu của tôi, đọc thông báo nếu có. Xử lý nốt yêu cầu phụ. Khi ẩn, xem bằng bạn đọc khác vì tác giả có thể vẫn thấy trạng thái. Kiểm tra cả bộ lọc sách in. Quản trị viên cũng có màn hình này.",
+   "voices": [
+    "Thủ thư nhận phiếu, chuyển sang đang xử lý, kiểm tra hai phiên bản rồi ghi câu trả lời cụ thể.",
+    "Khi đã xử lý, em xem lại chi tiết. Bên bạn đọc cũng phải nhìn thấy phản hồi của thư viện.",
+    "Đánh giá công khai đi qua mục riêng. Em thử ẩn một đánh giá mẫu, kiểm tra bằng tài khoản khác rồi cho hiện lại."
+   ],
+   "start": 1614,
+   "end": 1647,
+   "time": "26:54–27:27"
+  },
+  {
+   "id": "G01",
+   "key": "G",
+   "role": "Quản trị viên → Bạn đọc B",
+   "len": 36,
+   "title": "Tạm khóa, mở khóa và gia hạn thẻ",
+   "act": "Quản lý Người dùng → tìm mã B, thử bộ lọc vai trò, trạng thái, vi phạm. Hồ sơ → xem hạn thẻ, lịch sử mượn và phạt. B đăng xuất. Quản trị viên Khóa B, xác nhận → B thử đăng nhập đúng thông tin. Mở khóa → B đăng nhập lại. Chọn một bạn đọc mẫu có hạn cố định, ghi ngày gốc → Gia hạn thẻ một lần, đối chiếu hạn mới.",
+   "check": "Không khóa tài khoản quản trị đang dùng. Thẻ có hạn được cộng một năm từ mốc muộn hơn giữa hiện tại và hạn cũ. Thẻ không thời hạn thì nút bị khóa. Không có ô tùy ý sửa ngày hết hạn tại danh sách. Dùng bộ dữ liệu dùng một lần vì thao tác cộng năm được lưu.",
+   "voices": [
+    "Tài khoản bị khóa sẽ không đăng nhập được. Em mở lại và thử đúng tài khoản đó để xác nhận.",
+    "Gia hạn thẻ là kéo dài thời gian sử dụng thư viện. Gia hạn sách chỉ thay hạn trả của một cuốn.",
+    "Với thẻ vẫn còn hạn, em đối chiếu ngày hết hạn cũ và mới để thấy thời gian còn lại được giữ."
+   ],
+   "start": 1647,
+   "end": 1683,
+   "time": "27:27–28:03"
+  },
+  {
+   "id": "G02",
+   "key": "G",
+   "role": "Thủ thư → Quản trị viên",
+   "len": 33,
+   "title": "Đọc thống kê và giải thích đề xuất mua",
+   "act": "Thống kê Điều hành → 7 ngày, 30 ngày, Toàn bộ thời gian. Mượn / trả → xem lượt, số bản đang mượn, số quá hạn, đầu được mượn nhiều và hết bản. Kho → tìm khoa, xem tổng bản và số trên kệ. Đề xuất mua → tìm bằng tên hoặc ISBN, đọc Tồn kho, Lượt mượn, Căn cứ, Mua thêm.",
+   "check": "Dùng một dòng hiện có. Nếu trống, bỏ bộ lọc, đọc đúng trạng thái. Phân biệt số đầu với số bản, số lượt trong kỳ với số đang mượn tại thời điểm xem. Không tự suy ra một đơn đặt hàng hay nói Gemini duyệt mua.",
+   "voices": [
+    "Quay lại câu hỏi ban đầu, thư viện biết giáo trình nào thường xuyên được mượn nhưng đang thiếu bằng cách nào?",
+    "Em xem số bản trên kệ cùng số lượt mượn và phần căn cứ của đề xuất.",
+    "Thư viện có thêm dữ liệu để cân nhắc mua bao nhiêu cuốn. Người phụ trách vẫn quyết định có mua hay không."
+   ],
+   "start": 1683,
+   "end": 1716,
+   "time": "28:03–28:36"
+  },
+  {
+   "id": "G03",
+   "key": "G",
+   "role": "Quản trị viên",
+   "len": 30,
+   "title": "Đối soát tiền và xuất báo cáo",
+   "act": "Thống kê Điều hành → Sổ phạt. Chỉ tổng Đang nợ chưa thu và Đã thu thành công, tìm A trong Người đang nợ phạt, bỏ lọc và mở Hồ sơ một dòng khác có nợ. Xuất báo cáo Excel (.xlsx) → Sổ phạt. Mở bản xuất đã che thông tin. Chỉ thêm lựa chọn Dự toán mua bổ sung sách, Danh sách sách quá hạn, Nhật ký kiểm toán khi có quyền.",
+   "check": "A đã thanh toán xong thì không còn trong nhóm đang nợ, nhưng các giao dịch vẫn có lịch sử. Toàn thư viện có thể còn nhiều người nợ. Đối chiếu tiêu đề cột, phạm vi và một giao dịch nếu báo cáo có hiển thị. Không chia sẻ tệp chứa dữ liệu thật.",
+   "voices": [
+    "Em kiểm tra từ hai hướng. Một bạn đã thanh toán hết có thể rời danh sách đang nợ.",
+    "Lịch sử thu tiền vẫn còn để thư viện đối chiếu, còn tổng nợ toàn hệ thống có thể khác không.",
+    "Em xuất báo cáo, mở tệp và kiểm tra dữ liệu bên trong thay vì chỉ nhìn thông báo tải xong."
+   ],
+   "start": 1716,
+   "end": 1746,
+   "time": "28:36–29:06"
+  },
+  {
+   "id": "G04",
+   "key": "G",
+   "role": "Quản trị viên → Bạn đọc A",
+   "len": 30,
+   "title": "Ai đã đổi chính sách hoặc sửa giao dịch?",
+   "act": "Nhật ký Kiểm toán → Làm mới. Lọc Cập nhật chính sách rồi Thu phạt tiền mặt, Hoàn tác thu phạt và Thu phạt VietQR, xem người thực hiện, thời gian, đối tượng và chi tiết. Xuất Excel trên dữ liệu thử. A mở chuông, bấm một thông báo, Đọc tất cả. Thử chuyển sáng tối và trả lại giao diện ban đầu.",
+   "check": "Dùng mốc giờ đã ghi để tránh chọn nhầm giao dịch cũ. Che IP, email, tên và mã nhạy cảm trên phim. Tách nhật ký toàn hệ thống khỏi nhật ký một PDF. Mở lại Chính sách và xác nhận cấu hình bằng ảnh chụp ban đầu.",
+   "voices": [
+    "Giả sử cuối ngày có người hỏi vì sao số tiền thay đổi, em lọc riêng thao tác thu và hoàn tác.",
+    "Mỗi dòng cho em biết ai thao tác, vào lúc nào, trên đối tượng nào.",
+    "Em cũng kiểm tra chính sách đã được phục hồi. Phía bạn đọc có thể mở thông báo để xem giao dịch của mình."
+   ],
+   "start": 1746,
+   "end": 1776,
+   "time": "29:06–29:36"
+  },
+  {
+   "id": "G05",
+   "key": "G",
+   "role": "Nhóm trình bày",
+   "len": 24,
+   "title": "Chốt bằng kết quả kiểm chứng",
+   "act": "Cắt bốn khung đã ghi thật, lần lượt là phiếu đã trả, số dư A bằng 0, trích dẫn trỏ về trang 7 và kết quả thử lùi giờ. Hiện dòng “Đã chặn trả và gia hạn trước thời điểm mượn”. Đăng xuất các cửa sổ thử sau khi quay.",
+   "check": "Không dùng dòng “đã đạt 100%”. Nếu thay đổi số liệu thực khi quay, đọc số vừa xác nhận. Dừng một nhịp để thầy chọn tình huống.",
+   "voices": [
+    "Thưa thầy, từ một môn học, bạn đọc có thể tìm sách, mượn đúng cuốn hoặc học trên bản số.",
+    "Thư viện theo dõi được sách và tiền phạt. Còn câu trả lời của AI có thể kiểm tra lại từ trang gốc.",
+    "Nếu giờ máy chủ lùi về trước lúc mượn, cả hai thao tác đều bị chặn. Em xin mời thầy chọn thêm một tình huống để nhóm thử."
+   ],
+   "start": 1776,
+   "end": 1800,
+   "time": "29:36–30:00"
+  }
+ ],
+ "conditions": "Mượn 1 ngày, đóng cửa 17 giờ. Nghỉ 09/01/2027 và các Chủ nhật. Giá 100.000 đ. Trễ 5.000 đ/ngày mở cửa, trần 20%. Mất đền 100%.",
+ "guide": "HÃY DỰNG VIDEO TẬP BẢO VỆ SMARTLIB AI THEO KỊCH BẢN DƯỚI ĐÂY\nMôn Công nghệ phần mềm mới · Dành cho nhóm sinh viên luyện thao tác và đối đáp với giảng viên\n\nĐẦU RA MONG MUỐN\nHãy làm một video thực hành bằng tiếng Việt, dài 30 phút theo 7 chương, 55 cảnh dưới đây. Quay màn hình thật hoặc dựng từ các đoạn quay thật tôi cung cấp. Người xem cần biết bấm ở đâu, nhập gì, nhìn đâu để biết đúng hay sai và làm sao quay lại luồng chính. Đọc lời thoại theo thứ tự bằng giọng sinh viên thuyết trình, xưng “em” với “thầy”. Chèn những câu chất vấn bằng giọng thứ hai hoặc thẻ chữ. Không đọc mã cảnh, chỉ dẫn dựng, mật khẩu hay chuỗi QR.\n\nCÁCH DỰNG\n• Tỷ lệ 16:9, ưu tiên 1080p, 30 hình/giây. Chữ và tiếng Việt có dấu. Dùng phụ đề tối đa hai dòng ở vùng trống. Không nhạc nền. Giữ vị trí cửa sổ ổn định. Đặt nhãn vai trò tại góc trên, phóng đúng vùng thay đổi và dừng 2 giây ở mã phiếu, hạn, số tiền, thông báo từ chối hoặc câu nguồn.\n• Mỗi ca thử đi theo thứ tự điều kiện ban đầu → thao tác → phản hồi → tải lại và kiểm tra dữ liệu → cách tiếp tục. Dùng nhãn “Kết quả thực tế”, “Bị chặn đúng quy định”, “Cần xác nhận quy định” hoặc “Lỗi đã tái hiện” tùy bằng chứng. Một thông báo đỏ có thể là hành vi đúng. Chỉ dùng dấu đạt sau khi kiểm tra kết quả thật.\n• Có thể rút ngắn lúc gõ và chờ máy, ghi “Đã rút ngắn thời gian chờ”. Không bỏ thao tác xác nhận, nguyên nhân lỗi, số liệu trước và sau. Cắt đúng điểm chuyển vai, giữ cùng tài khoản và mã cuốn. Khi cần, ghép hai màn hình thật cạnh nhau. Chỉnh câu thoại và phụ đề cho khớp những gì quay được.\n• Nếu không xuất được một video dài, hãy dựng từng chương A đến G thành các phần nối tiếp. Nếu một lần chỉ xử lý được đoạn ngắn, tách theo từng câu thoại trong đúng cảnh. Nếu chưa có quyền truy cập màn hình hay video, hãy trả danh sách cảnh cần quay và lời đọc tương ứng, hoặc làm bản ôn bằng thẻ chữ gắn nhãn “Minh họa”. Đừng tự vẽ giao diện, tự đặt kết quả hoặc nói đã quay khi chưa có hình.\n• Nếu có tệp 02-Loi-thoai.srt, đó là phụ đề theo mốc toàn phim. Nếu chỉ có văn bản này, dùng dòng “Nói” làm lời đọc. Không tái sử dụng hình sai nghiệp vụ từ video cũ. Bản hiện hành có ba vai trò đăng nhập và một trạng thái khách. Không thêm đặt chỗ tự học, giữ chỗ sách, hàng đợi, giảng viên riêng, điểm uy tín, ví hay thanh toán ngân hàng thật.\n• Bản quay phục vụ luyện tập. Chỉ dùng tài khoản và dữ liệu giả trên môi trường tập riêng, không tự thao tác hệ thống đang dùng, không đổi đồng hồ máy, không chỉnh mã nguồn. Che mặt người, thông tin đăng nhập, email, IP và mã QR còn hạn. Không đưa tệp cấu hình, khóa API, lịch sử thật hay dữ liệu người dùng vào video.\n\nCHUẨN BỊ TRƯỚC KHI BẤM QUAY\n1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Tài khoản Dùng thử cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng ký ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.\n2. Ở bản tập, kiểm tra A hoạt động, thẻ còn hạn, không mượn, không nợ. Nếu khác thì dùng một bạn đọc thử sạch và thay tên gọi A trong toàn bộ video. Bộ số chuẩn để tập là 5 cuốn, 14 ngày, 2 lần gia hạn, mở 07:30, đóng 20:30, nghỉ Chủ nhật, 5.000 đ mỗi ngày mở trễ, trần trễ 100% giá bìa, hỏng 50%, mất 100%, trần dư nợ 50.000 đ. Chụp ảnh cấu hình gốc trước khi thay. Mục C03–C08 dùng chính sách tạm khác ghi trên hình.\n3. Tìm mã đầy đủ trong kho trước khi quay. Bốn số cuối trong kịch bản là cách gọi tắt. Không nhập riêng phần đuôi vào ô lập phiếu. Nếu bản mẫu đã đổi, thay bằng cuốn tương đương và giữ đúng quan hệ cùng đầu hay khác đầu.\n   • BC-2026-0001 và 0002 thuộc giáo trình Hệ Điều Hành, ISBN 9786040001016, đang được mượn hết. Bản PDF mẫu 12 trang.\n   • BC-2026-0003 và BC-2026-0004 cùng đầu Operating System Concepts, ISBN 9780133591620. BC-2026-0005 cùng đầu nhưng chỉ đọc tại chỗ.\n   • BC-2026-0006 là Modern Operating Systems. BC-2026-0009 là một đầu Kiến trúc Máy tính khác. Hai mã này và 0003, 0004 cần còn sẵn sàng.\n   • DEMO-A1, A2, A3 thuộc đầu tự tạo trong B03. A2, A3 chỉ là ký hiệu, phải chép hai mã thật sau khi sinh, cùng giá 100.000 đ mỗi bản. A1 và A2 được mang về. A3 ở tại chỗ.\n4. Chuẩn bị các tệp trong thư mục Mau đi kèm. Alpha.pdf và Beta.pdf dùng trước Alpha-v2.pdf. Rieng.pdf do A tải lên. Scan.pdf chỉ chứa ảnh. Minh-hoa.png là ảnh Alpha v1 dùng cho phiếu hỗ trợ. Nếu chỉ có văn bản, dùng các tệp tương đương do nhóm tự tạo, mỗi tệp có lớp chữ ghi thông số đúng như mô tả. Dùng tệp syllabus_it301_operating_systems.txt và syllabus_mk205_demand_gap.txt trong bộ mẫu hoặc backend/seeds/samples của dự án.\n5. Kiểm tra máy chiếu, chuột, cỡ chữ, thông báo riêng tư, chế độ mạng và tài liệu AI Sẵn sàng. Chuẩn bị PNG QR đã hết hạn. Lấy QR mới ngay trước từng lần chốt, không lấy sẵn từ đầu buổi. Dùng Tải ảnh QR / Dán mã nếu camera không tiện. Quay thử một câu có trích dẫn và một câu thiếu nguồn trước buổi trình bày. Hạn chế gửi lặp khi dịch vụ bận.\n6. Nếu cần tư liệu C03–C08, dùng kết quả thực đã kèm hoặc quay bài riêng có trong dự án. Bài gọi các hàm mượn, trả, gia hạn, nhắc hạn và tính phạt trên cơ sở dữ liệu tạm. Không dựng nút đổi ngày trên web. Các ngày cố định là năm 2027, múi giờ Việt Nam. Có thể dùng thẻ chữ trình bày số đo, ghi rõ “Kết quả thử nghiệp vụ trên dữ liệu tạm”. C07 dùng bốn ảnh chụp giao diện thật ở thư mục Anh-C07. C08 vẫn là câu hỏi về quy định mở quầy ngày nghỉ.\n7. Chỉ ghi nhận thao tác thật. Nếu dữ liệu thực tế khác dự kiến, giữ cảnh, nói rõ điểm lệch và chuyển sang cuốn hoặc tài liệu dự phòng đã chuẩn bị. Sau mỗi nhánh thay chính sách, quyền đọc hoặc trạng thái tài khoản, trả lại đúng giá trị ban đầu. Bài tập vẫn tạo lịch sử và nhật ký nên hãy dùng bộ dữ liệu luyện riêng mới cho lần quay tiếp theo.\n\nĐOẠN DÁN Ở A07\nMã môn học IT301\nTên môn học Hệ điều hành và Kiến trúc máy tính\nTuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.\nTuần 2. Lập lịch CPU, Round-Robin và deadlock.\nTài liệu tham khảo\n1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)\n2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)\n\nBẢN ĐỒ DỰNG PHIM\n00:00–03:57   A   Bắt đầu từ nhu cầu của bạn đọc\n03:57–09:15   B   Từ kho sách đến phiếu mượn\n09:15–13:48   C   Khi thầy yêu cầu lùi lịch\n13:48–17:36   D   Trả từng cuốn, xử lý hỏng mất và thu phạt\n17:36–23:57   E   Đọc và tự kiểm tra kiến thức bằng AI\n23:57–27:27   F   Thử nguồn sai, bản scan, bản cũ và quyền đọc\n27:27–30:00   G   Quản trị, số liệu và kết thúc\n\nCÁCH ĐỌC CÁC CẢNH\n“Hình” hướng dẫn thao tác. “Kiểm” là kết quả cần kiểm chứng hoặc cách xử lý. Chỉ thu tiếng các dòng “Nói”. Các trường hợp giả định cần được xác nhận bằng hình trước khi lồng lời.\n",
+ "receipt": "SMARTLIB AI  |  THỬ LỊCH TRÊN DỮ LIỆU TẠM  |  GIỜ VIỆT NAM\nMượn 1 ngày, đóng cửa 17 giờ. Nghỉ 09/01/2027 và các Chủ nhật.\nGiá 100.000 đ. Trễ 5.000 đ/ngày mở cửa, trần 20%. Mất đền 100%.\n\n1. Hạn rơi vào ngày nghỉ\nMượn 09:00 08/01/2027 → hạn 17:00 11/01/2027\nGia hạn ngay ngày mượn → hạn mới 17:00 12/01/2027\n\n2. Nhắc hạn, đúng hạn và trễ một phút\nMượn 09:00 07/01/2027 → hạn 17:00 08/01/2027\nSố phiếu được nhắc khi quét hai lần cùng hạn: 1 rồi 0\n17:00 BORROWED → 17:01 OVERDUE · tiền trễ 0 đ\n\n3. Tính phạt, chặn thu sớm, chốt khi trả\nNgày 12/01, quét hai lần → 1 khoản, 2 ngày mở cửa, 10.000 đ\nThử thu sớm → Sách vẫn chưa được hoàn trả tại quầy. Vui lòng hoàn trả sách để chốt số ngày trễ hạn trước khi thanh toán phạt.\nThử gia hạn → Sách đã quá hạn hoặc đã trả, không thể gia hạn\nTrả bình thường → RETURNED · chốt 10.000 đ\n\n4. Trần tiền trễ và mốc 30 ngày\n07/02 lúc 16:59 → OVERDUE · 24 ngày tính phạt · 20.000 đ\n07/02 lúc 17:00 → LOST · OVERDUE 20.000 đ + LOST 100.000 đ = 120.000 đ\n\n5. Lùi đồng hồ máy chủ giả lập trước ngày mượn\nMượn 09:00 08/01/2027 → thử trả 09:00 07/01/2027\nĐã chặn trả trước thời điểm mượn. Phiếu và bản sách vẫn đang mượn, chưa ghi ngày trả hay tiền phạt.\nĐã chặn gia hạn ngày 07/01 cho phiếu 08/01 → 0 lượt, giữ hạn 17:00 11/01/2027\nKhôi phục giờ 09:01 08/01/2027 → phiếu thứ nhất đã trả, phiếu thứ hai gia hạn 1 lần đến 17:00 12/01/2027\n\n6. Thẻ hết hạn và một lượt mượn vào ngày thư viện nghỉ\nThẻ hết hạn, thử mượn mới → Thẻ bạn đọc đã hết hạn từ 2027-01-07. Vui lòng gia hạn thẻ tại thư viện.\nNgày nghỉ 09:00 09/01/2027 → vẫn lập phiếu, hạn 17:00 11/01/2027\nQuy tắc nghỉ dùng khi tính hạn và tiền trễ. Cần thống nhất riêng về việc khóa quầy.\n\nĐã dọn cơ sở dữ liệu tạm. Đồng hồ máy không thay đổi.",
+ "syllabus": "Mã môn học IT301\nTên môn học Hệ điều hành và Kiến trúc máy tính\nTuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.\nTuần 2. Lập lịch CPU, Round-Robin và deadlock.\nTài liệu tham khảo\n1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)\n2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)",
+ "incoming": {
+  "A": "Bắt đầu ở cửa sổ Khách. B là tài khoản được tạo ở cảnh A03.",
+  "B": "A còn đủ quyền, chưa giữ cuốn nào. B đã đăng ký. Tạo mã ở B03, giữ phiếu 0003 và 0006 đến chương C.",
+  "C": "Đầu chương A đang giữ 0003 đã gia hạn và 0006 chưa gia hạn. 0009 còn trên kệ. C03–C08 chuyển sang kết quả thử riêng.",
+  "D": "A đang giữ 0003, 0006. Đã trả 0009 và phục hồi lịch, A chưa nợ. Dùng ba cuốn tự tạo từ B03.",
+  "E": "A đã trả xong và hết nợ. Tạo tài liệu theo mẫu, giữ Alpha v1. Từ E03 mở giáo trình Hệ Điều Hành mẫu 12 trang.",
+  "F": "A đã tải ghi chép riêng. Thủ thư đã nạp Alpha v1 và Beta, đều sẵn sàng. Chỉ thay bằng Alpha v2 ở F04.",
+  "G": "A đã hết nợ, không còn giữ cuốn nào. B là tài khoản phụ. Nhật ký cần có lần thu, hoàn tác và thu lại trong D."
+ }
+};
+const $=id=>document.getElementById(id), esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').toLowerCase();
+const modes={tap:'Tập 10 phút',phim:'55 cảnh quay',hoi:'52 câu thầy hỏi',lich:'Thử lịch',chuan:'Trước buổi demo'};
+const groups=Object.keys(data.chapters), menu=Object.keys(modes);
+const all={tap:data.fast,phim:data.scenes,hoi:data.bank,lich:data.lab,chuan:data.prep};
+const bn=(action,label,style='')=>'<button class="'+style+'" data-op="'+action+'">'+esc(label)+'</button>';
+const pill=(s,cl='')=>'<span class="tag '+cl+'">'+esc(s)+'</span>';
+const pills=(...tags)=>'<div class="pills">'+tags.join('')+'</div>';
+const box=(name,s,cl='talk')=>'<div class="'+cl+'"><div class="label">'+esc(name)+'</div>'+s.split('\n').map(v=>'<p>'+esc(v)+'</p>').join('')+'</div>';
+const lookup=new Map(data.scenes.map(o=>[o.id,o]));
+const refs=ids=>'<div class="pills">'+ids.split(' ').map(id=>'<a class="tag" title="'+esc(lookup.get(id).title)+'" href="#phim-'+id+'">'+id+' ↗</a>').join('')+'</div>';
+let resume=null;let mode='tap',idx=0,shown=[],revealed=false,q='',chapter='',checked=new Set(),noteTimer=0;
+$('nav').innerHTML=menu.map(k=>bn(k,modes[k])).join('');
+$('section').innerHTML='<option value="">Tất cả các chương</option>'+groups.map(k=>'<option value="'+k+'">'+k+' · '+esc(data.chapters[k])+'</option>').join('');
+function notice(s){$('note').textContent=s;$('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>$('note').hidden=true,2600)}
+async function copy(s){try{await navigator.clipboard.writeText(s);notice('Đã sao chép. Bạn có thể dán vào Gemini.')}catch(e){$('manual').querySelector('textarea').value=s;$('manual').showModal();$('manual').querySelector('textarea').select()}}
+$('close').onclick=()=>$('manual').close();
+function source(o){return [o.id+' · '+o.time+' · '+o.role+' / '+o.title,'Hình    '+o.act,'Kiểm    '+o.check,...o.voices.map(s=>'Nói     '+s)].join('\n')}
+function prompt(o,whole){
+ const sel=whole?data.scenes.filter(x=>x.key===o.key):[o];
+ const intro='\n\nYÊU CẦU CHO LƯỢT DỰNG NÀY\nChỉ dựng '+(whole?'chương '+o.key:'cảnh '+o.id)+' theo đúng phần bên dưới. Dùng mốc đầu đoạn làm giây 0. Không dựng thêm lời mở hoặc kết thúc. Giữ đúng dữ liệu ở các cảnh liền trước.\n'+data.incoming[o.key]+'\n\n';
+ return data.guide+intro+sel.map(source).join('\n\n')+(o.key==='C'?'\n\nĐỐI CHIẾU VỚI PHÉP THỬ RIÊNG\n'+data.receipt:'');
+}
+function timeline(v){return v.map((s,i)=>'<label class="step"><input type="checkbox" data-todo="'+idx+'-'+i+'" '+(checked.has(idx+'-'+i)?'checked':'')+'><span>'+esc(s)+'</span></label>').join('')}
+const gallery="<div class=\"evidence\"><h2>Ảnh thử trên Chrome</h2><p class=\"muted\">Hai phiếu được lập lúc 09:00 ngày 08/01/2027. Bấm một ảnh để xem lớn.</p><div class=\"frames\"><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-1.png\"><img loading=\"lazy\" alt=\"1 · Thủ thư | 07/01 · Chặn nhận trả\" src=\"Anh-C07/SmartLib-C07-1.png\">1 · Thủ thư | 07/01 · Chặn nhận trả</a><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-2.png\"><img loading=\"lazy\" alt=\"2 · Bạn đọc | 07/01 · Giữ 0/2 lượt\" src=\"Anh-C07/SmartLib-C07-2.png\">2 · Bạn đọc | 07/01 · Giữ 0/2 lượt</a><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-3.png\"><img loading=\"lazy\" alt=\"3 · Thủ thư | 08/01 · Sách về kệ\" src=\"Anh-C07/SmartLib-C07-3.png\">3 · Thủ thư | 08/01 · Sách về kệ</a><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-4.png\"><img loading=\"lazy\" alt=\"4 · Bạn đọc | 08/01 · Gia hạn 1/2 lượt\" src=\"Anh-C07/SmartLib-C07-4.png\">4 · Bạn đọc | 08/01 · Gia hạn 1/2 lượt</a></div></div>";
+function draw(){
+ const o=shown[idx];
+ $('counter').textContent=(o?idx+1:0)+' / '+shown.length;
+ document.querySelectorAll('#list button').forEach((b,n)=>b.setAttribute('aria-current',String(n===idx)));
+ const chosen=$('list').children[idx];
+ if(chosen){const a=chosen.getBoundingClientRect(),b=$('list').getBoundingClientRect();if(a.top<b.top||a.bottom>b.bottom)$('list').scrollTop+=a.top-b.top-b.height/3}
+ if(!o){$('stage').innerHTML='<h1>Chưa có mục phù hợp</h1>'+bn('clear','Xóa bộ lọc','solid');return}
+ let out='',bottom='';
+ if(mode==='tap'){
+ out=pills(pill(o.time,'time'),pill('Lượt ngắn · '+o.id+'/11'))+'<h1>'+esc(o.title)+'</h1>';
+ if(o.id==='1')out+='<p class="muted">Tập trên dữ liệu riêng. Mở sẵn IT301, Alpha v1, Beta, kết quả lịch và một đề ôn. '+ '<a href="#chuan-1">Kiểm tra trước khi tập</a></p>';
+ out+='<h2>Thao tác</h2><p>'+esc(o.act)+'</p>'+box('Nói với thầy',o.voice)+'<h2>Cảnh liên quan</h2>'+refs(o.ids);
+ bottom=bn('random','Thầy hỏi bất ngờ','thin');
+ }else if(mode==='phim'){
+ out=pills(pill(o.id+'  /  '+o.time,'time'),pill(o.role),pill(o.len+' giây'))+'<h1>'+esc(o.title)+'</h1><div class="eyebrow">'+esc(data.chapters[o.key])+'</div>';
+ out+='<h2>Thao tác & góc quay</h2><p>'+esc(o.act)+'</p>'+box('Lời thoại',o.voices.join('\n'))+box('Kiểm tra và tiếp tục',o.check,'tip');
+ bottom=bn('one','Chép cảnh cho Gemini','thin')+bn('chapter','Chép chương '+o.key,'thin');
+ }else if(mode==='hoi'){
+ out=pills(pill('Câu '+o.id,'time'),pill(data.chapters[o.ref[0]]))+'<h1>'+esc(o.title)+'</h1>';
+ if(revealed)out+='<h2>Cho thầy xem</h2><p>'+esc(o.act)+'</p>'+box('Gợi ý trả lời',o.answer)+box('Quay lại luồng chính',o.back,'tip')+refs(o.ref);
+ else out+='<p class="muted">Thử trả lời trong 20 giây. Nêu điều kiện, thao tác và bằng chứng. Nếu có lỗi, nói rõ giới hạn.</p>';
+ out+='<div class="pills" style="margin-top:20px">'+bn('reveal',revealed?'Ẩn đáp án':'Xem cách trả lời','solid')+bn('random','Rút câu khác')+'</div>';
+ bottom=resume?bn('resume','↩ Tiếp tục '+resume.label,'thin'):'<span class="muted">Bấm Enter để hiện hoặc ẩn đáp án.</span>';
+ }else if(mode==='lich'){
+ out=pills(pill('Dữ liệu tạm','time'),pill('Giờ Việt Nam'),pill('Đã kiểm tra lại'))+'<h1>'+esc(o.title)+'</h1>';
+ out+='<p class="muted">'+esc(data.conditions)+'</p><pre>'+esc(o.msg).replace(/Đã chặn[^\n]*/g,m=>'<b>'+m+'</b>')+'</pre>';
+ out+=box('Cách giải thích',o.answer,'talk')+refs(o.ref);
+ out+='<details style="margin-top:15px"><summary>Chạy lại trong dự án</summary><p>Đặt thư mục On-tap-SmartLib trong demo của dự án, có sẵn các thư viện backend và MongoDB cục bộ tại 127.0.0.1 cổng 27017. Từ thư mục gốc chạy</p><pre>node demo/On-tap-SmartLib/04-thu-lich.cjs</pre><p>Chỉ thay giờ trong tiến trình thử. Tạo rồi dọn một cơ sở dữ liệu mới tên ngẫu nhiên. Không cần mở web hoặc gọi Gemini. Đợi hiện dòng đã dọn xong. Nếu đóng ngang có thể còn dữ liệu thử. Đây là bài chạy nghiệp vụ riêng, không có nút đổi ngày trong ứng dụng.</p></details>';
+ bottom=bn('result','Chép kết quả thử','thin');
+ }else{
+ out=pills(pill('Danh sách chuẩn bị'))+'<h1>'+esc(o.title)+'</h1>'+timeline(o.steps)+'<p class="muted">Dấu tích chỉ lưu trong phiên ôn hiện tại.</p>';
+ if(o.id==='1')out+='<p><a href="01-Dan-vao-Gemini.txt">Mở nội dung đầy đủ để dán vào Gemini ↗</a></p>';
+ bottom=bn('copy7','Chép đề cương IT301','thin');
+ }
+ if((mode==='lich'&&o.id==='5')||(mode==='phim'&&o.id==='C07'))out+=gallery;
+ $('stage').innerHTML=out+'<div class="bottom"><div class="controls2 pills">'+bottom+'</div><div id="browse"><button data-op="prev" '+(idx===0?'disabled':'')+'>← Trước</button><button data-op="next" class="solid" '+(idx===shown.length-1?'disabled':'')+'>Tiếp →</button></div></div>';
+}
+function filter(id){
+ const query=plain(q);
+ shown=all[mode].filter(o=>(!chapter||(o.key||o.ref[0])===chapter)&&(!q||plain(Object.values(o).join(' ')).includes(query)));
+ idx=Math.max(0,shown.findIndex(x=>x.id===id));revealed=false;
+ $('list').innerHTML=shown.map((o,n)=>'<button data-index="'+n+'"><span class="clock">'+esc(o.time?(o.key?o.id+' · ':'')+o.time:mode==='hoi'?'Câu '+o.id+'   /   '+o.ref:'Mục '+o.id)+'</span>'+esc(o.title)+'</button>').join('');draw();
+}
+function syncHash(){const o=shown[idx];if(o)history.replaceState(null,'','#'+mode+'-'+o.id)}
+function jump(m,id,focus=false){
+ mode=menu.includes(m)?m:'tap';q='';chapter='';$('look').value='';$('section').value='';
+ $('section').hidden=!['phim','hoi'].includes(mode);$('look').hidden=['lich','chuan'].includes(mode);$('label').textContent=modes[mode];
+ document.querySelectorAll('#nav button').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.op===mode)));
+ filter(id);syncHash();clock();if(focus)bring();
+}
+function bring(){if(innerWidth<=800)$('stage').scrollIntoView({block:'start'});else if(document.querySelector('main').getBoundingClientRect().top<0)window.scrollTo(0,0)}
+function go(n){if(n<0||n>=shown.length)return;idx=n;revealed=false;draw();syncHash();bring()}
+function random(){
+ if(mode!=='hoi'){const o=shown[idx];if(o)resume={mode,id:o.id,label:mode==='tap'?'mốc '+o.time:(mode==='phim'?'cảnh '+o.id:modes[mode])};jump('hoi','1');}
+ if(!shown.length)jump('hoi','1');
+ go((idx+1+Math.floor(Math.random()*Math.max(1,shown.length-1)))%shown.length)
+}
+function answer(){if(mode==='hoi'&&shown[idx]){revealed=!revealed;draw()}}
+$('section').onchange=e=>{chapter=e.target.value;filter();syncHash()};
+$('look').oninput=e=>{q=e.target.value;filter();syncHash()};
+$('stage').onchange=e=>{const k=e.target.dataset.todo;if(k){if(e.target.checked)checked.add(k);else checked.delete(k)}};
+document.addEventListener('click',e=>{
+ const b=e.target.closest('button');if(!b||b.disabled)return;
+ if(b.dataset.index!==undefined){go(Number(b.dataset.index));return}
+ const a=b.dataset.op;
+ if(menu.includes(a))jump(a);
+ if(a==='prev')go(idx-1);
+ if(a==='next')go(idx+1);
+ if(a==='random')random();
+ if(a==='resume'&&resume){const point=resume;resume=null;jump(point.mode,point.id,true)}
+ if(a==='reveal')answer();
+ if(a==='clear')jump(mode);
+ if(a==='result')copy(data.receipt);
+ if(a==='copy7')copy(data.syllabus);
+ if(a==='one'||a==='chapter')copy(prompt(shown[idx],a==='chapter'));
+});
+let zero=0,spent=0,active=false;
+function clock(){
+ const t=Math.floor((spent+(active?performance.now()-zero:0))/1000);
+ $('timer').textContent=[Math.floor(t/60),t%60].map(x=>String(x).padStart(2,'0')).join(':');
+ $('timer').classList.toggle('warn',mode==='tap'&&t>=600||mode==='phim'&&t>=1800);
+ $('tick').textContent=active?'Tạm dừng':spent?'Tiếp tục':'Bắt đầu';
+}
+$('tick').onclick=()=>{if(active)spent+=performance.now()-zero;else zero=performance.now();active=!active;clock();$('tick').blur()};
+$('reset').onclick=()=>{spent=0;active=false;clock();$('reset').blur()};
+setInterval(clock,350);
+document.addEventListener('keydown',e=>{
+ if($('manual').open||e.altKey||e.ctrlKey||e.metaKey||/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ if(e.key==='ArrowRight'){e.preventDefault();go(idx+1)}
+ if(e.key==='ArrowLeft'){e.preventDefault();go(idx-1)}
+ if(e.key.toLowerCase()==='r')random();
+ if(e.code==='Space'&&!e.target.closest('button,a,summary')){e.preventDefault();$('tick').click()}
+ if(e.key==='Enter'&&!e.target.closest('button,a,summary'))answer();
+});
+function openHash(){const [m,id]=location.hash.slice(1).split('-');jump(m,id)}
+window.addEventListener('hashchange',()=>{openHash();bring()});openHash();
+</script></body></html>

@@ -1,0 +1,87 @@
+LƯỢT DỰNG RIÊNG   /   F    THỬ NGUỒN SAI, BẢN SCAN, BẢN CŨ VÀ QUYỀN ĐỌC
+
+Chỉ xuất chương F theo kịch bản bên dưới. Đây là phần 23:57–27:27 của phim tổng. Tính giây 0 tại đầu chương. Nếu chỉ tạo được từng đoạn ngắn, chia theo các dòng “Nói”, giữ mạch nối và cùng giao diện. Không dựng thêm mở đầu hoặc kết thúc.
+
+A đã tải ghi chép riêng. Thủ thư đã nạp Alpha v1 và Beta, đều sẵn sàng. Chỉ thay bằng Alpha v2 ở F04.
+
+HÃY DỰNG VIDEO TẬP BẢO VỆ SMARTLIB AI THEO KỊCH BẢN DƯỚI ĐÂY
+Môn Công nghệ phần mềm mới · Dành cho nhóm sinh viên luyện thao tác và đối đáp với giảng viên
+
+ĐẦU RA MONG MUỐN
+Dùng tiếng Việt, chỉ xuất các cảnh trong chương F dưới đây. Quay màn hình thật hoặc dựng từ các đoạn quay thật tôi cung cấp. Người xem cần biết bấm ở đâu, nhập gì, nhìn đâu để biết đúng hay sai và làm sao quay lại luồng chính. Đọc lời thoại theo thứ tự bằng giọng sinh viên thuyết trình, xưng “em” với “thầy”. Chèn những câu chất vấn bằng giọng thứ hai hoặc thẻ chữ. Không đọc mã cảnh, chỉ dẫn dựng, mật khẩu hay chuỗi QR.
+
+CÁCH DỰNG
+• Tỷ lệ 16:9, ưu tiên 1080p, 30 hình/giây. Chữ và tiếng Việt có dấu. Dùng phụ đề tối đa hai dòng ở vùng trống. Không nhạc nền. Giữ vị trí cửa sổ ổn định. Đặt nhãn vai trò tại góc trên, phóng đúng vùng thay đổi và dừng 2 giây ở mã phiếu, hạn, số tiền, thông báo từ chối hoặc câu nguồn.
+• Mỗi ca thử đi theo thứ tự điều kiện ban đầu → thao tác → phản hồi → tải lại và kiểm tra dữ liệu → cách tiếp tục. Dùng nhãn “Kết quả thực tế”, “Bị chặn đúng quy định”, “Cần xác nhận quy định” hoặc “Lỗi đã tái hiện” tùy bằng chứng. Một thông báo đỏ có thể là hành vi đúng. Chỉ dùng dấu đạt sau khi kiểm tra kết quả thật.
+• Có thể rút ngắn lúc gõ và chờ máy, ghi “Đã rút ngắn thời gian chờ”. Không bỏ thao tác xác nhận, nguyên nhân lỗi, số liệu trước và sau. Cắt đúng điểm chuyển vai, giữ cùng tài khoản và mã cuốn. Khi cần, ghép hai màn hình thật cạnh nhau. Chỉnh câu thoại và phụ đề cho khớp những gì quay được.
+• Nếu không xuất được một video dài, hãy dựng từng chương A đến G thành các phần nối tiếp. Nếu một lần chỉ xử lý được đoạn ngắn, tách theo từng câu thoại trong đúng cảnh. Nếu chưa có quyền truy cập màn hình hay video, hãy trả danh sách cảnh cần quay và lời đọc tương ứng, hoặc làm bản ôn bằng thẻ chữ gắn nhãn “Minh họa”. Đừng tự vẽ giao diện, tự đặt kết quả hoặc nói đã quay khi chưa có hình.
+• Nếu có tệp 02-Loi-thoai.srt, đó là phụ đề theo mốc toàn phim. Nếu chỉ có văn bản này, dùng dòng “Nói” làm lời đọc. Không tái sử dụng hình sai nghiệp vụ từ video cũ. Bản hiện hành có ba vai trò đăng nhập và một trạng thái khách. Không thêm đặt chỗ tự học, giữ chỗ sách, hàng đợi, giảng viên riêng, điểm uy tín, ví hay thanh toán ngân hàng thật.
+• Bản quay phục vụ luyện tập. Chỉ dùng tài khoản và dữ liệu giả trên môi trường tập riêng, không tự thao tác hệ thống đang dùng, không đổi đồng hồ máy, không chỉnh mã nguồn. Che mặt người, thông tin đăng nhập, email, IP và mã QR còn hạn. Không đưa tệp cấu hình, khóa API, lịch sử thật hay dữ liệu người dùng vào video.
+
+CHUẨN BỊ TRƯỚC KHI BẤM QUAY
+1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Tài khoản Dùng thử cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng ký ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.
+2. Ở bản tập, kiểm tra A hoạt động, thẻ còn hạn, không mượn, không nợ. Nếu khác thì dùng một bạn đọc thử sạch và thay tên gọi A trong toàn bộ video. Bộ số chuẩn để tập là 5 cuốn, 14 ngày, 2 lần gia hạn, mở 07:30, đóng 20:30, nghỉ Chủ nhật, 5.000 đ mỗi ngày mở trễ, trần trễ 100% giá bìa, hỏng 50%, mất 100%, trần dư nợ 50.000 đ. Chụp ảnh cấu hình gốc trước khi thay. Mục C03–C08 dùng chính sách tạm khác ghi trên hình.
+3. Tìm mã đầy đủ trong kho trước khi quay. Bốn số cuối trong kịch bản là cách gọi tắt. Không nhập riêng phần đuôi vào ô lập phiếu. Nếu bản mẫu đã đổi, thay bằng cuốn tương đương và giữ đúng quan hệ cùng đầu hay khác đầu.
+   • BC-2026-0001 và 0002 thuộc giáo trình Hệ Điều Hành, ISBN 9786040001016, đang được mượn hết. Bản PDF mẫu 12 trang.
+   • BC-2026-0003 và BC-2026-0004 cùng đầu Operating System Concepts, ISBN 9780133591620. BC-2026-0005 cùng đầu nhưng chỉ đọc tại chỗ.
+   • BC-2026-0006 là Modern Operating Systems. BC-2026-0009 là một đầu Kiến trúc Máy tính khác. Hai mã này và 0003, 0004 cần còn sẵn sàng.
+   • DEMO-A1, A2, A3 thuộc đầu tự tạo trong B03. A2, A3 chỉ là ký hiệu, phải chép hai mã thật sau khi sinh, cùng giá 100.000 đ mỗi bản. A1 và A2 được mang về. A3 ở tại chỗ.
+4. Chuẩn bị các tệp trong thư mục Mau đi kèm. Alpha.pdf và Beta.pdf dùng trước Alpha-v2.pdf. Rieng.pdf do A tải lên. Scan.pdf chỉ chứa ảnh. Minh-hoa.png là ảnh Alpha v1 dùng cho phiếu hỗ trợ. Nếu chỉ có văn bản, dùng các tệp tương đương do nhóm tự tạo, mỗi tệp có lớp chữ ghi thông số đúng như mô tả. Dùng tệp syllabus_it301_operating_systems.txt và syllabus_mk205_demand_gap.txt trong bộ mẫu hoặc backend/seeds/samples của dự án.
+5. Kiểm tra máy chiếu, chuột, cỡ chữ, thông báo riêng tư, chế độ mạng và tài liệu AI Sẵn sàng. Chuẩn bị PNG QR đã hết hạn. Lấy QR mới ngay trước từng lần chốt, không lấy sẵn từ đầu buổi. Dùng Tải ảnh QR / Dán mã nếu camera không tiện. Quay thử một câu có trích dẫn và một câu thiếu nguồn trước buổi trình bày. Hạn chế gửi lặp khi dịch vụ bận.
+6. Nếu cần tư liệu C03–C08, dùng kết quả thực đã kèm hoặc quay bài riêng có trong dự án. Bài gọi các hàm mượn, trả, gia hạn, nhắc hạn và tính phạt trên cơ sở dữ liệu tạm. Không dựng nút đổi ngày trên web. Các ngày cố định là năm 2027, múi giờ Việt Nam. Có thể dùng thẻ chữ trình bày số đo, ghi rõ “Kết quả thử nghiệp vụ trên dữ liệu tạm”. C07 dùng bốn ảnh chụp giao diện thật ở thư mục Anh-C07. C08 vẫn là câu hỏi về quy định mở quầy ngày nghỉ.
+7. Chỉ ghi nhận thao tác thật. Nếu dữ liệu thực tế khác dự kiến, giữ cảnh, nói rõ điểm lệch và chuyển sang cuốn hoặc tài liệu dự phòng đã chuẩn bị. Sau mỗi nhánh thay chính sách, quyền đọc hoặc trạng thái tài khoản, trả lại đúng giá trị ban đầu. Bài tập vẫn tạo lịch sử và nhật ký nên hãy dùng bộ dữ liệu luyện riêng mới cho lần quay tiếp theo.
+
+ĐOẠN DÁN Ở A07
+Mã môn học IT301
+Tên môn học Hệ điều hành và Kiến trúc máy tính
+Tuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.
+Tuần 2. Lập lịch CPU, Round-Robin và deadlock.
+Tài liệu tham khảo
+1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)
+2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)
+
+
+THỬ NGUỒN SAI, BẢN SCAN, BẢN CŨ VÀ QUYỀN ĐỌC  /  F
+
+F01  ·  23:57–24:36  ·  Bạn đọc A  /  Đối chiếu hai tài liệu có số khác nhau
+Hình    Tài liệu số → Đối chiếu Đa tài liệu (AI). Chọn mỗi Alpha, thử khi chỉ có 1 nguồn. Chọn thêm Beta, nhập “CPU memory cache” → Phân tích & Đối chiếu AI. Xem tổng hợp, điểm chung, khác biệt nếu có và Góc nhìn từng tài liệu & Trích dẫn nguồn. Mở từng trích dẫn trang 1. Đặt hai trang cạnh nhau khi dựng.
+Kiểm    Dùng v1 trước khi thay phiên bản. Alpha 32 MB, Beta 64 MB. Không cộng thành 96 MB hay tráo nguồn. Nếu chỉ có trích đoạn, chỉ kết luận từ trích đoạn đó. Cần 2–4 tài liệu đủ quyền và đã xử lý. Xóa kết quả rồi hỏi tiếp.
+Nói     Em chọn hai tài liệu cùng nói về bộ nhớ đệm, nhưng mỗi tài liệu mô tả một cấu hình khác nhau.
+Nói     Em mở trích dẫn thứ nhất, Alpha ghi ba mươi hai mê ga bai. Beta ghi sáu mươi tư.
+Nói     Điều em kiểm tra là từng con số phải gắn với đúng nguồn. Hai thông số này không cộng lại với nhau.
+
+F02  ·  24:36–25:09  ·  Bạn đọc A → Thủ thư  /  Hai nguồn cùng thiếu giá và một tệp chỉ có ảnh
+Hình    Giữ Alpha và Beta, hỏi “Chi phí CPU”. Dừng ở kết quả thiếu căn cứ. Tiếp theo thủ thư tải Scan.pdf, tên “Bản scan thử”, đợi xử lý. Mở tài liệu để nhìn trang ảnh và nhãn Cần nhận dạng chữ (OCR). Nếu có quyền, chỉ nút Thử lại. So sánh với Alpha có lớp chữ.
+Kiểm    Không lấy con số MB làm giá. Scan.pdf nhìn giống Alpha nhưng không có chữ trích xuất. Có thể đọc ảnh, không dùng làm bằng chứng cho hỏi đáp hay tạo quiz. Thử lại thao tác lập chỉ mục không bảo đảm nhận dạng được ảnh.
+Nói     Em giữ nguyên hai tệp và chuyển sang hỏi về giá. Cả hai đều không đưa dữ liệu này.
+Nói     Bây giờ mắt mình thấy chữ trên bản scan, nhưng hệ thống chưa lấy được phần văn bản.
+Nói     Vẫn đọc trang ảnh được. Muốn hỏi AI, em cần bản có lớp chữ hoặc đã qua nhận dạng ký tự.
+
+F03  ·  25:09–25:48  ·  Thủ thư → Bạn đọc A  /  Đổi quyền đọc, đặt hạn và thu hồi
+Hình    Lưu đường dẫn Beta ở A khi còn đọc được. Thủ thư → biểu tượng Sửa / Phân quyền & Thu hồi, sửa nhà xuất bản nếu cần, chỉ cho Thủ thư, lưu. A mở lại đường dẫn. Gỡ lọc vai trò, đặt Hạn khả dụng ngắn trong tương lai, chờ qua mốc rồi tải lại. Xóa hạn, bật Thu hồi, ghi “Đang rà soát nội dung”. A thử lại bằng đường dẫn và bằng yêu cầu AI mới từ tab cũ.
+Kiểm    Thử từng hạn chế riêng và kiểm tra một lần đọc mới giữa hai bước. Nếu tài liệu bị ẩn, thủ thư bật Hiện bản cũ / thu hồi để tìm. Tắt thu hồi, gỡ hạn, mở quyền và xác nhận A đọc lại được. Không hứa thu hồi được ảnh đã tải trước đó.
+Nói     Em mở được Beta khi còn quyền. Thủ thư giới hạn vai trò rồi em thử lại chính đường dẫn cũ.
+Nói     Em tiếp tục thử hết hạn và thu hồi, mỗi lần chỉ đổi một điều kiện để biết vì sao bị chặn.
+Nói     Quyền phải được kiểm tra cho yêu cầu mới, kể cả hỏi AI. Dữ liệu đã hiển thị trước đó có thể còn trên màn hình.
+Nói     Sau khi thủ thư mở lại quyền, em kiểm tra tài liệu dùng được rồi mới đi tiếp.
+
+F04  ·  25:48–26:24  ·  Thủ thư → Bạn đọc A  /  Phiên bản mới có đổi đúng tài liệu không?
+Hình    Mở Alpha ở hai cửa sổ thủ thư trước khi tải phiên bản. Cửa sổ một → Tải phiên bản mới → Alpha-v2.pdf → tiêu đề “Alpha” → ghi chú “Điều chỉnh bộ nhớ đệm lên 48 MB”, xác nhận và chờ xử lý. Cửa sổ cũ thử cập nhật lại nếu còn nút. A mở bản mới, dùng bộ chọn v1/v2, bấm Mở bản mới nhất. Thủ thư xem Nhật ký truy cập.
+Kiểm    Bản mới 48 MB, bản cũ 32 MB nếu còn quyền. Beta vẫn 64 MB. Thử ở tab cũ không được tạo hai bản v2. Nạp cùng tệp có thể vướng trùng tệp trước, không tự kết luận nguyên nhân nếu chỉ có cảnh báo trùng. Đọc số phiên bản trong danh sách.
+Nói     Một giáo trình cập nhật thì em cần biết mình đang đọc phiên bản nào.
+Nói     Bản cũ của Alpha ghi ba mươi hai, bản mới ghi bốn mươi tám. Em chuyển qua lại để xác nhận nội dung thay đổi.
+Nói     Em kiểm tra chỉ có một bản mới nhất và mở nhật ký của tài liệu để xem hoạt động đã ghi nhận.
+
+F05  ·  26:24–26:54  ·  Bạn đọc A  /  Báo lỗi tài liệu, gửi yêu cầu và thử đính kèm sai
+Hình    A → mở Alpha mới → Đánh giá → cho sao và nhận xét. Bấm Báo lỗi, kiểm tra liên kết đúng tài liệu. Thử tiêu đề “AB”, mô tả “Sai”, rồi sửa thành “Kiểm tra số liệu Alpha” và “Nhờ kiểm tra vì bản cũ và mới khác dung lượng.” Thử chọn tệp PDF đính kèm, thay bằng Minh-hoa.png là ảnh bản cũ. Gửi. Qua Hỗ trợ & Phản hồi, gửi thêm Yêu cầu hỗ trợ hỏi cách gia hạn.
+Kiểm    Tiêu đề ít nhất 3 ký tự, mô tả ít nhất 5. Chỉ 1 ảnh JPG, PNG hoặc WebP tối đa 2 MB. Kiểm tra danh sách Yêu cầu của tôi, ghi mã phiếu. Có thể vào Báo lỗi tài liệu từ trang sách giấy. Báo lỗi không tự thu hồi học liệu.
+Nói     Đây là một yêu cầu kiểm tra vì hai phiên bản khác nhau. Em gửi từ trang đang đọc để gắn đúng tài liệu.
+Nói     Em nhập mô tả đủ rõ và đính kèm ảnh bản cũ. Tệp PDF không phải định dạng ảnh được nhận ở đây.
+Nói     Câu hỏi về cách gia hạn em gửi riêng dưới loại hỗ trợ để thư viện dễ xử lý.
+
+F06  ·  26:54–27:27  ·  Thủ thư → Bạn đọc A  /  Đóng vòng phản hồi và kiểm duyệt đánh giá
+Hình    Phản hồi & Hỗ trợ → Yêu cầu hỗ trợ → tìm phiếu → Xử lý → Đang xử lý → Cập nhật. Mở lại, điền “Bản v1 ghi 32 MB, v2 cập nhật 48 MB. Vui lòng mở bản mới nhất.” → Đã xử lý. Mở Chi tiết, kiểm tra không thể trả về Mới. Qua Kiểm duyệt đánh giá, lọc Tài liệu số, Ẩn đánh giá thử với lý do, kiểm tra phía B rồi Hiển thị lại.
+Kiểm    A kiểm tra trạng thái và lời phản hồi ở Yêu cầu của tôi, đọc thông báo nếu có. Xử lý nốt yêu cầu phụ. Khi ẩn, xem bằng bạn đọc khác vì tác giả có thể vẫn thấy trạng thái. Kiểm tra cả bộ lọc sách in. Quản trị viên cũng có màn hình này.
+Nói     Thủ thư nhận phiếu, chuyển sang đang xử lý, kiểm tra hai phiên bản rồi ghi câu trả lời cụ thể.
+Nói     Khi đã xử lý, em xem lại chi tiết. Bên bạn đọc cũng phải nhìn thấy phản hồi của thư viện.
+Nói     Đánh giá công khai đi qua mục riêng. Em thử ẩn một đánh giá mẫu, kiểm tra bằng tài khoản khác rồi cho hiện lại.

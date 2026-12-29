@@ -1,0 +1,7 @@
+Mã môn: MK205
+Tên môn: Kỹ thuật Số & Nghệ thuật Thủ công Nhật Bản
+
+Nội dung từng tuần:
+Tuần 1: Mạng máy tính và Giao thức TCP/IP cơ bản
+Tuần 2: Nghệ thuật gốm sứ Raku truyền thống và Thiền học trà đạo Kyoto
+Tuần 3: Phẫu thuật vi mô robot ứng dụng vật liệu sinh học nano lượng tử

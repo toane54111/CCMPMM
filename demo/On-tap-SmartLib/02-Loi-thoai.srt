@@ -1,0 +1,1255 @@
+1
+00:00:00,450 --> 00:00:04,927
+Thưa thầy, một bạn cần ôn Hệ
+điều hành, nhưng cả hai cuốn
+
+2
+00:00:05,027 --> 00:00:07,282
+giáo trình đều đang được mượn.
+
+3
+00:00:08,344 --> 00:00:14,726
+Bạn ấy học bằng gì hôm nay? Nếu mượn sách
+khác, ai kiểm tra điều kiện và hạn trả?
+
+4
+00:00:15,788 --> 00:00:20,583
+Em xin đi từ lúc tìm tài liệu
+đến khi trả sách, rồi kiểm
+
+5
+00:00:20,683 --> 00:00:22,938
+tra AI bằng chính trang nguồn.
+
+6
+00:00:24,450 --> 00:00:28,927
+Em chưa đăng nhập nên vẫn
+tra được đầu sách và xem thư
+
+7
+00:00:29,027 --> 00:00:31,282
+viện có những tài liệu nào.
+
+8
+00:00:34,235 --> 00:00:40,299
+Đến đây, em chỉ mở được trang bìa. Muốn
+đọc tiếp hoặc hỏi AI, em cần đăng nhập.
+
+9
+00:00:43,252 --> 00:00:48,047
+Sau khi đăng nhập, em vẫn phải
+có quyền đọc tài liệu mình chọn.
+
+10
+00:00:51,450 --> 00:00:56,244
+Bạn đọc tự đăng ký bằng mã thư
+viện. Em thử nhập thiếu thông
+
+11
+00:00:56,344 --> 00:00:58,917
+tin để xem biểu mẫu phản hồi.
+
+12
+00:01:03,767 --> 00:01:09,514
+Sau khi sửa hợp lệ, em vào hồ sơ,
+cập nhật khoa và thử đổi mật khẩu.
+
+13
+00:01:14,365 --> 00:01:17,255
+Em đăng nhập lại để kiểm tra thay
+
+14
+00:01:17,355 --> 00:01:22,149
+đổi đã được lưu. Tài khoản này
+sẽ dùng để thử quyền đọc chéo.
+
+15
+00:01:27,450 --> 00:01:33,514
+Khi không có kết quả, em bỏ các bộ lọc
+để loại trừ trường hợp tìm quá hẹp.
+
+16
+00:01:36,467 --> 00:01:40,944
+Tên hoặc tác giả có thể ra
+nhiều sách. Em dùng ISBN để
+
+17
+00:01:41,044 --> 00:01:43,617
+xác định đúng đầu sách cần tìm.
+
+18
+00:01:46,570 --> 00:01:51,047
+Tiếp theo em xem có bao nhiêu
+cuốn thật sự được mang về.
+
+19
+00:01:54,450 --> 00:01:58,610
+Một đầu sách dùng chung thông
+tin xuất bản, còn từng cuốn
+
+20
+00:01:58,710 --> 00:02:00,964
+có mã và tình trạng riêng.
+
+21
+00:02:04,494 --> 00:02:10,876
+Ba bản ở đây chỉ có hai bản được mang về.
+Bản còn lại phục vụ đọc tại chỗ.
+
+22
+00:02:14,406 --> 00:02:20,470
+Với giáo trình hết bản in, em vẫn có
+thể học ngay bằng bản số được liên kết.
+
+23
+00:02:24,450 --> 00:02:29,244
+Em giữ danh sách muốn đọc và
+ghi chú của riêng em tại đây.
+
+24
+00:02:29,344 --> 00:02:31,917
+Lưu sách không giữ chỗ trên kệ.
+
+25
+00:02:34,812 --> 00:02:41,511
+Còn đánh giá là ý kiến để bạn đọc khác
+tham khảo. Em có thể sửa đánh giá đã gửi.
+
+26
+00:02:44,406 --> 00:02:51,105
+Em tải lại để kiểm tra thay đổi. Khi xóa
+mục khỏi tủ, ghi chú đi kèm cũng sẽ mất.
+
+27
+00:02:54,450 --> 00:03:00,197
+Nếu em chỉ có đề cương, em nhập cả
+nội dung môn học hoặc tải tệp lên.
+
+28
+00:03:03,466 --> 00:03:07,943
+Hệ thống tách chủ đề và tài
+liệu tham khảo rồi đối chiếu
+
+29
+00:03:08,043 --> 00:03:10,615
+với kho. Em kiểm tra bằng ISBN.
+
+30
+00:03:13,884 --> 00:03:16,773
+Mục nào còn sách, em xem vị trí.
+
+31
+00:03:16,873 --> 00:03:21,668
+Hết bản giấy thì em tìm bản
+số hoặc sách thay thế phù hợp.
+
+32
+00:03:24,937 --> 00:03:29,731
+Một tên được nhắc trong đề cương
+chưa chắc đã có trong thư viện.
+
+33
+00:03:33,450 --> 00:03:38,244
+Em đổi sang môn khác để thử
+trường hợp kho chưa đủ tài liệu.
+
+34
+00:03:40,877 --> 00:03:46,306
+Với tài liệu chưa khớp, em không
+thể xem đó là sách đang có trên kệ.
+
+35
+00:03:48,938 --> 00:03:54,368
+Em mở lại lần phân tích trước và
+chọn cuốn phù hợp để đem ra quầy.
+
+36
+00:03:57,450 --> 00:04:03,197
+Em xin chốt trước các quy định để thầy
+có thể kiểm tra kết quả từng bước.
+
+37
+00:04:06,515 --> 00:04:09,087
+Trong lần tập này, bạn đọc được
+
+38
+00:04:09,187 --> 00:04:13,982
+mượn tối đa năm cuốn, mỗi kỳ
+mười bốn ngày, gia hạn hai lần.
+
+39
+00:04:17,300 --> 00:04:23,682
+Trần dư nợ là năm mươi nghìn đồng. Lát nữa
+em sẽ thử cả đúng ngưỡng và vượt ngưỡng.
+
+40
+00:04:27,450 --> 00:04:32,562
+Một cuốn mới về thư viện cần có
+thông tin để người đọc tìm đúng.
+
+41
+00:04:37,880 --> 00:04:43,944
+Em đưa tên sách cho AI gợi ý phân loại
+rồi đọc lại từng trường trước khi lưu.
+
+42
+00:04:49,263 --> 00:04:55,010
+Vị trí kệ do thủ thư xác nhận.
+Nếu gợi ý chưa phù hợp thì em sửa
+
+43
+00:04:55,110 --> 00:04:57,682
+trực tiếp và tìm lại đầu sách.
+
+44
+00:05:03,450 --> 00:05:09,514
+Mỗi cuốn được cấp một mã riêng. Dán nhầm
+mã có thể khiến giao dịch gắn sai cuốn.
+
+45
+00:05:14,938 --> 00:05:20,368
+Em cố tạo lại mã cũ rồi kiểm tra
+số bản có tăng nhầm hay không.
+
+46
+00:05:25,792 --> 00:05:30,904
+Em chuyển một cuốn sang đọc
+tại chỗ và xem lại số bản có thể
+
+47
+00:05:31,004 --> 00:05:33,576
+mượn. Tem dùng để nhận đúng cuốn.
+
+48
+00:05:39,450 --> 00:05:44,562
+Thẻ động dùng để xác định người mượn,
+còn tem sách xác định cuốn sách.
+
+49
+00:05:48,198 --> 00:05:54,262
+Em thử một ảnh đã quá sáu mươi giây.
+Ảnh cũ không còn dùng được để lập phiếu.
+
+50
+00:05:57,898 --> 00:06:02,692
+Sau khi quét mã mới, em đợi
+đúng tên và điều kiện của người
+
+51
+00:06:02,792 --> 00:06:05,364
+mượn hiện ra rồi mới quét sách.
+
+52
+00:06:09,450 --> 00:06:12,340
+Nếu em gõ nhầm mã, hệ thống không
+
+53
+00:06:12,440 --> 00:06:17,234
+tìm được cuốn đó. Quét lặp một
+mã, giỏ vẫn chỉ có một dòng.
+
+54
+00:06:21,767 --> 00:06:27,514
+Bây giờ em thêm một mã khác. Hai cuốn
+cùng đầu sách nên em thử chốt phiếu.
+
+55
+00:06:32,048 --> 00:06:35,255
+Em kiểm tra cả lịch sử và số bản
+
+56
+00:06:35,355 --> 00:06:40,467
+trên kệ để chắc rằng lần bị từ
+chối không tạo giao dịch dở dang.
+
+57
+00:06:45,450 --> 00:06:50,562
+Em thử ghép một cuốn hợp lệ với
+một cuốn chỉ được đọc tại chỗ.
+
+58
+00:06:55,983 --> 00:07:01,412
+Đổi cuốn thứ hai thành sách đang được
+người khác mượn, giao dịch vẫn phải dừng.
+
+59
+00:07:06,833 --> 00:07:12,579
+Điểm em muốn kiểm tra là cả hai lần,
+cuốn hợp lệ chưa bị trừ khỏi kho.
+
+60
+00:07:18,450 --> 00:07:24,832
+Lần này hai cuốn thuộc hai đầu khác nhau
+và đều còn cho mượn. Em xác nhận một lần.
+
+61
+00:07:29,894 --> 00:07:34,054
+Cùng một mã phiếu nhưng mỗi
+cuốn có dòng theo dõi riêng.
+
+62
+00:07:34,154 --> 00:07:37,043
+Em ghi lại hạn trả vừa được tính.
+
+63
+00:07:42,106 --> 00:07:46,583
+Phía bạn đọc đã có hai cuốn.
+Bên quầy và trong kho cũng
+
+64
+00:07:46,683 --> 00:07:48,938
+phải khớp với giao dịch này.
+
+65
+00:07:54,450 --> 00:08:00,514
+Nếu em tách làm hai lượt thì sao?
+Em vẫn đang giữ một cuốn của đầu sách này.
+
+66
+00:08:04,617 --> 00:08:10,047
+Quầy kiểm tra cả phiếu đang mở nên
+cuốn thứ hai vẫn không được mượn thêm.
+
+67
+00:08:14,150 --> 00:08:19,897
+Muốn đưa cuốn đang mượn về kệ, thủ
+thư phải xử lý đúng phiếu ở quầy trả.
+
+68
+00:08:24,450 --> 00:08:29,562
+Em gia hạn sớm một cuốn. Thời
+gian được cộng từ hạn cũ nên em
+
+69
+00:08:29,662 --> 00:08:31,917
+không mất những ngày còn lại.
+
+70
+00:08:35,508 --> 00:08:38,080
+Cuốn thứ hai vẫn giữ nguyên hạn.
+
+71
+00:08:38,180 --> 00:08:42,340
+Cùng một phiếu, mỗi cuốn có
+thể trả hay gia hạn riêng.
+
+72
+00:08:45,931 --> 00:08:50,408
+Khi dùng hết số lượt, em không
+thể gia hạn thêm cuốn này.
+
+73
+00:08:54,450 --> 00:08:58,927
+Nếu hai bạn cùng đứng ở quầy,
+em phải tránh gán sách của
+
+74
+00:08:59,027 --> 00:09:01,027
+người trước cho người sau.
+
+75
+00:09:02,912 --> 00:09:08,024
+Em đổi thẻ giữa chừng. Khi hiện
+tên bạn mới, giỏ cũ phải được xóa.
+
+76
+00:09:09,908 --> 00:09:13,115
+Em kiểm tra tên rồi mới quét lại sách.
+
+77
+00:09:15,450 --> 00:09:21,197
+Nếu thầy cho thư viện đóng cửa trước
+giờ mở thì hệ thống xử lý thế nào?
+
+78
+00:09:24,048 --> 00:09:29,160
+Em thử lưu và tải lại để kiểm
+tra. Thư viện cũng phải có ít
+
+79
+00:09:29,260 --> 00:09:31,514
+nhất một ngày mở trong tuần.
+
+80
+00:09:34,365 --> 00:09:36,937
+Thời hạn mượn phải dương, còn số
+
+81
+00:09:37,037 --> 00:09:42,149
+lần gia hạn có thể đặt bằng không
+nếu thư viện không cho gia hạn.
+
+82
+00:09:45,450 --> 00:09:51,514
+Thưa thầy, em thay lịch nghỉ trước khi tạo
+một phiếu mới để thầy thấy cách tính hạn.
+
+83
+00:09:56,475 --> 00:10:02,539
+Nếu mượn một ngày thì hạn ban đầu là
+ngày mai. Em vừa khai báo ngày đó nghỉ.
+
+84
+00:10:07,500 --> 00:10:11,977
+Hạn phải dời qua các ngày đóng
+cửa liên tiếp. Hai cuốn đang
+
+85
+00:10:12,077 --> 00:10:14,967
+mượn từ trước vẫn giữ hạn đã ghi.
+
+86
+00:10:19,927 --> 00:10:25,039
+Em trả cuốn thử và đưa chính sách
+về như cũ trước khi tiếp tục.
+
+87
+00:10:30,450 --> 00:10:34,610
+Thầy hỏi “Em lùi lịch một
+ngày rồi cho mượn thử xem?”
+
+88
+00:10:35,631 --> 00:10:40,743
+Dạ, quầy lấy giờ từ máy chủ.
+Nếu chỉ đổi giờ ở máy người đọc
+
+89
+00:10:40,843 --> 00:10:43,415
+thì không chọn lại được ngày mượn.
+
+90
+00:10:44,437 --> 00:10:47,326
+Em dùng cùng nghiệp vụ trên dữ liệu
+
+91
+00:10:47,426 --> 00:10:52,856
+tạm. Mượn thứ Năm thì hạn thứ Sáu,
+mượn thứ Sáu lại vướng hai ngày nghỉ.
+
+92
+00:10:53,877 --> 00:10:56,449
+Nếu máy chạy trình duyệt cũng chạy
+
+93
+00:10:56,549 --> 00:11:01,979
+máy chủ, đổi giờ máy sẽ ảnh hưởng
+cả hai nên em tách riêng phép thử.
+
+94
+00:11:03,450 --> 00:11:08,562
+Em thử quét nhắc hạn hai lần
+trong cùng kỳ. Lần đầu có một thông
+
+95
+00:11:08,662 --> 00:11:10,917
+báo, lần sau không nhắc trùng.
+
+96
+00:11:13,983 --> 00:11:16,555
+Đúng năm giờ chiều, cuốn này vẫn
+
+97
+00:11:16,655 --> 00:11:21,132
+trong hạn. Sau một phút, lần
+kiểm tra tiếp theo ghi quá hạn.
+
+98
+00:11:24,198 --> 00:11:27,087
+Tiền trễ vẫn bằng không vì chưa sang
+
+99
+00:11:27,187 --> 00:11:32,934
+ngày mở cửa kế tiếp. Trạng thái quá
+hạn và tiền phạt là hai việc khác nhau.
+
+100
+00:11:36,450 --> 00:11:41,244
+Hạn là thứ Sáu. Thứ Bảy nghỉ,
+Chủ nhật đóng cửa, nên đến thứ
+
+101
+00:11:41,344 --> 00:11:44,234
+Ba chỉ tính thứ Hai và thứ Ba.
+
+102
+00:11:48,297 --> 00:11:53,726
+Mỗi ngày năm nghìn, tổng là mười nghìn.
+Em chạy lại vẫn chỉ có một khoản.
+
+103
+00:11:57,788 --> 00:12:02,265
+Khi sách chưa trả thì tiền còn
+thay đổi. Quầy phải nhận lại
+
+104
+00:12:02,365 --> 00:12:04,938
+sách để chốt tiền trước khi thu.
+
+105
+00:12:09,450 --> 00:12:12,657
+Nếu để lâu, tiền trễ có tăng mãi không?
+
+106
+00:12:12,757 --> 00:12:17,869
+Với trần hai mươi phần trăm, cuốn
+này chỉ chịu hai mươi nghìn tiền trễ.
+
+107
+00:12:20,147 --> 00:12:24,941
+Khi đủ ba mươi ngày kể từ hạn,
+lần kiểm tra ghi nhận mất
+
+108
+00:12:25,041 --> 00:12:27,296
+và phát sinh tiền đền riêng.
+
+109
+00:12:29,573 --> 00:12:32,146
+Em cộng hai khoản được một trăm
+
+110
+00:12:32,246 --> 00:12:36,722
+hai mươi nghìn đồng, kể cả khi
+chạy kiểm tra thêm lần nữa.
+
+111
+00:12:39,450 --> 00:12:44,562
+Thầy hỏi “Nếu mượn rồi mà cho
+máy chủ chạy về hôm qua thì sao?”
+
+112
+00:12:46,684 --> 00:12:51,796
+Dạ, hệ thống chặn trả sách
+vì giờ máy chủ sớm hơn lúc mượn.
+
+113
+00:12:51,896 --> 00:12:54,151
+Cuốn này vẫn đang được mượn.
+
+114
+00:12:56,273 --> 00:13:02,019
+Phiếu thứ hai vẫn giữ hạn cũ
+và chưa mất lượt gia hạn nào.
+
+115
+00:13:04,141 --> 00:13:07,349
+Em đưa giờ thử về sau lúc mượn.
+
+116
+00:13:07,449 --> 00:13:12,878
+Giờ em trả được cuốn thứ nhất
+và gia hạn cuốn thứ hai đúng một lần.
+
+117
+00:13:15,450 --> 00:13:19,610
+Thầy hỏi “Thư viện đã nghỉ
+thì có lập phiếu được không?”
+
+118
+00:13:21,616 --> 00:13:27,046
+Dạ, em kiểm tra riêng hai điều kiện.
+Thẻ hết hạn bị chặn khi mượn mới.
+
+119
+00:13:29,053 --> 00:13:31,942
+Với thẻ còn hạn, quầy vẫn lập được
+
+120
+00:13:32,042 --> 00:13:36,837
+phiếu ngày nghỉ. Lịch đang dùng
+để tính hạn trả và ngày tính phạt.
+
+121
+00:13:38,844 --> 00:13:43,638
+Em xin ý kiến thầy về việc
+có cần cấm luôn giao dịch tại
+
+122
+00:13:43,738 --> 00:13:45,993
+quầy trong ngày nghỉ hay không.
+
+123
+00:13:48,450 --> 00:13:53,244
+Em cố đổi mã sau khi đã tra
+phiếu. Thông tin cũ phải biến
+
+124
+00:13:53,344 --> 00:13:55,599
+mất để tránh trả nhầm cuốn.
+
+125
+00:14:00,129 --> 00:14:06,511
+Em kiểm tra lại đúng mã, nhận một cuốn
+còn tốt và xem phần lịch sử bên bạn đọc.
+
+126
+00:14:11,041 --> 00:14:16,470
+Quét lại cuốn vừa trả không còn phiếu mở.
+Cuốn còn lại vẫn đang được mượn.
+
+127
+00:14:21,450 --> 00:14:27,514
+Để thầy thấy rõ, em đặt hạn mức tạm
+thời là hai cuốn. Em đang giữ một cuốn.
+
+128
+00:14:31,300 --> 00:14:37,682
+Thêm hai cuốn nữa sẽ vượt mức. Em bỏ bớt
+một cuốn thì vừa đủ và lập được phiếu.
+
+129
+00:14:41,467 --> 00:14:47,214
+Em thử lại khi đã đủ hai cuốn,
+rồi trả chính sách về giá trị ban đầu.
+
+130
+00:14:51,450 --> 00:14:56,879
+Tình trạng lúc trả quyết định cuốn
+này có được đưa về kệ ngay hay không.
+
+131
+00:15:01,303 --> 00:15:04,193
+Giá bìa một trăm nghìn, tỷ lệ hỏng
+
+132
+00:15:04,293 --> 00:15:09,088
+năm mươi phần trăm. Em đối chiếu
+năm mươi nghìn trước khi xác nhận.
+
+133
+00:15:13,512 --> 00:15:19,576
+Cuốn hỏng chuyển đi bảo trì. Bạn đọc thấy
+lý do, số tiền và trạng thái chưa đóng.
+
+134
+00:15:24,450 --> 00:15:27,022
+Em đang nợ đúng năm mươi nghìn.
+
+135
+00:15:27,122 --> 00:15:32,552
+Vì chưa vượt trần và không còn vướng
+điều kiện nào khác, em vẫn mượn được.
+
+136
+00:15:36,512 --> 00:15:41,306
+Cuốn thứ hai được báo mất.
+Mức đền trọn giá bìa làm tổng nợ
+
+137
+00:15:41,406 --> 00:15:43,978
+tăng lên một trăm năm mươi nghìn.
+
+138
+00:15:47,938 --> 00:15:50,828
+Em làm mới cả hai màn hình. Quầy
+
+139
+00:15:50,928 --> 00:15:56,040
+chặn phiếu mới và phía bạn đọc cũng
+không gia hạn được cuốn còn lại.
+
+140
+00:16:00,450 --> 00:16:05,244
+Em thu khoản hỏng tại quầy,
+tổng nợ còn một trăm nghìn. Cửa sổ
+
+141
+00:16:05,344 --> 00:16:07,917
+cũ không được thu thêm cùng khoản.
+
+142
+00:16:12,194 --> 00:16:16,354
+Giả sử thủ thư bấm nhầm,
+em chuyển lại trạng thái chưa
+
+143
+00:16:16,454 --> 00:16:19,343
+thu và đối chiếu nợ tăng trở lại.
+
+144
+00:16:23,621 --> 00:16:28,733
+Khi thu đúng, số dư lại về một
+trăm nghìn. Lát nữa em mở nhật
+
+145
+00:16:28,833 --> 00:16:31,722
+ký để truy vết các thao tác này.
+
+146
+00:16:36,450 --> 00:16:42,197
+Em mở mã thanh toán rồi đóng cửa sổ.
+Khoản nợ vẫn còn vì chưa xác nhận.
+
+147
+00:16:46,303 --> 00:16:51,415
+Đây là VietQR mô phỏng. Em xác
+nhận trên bản tập, sau đó đối chiếu
+
+148
+00:16:51,515 --> 00:16:54,405
+số dư và phương thức ở hai phía.
+
+149
+00:16:58,512 --> 00:17:04,893
+Đủ điều kiện mượn trở lại rồi, em trả luôn
+cuốn cuối và kiểm tra danh sách đang mượn.
+
+150
+00:17:09,450 --> 00:17:14,879
+Trả tiền phạt xong cũng chưa làm cuốn
+hỏng trở thành sách có thể cho mượn.
+
+151
+00:17:16,880 --> 00:17:23,262
+Thủ thư phải kiểm tra bản thực tế sau khi
+sửa hoặc tìm lại và xác nhận tình trạng.
+
+152
+00:17:25,263 --> 00:17:28,152
+Em kiểm tra lại số bản cho mượn,
+
+153
+00:17:28,252 --> 00:17:33,999
+đồng thời giữ lịch sử giao dịch để
+xử lý riêng nếu có yêu cầu hoàn tiền.
+
+154
+00:17:36,450 --> 00:17:42,514
+Thủ thư nhập tài liệu số, khai báo quyền
+đọc và nối với đầu sách giấy tương ứng.
+
+155
+00:17:45,737 --> 00:17:52,119
+Em thử đổi tên rồi nạp lại cùng một tệp.
+Hệ thống nhận ra nội dung đã tồn tại.
+
+156
+00:17:55,341 --> 00:18:00,136
+Em chờ xử lý xong mới hỏi AI.
+Trong lúc chờ, người đọc có
+
+157
+00:18:00,236 --> 00:18:02,808
+thể tìm tài liệu theo bộ lọc.
+
+158
+00:18:06,031 --> 00:18:11,777
+Từ Alpha, em mở liên kết để kiểm tra
+đúng đầu sách vừa tạo ở kho giấy.
+
+159
+00:18:15,450 --> 00:18:20,244
+Một bạn có thể đưa tài liệu
+cá nhân của mình vào để học
+
+160
+00:18:20,344 --> 00:18:22,599
+mà không đưa vào kho chung.
+
+161
+00:18:25,767 --> 00:18:28,340
+Em chuyển đường dẫn cho một tài
+
+162
+00:18:28,440 --> 00:18:32,917
+khoản bạn đọc khác. Biết đường
+dẫn chưa đủ để mở nội dung.
+
+163
+00:18:36,085 --> 00:18:41,832
+Quay lại đúng tài khoản đã tải lên,
+em mở lại được tài liệu riêng của mình.
+
+164
+00:18:45,450 --> 00:18:51,832
+Giáo trình này có sáu trang đầu nên trang
+in số một lại là trang bảy của tệp PDF.
+
+165
+00:18:56,788 --> 00:19:00,948
+Em đánh dấu đoạn quan trọng
+rồi đọc tiếp. Khi quay lại,
+
+166
+00:19:01,048 --> 00:19:03,620
+hệ thống nhớ trang đọc gần nhất.
+
+167
+00:19:08,577 --> 00:19:13,054
+Dấu trang giúp em quay về chỗ
+cần ôn. Quyền đọc trực tuyến
+
+168
+00:19:13,154 --> 00:19:16,043
+cũng có giới hạn in và lưu tệp.
+
+169
+00:19:21,450 --> 00:19:26,562
+Em muốn biết khi chuyển tiến trình,
+hệ điều hành phải lưu lại những gì.
+
+170
+00:19:28,922 --> 00:19:31,812
+Trợ lý nêu trạng thái, bộ đếm chương
+
+171
+00:19:31,912 --> 00:19:36,389
+trình và thanh ghi. Em bấm
+trích dẫn để kiểm tra từng ý.
+
+172
+00:19:38,749 --> 00:19:41,321
+Đây là trang PDF bảy, đúng đoạn
+
+173
+00:19:41,421 --> 00:19:45,898
+mô tả việc lưu trạng thái cũ
+và nạp trạng thái tiếp theo.
+
+174
+00:19:48,258 --> 00:19:54,640
+Nếu câu trả lời và nguồn mâu thuẫn,
+em sẽ lấy tài liệu làm căn cứ và báo lại.
+
+175
+00:19:57,450 --> 00:20:00,022
+Em chọn đúng câu cần giải thích.
+
+176
+00:20:00,122 --> 00:20:04,282
+Hệ thống chuyển cả đoạn và
+vị trí trang sang trợ lý.
+
+177
+00:20:08,027 --> 00:20:14,726
+Giờ em cố đưa vào một khoảng thời gian sai
+để xem AI có đồng ý theo câu hỏi không.
+
+178
+00:20:18,471 --> 00:20:21,361
+Theo đoạn này, con số là mười đến
+
+179
+00:20:21,461 --> 00:20:26,255
+một trăm mili giây. Nếu AI nói
+khác, em có thể phát hiện ngay.
+
+180
+00:20:30,450 --> 00:20:33,340
+Em giới hạn câu hỏi ở chương một.
+
+181
+00:20:33,440 --> 00:20:38,234
+Nội dung về Belady nằm ở chương
+ba nên phạm vi này chưa đủ.
+
+182
+00:20:40,597 --> 00:20:46,661
+Khi mở rộng ra toàn sách, em có thể
+kiểm lại đoạn về FIFO ở trang mười hai.
+
+183
+00:20:49,024 --> 00:20:52,231
+Tiếp theo là câu hỏi có chữ CPU nhưng
+
+184
+00:20:52,331 --> 00:20:57,443
+lại hỏi giá. Có từ trùng với sách
+không có nghĩa sách có bảng giá.
+
+185
+00:20:59,806 --> 00:21:04,283
+Câu nấu phở cũng nằm ngoài
+tài liệu. Em cần thấy trợ lý
+
+186
+00:21:04,383 --> 00:21:06,637
+thừa nhận khi thiếu căn cứ.
+
+187
+00:21:09,450 --> 00:21:13,927
+Thầy hỏi “AI có đọc hết mọi
+cuốn rồi tự trả lời không?”
+
+188
+00:21:15,028 --> 00:21:17,600
+Dạ, hệ thống lấy chữ theo trang,
+
+189
+00:21:17,700 --> 00:21:22,177
+chia thành đoạn và tìm phần liên
+quan trong phạm vi được phép.
+
+190
+00:21:23,278 --> 00:21:28,390
+Trợ lý dựa vào các đoạn đó để
+trả lời. Hệ thống kiểm tra căn
+
+191
+00:21:28,490 --> 00:21:31,379
+cứ và giữ liên kết về trang gốc.
+
+192
+00:21:32,480 --> 00:21:35,370
+Em xem nhãn để biết kết quả dùng
+
+193
+00:21:35,470 --> 00:21:40,899
+Gemini hay xử lý cục bộ. Việc mượn
+trả vẫn dựa trên quy định thư viện.
+
+194
+00:21:42,450 --> 00:21:47,244
+Nếu trích dẫn sai, em gửi phản
+hồi ngay trên câu trả lời đó
+
+195
+00:21:47,344 --> 00:21:49,917
+và ghi vị trí cần kiểm tra.
+
+196
+00:21:53,085 --> 00:21:57,879
+Câu trả lời hữu ích thì em
+cũng có thể đánh dấu đồng ý.
+
+197
+00:22:01,048 --> 00:22:04,255
+Em mở lại tài liệu để xem lịch sử.
+
+198
+00:22:04,355 --> 00:22:08,832
+Những lượt có nguồn còn dùng
+được cho phần ôn tập tiếp theo.
+
+199
+00:22:12,450 --> 00:22:17,244
+Ở mức chương, em cần ý chính,
+thuật ngữ và câu tự kiểm tra.
+
+200
+00:22:17,344 --> 00:22:20,234
+Em vẫn có thể nhảy về trang nguồn.
+
+201
+00:22:24,979 --> 00:22:30,091
+Khi xem toàn sách, em quan tâm
+các chủ đề liên hệ với nhau ra
+
+202
+00:22:30,191 --> 00:22:33,081
+sao và nên học theo thứ tự nào.
+
+203
+00:22:37,826 --> 00:22:43,255
+Em xuất phần ghi chú để ôn sau.
+Tệp vừa xuất chứa nội dung tóm tắt.
+
+204
+00:22:48,450 --> 00:22:54,514
+Em tạo một bộ ôn từ chính nội dung vừa
+hỏi, rồi chủ động chọn sai một câu.
+
+205
+00:22:58,008 --> 00:23:04,390
+Sau khi nộp, em xem điểm, phần giải thích
+và mở trang sách để biết mình sai ở đâu.
+
+206
+00:23:07,884 --> 00:23:14,583
+Khi tài liệu chỉ đủ căn cứ cho ít câu
+hơn yêu cầu, em kiểm tra số câu thực tế.
+
+207
+00:23:18,077 --> 00:23:23,506
+Ngoài hội thoại, em cũng có thể chọn
+từng chương hoặc toàn sách để luyện tiếp.
+
+208
+00:23:27,450 --> 00:23:33,514
+Em nhìn câu hỏi trước khi lật thẻ.
+Câu chưa nhớ thì em đánh dấu để ôn lại.
+
+209
+00:23:37,362 --> 00:23:41,521
+Hai bộ đếm giúp em tự kiểm
+tra trong phiên học này.
+
+210
+00:23:45,369 --> 00:23:48,258
+Nếu em xóa hội thoại thử, em sẽ
+
+211
+00:23:48,358 --> 00:23:53,153
+cần hỏi lại để tạo trắc nghiệm
+dựa trên trao đổi có căn cứ.
+
+212
+00:23:57,450 --> 00:24:00,340
+Em chọn hai tài liệu cùng nói về
+
+213
+00:24:00,440 --> 00:24:05,234
+bộ nhớ đệm, nhưng mỗi tài liệu
+mô tả một cấu hình khác nhau.
+
+214
+00:24:10,767 --> 00:24:17,149
+Em mở trích dẫn thứ nhất, Alpha ghi ba
+mươi hai mê ga bai. Beta ghi sáu mươi tư.
+
+215
+00:24:22,683 --> 00:24:25,572
+Điều em kiểm tra là từng con số
+
+216
+00:24:25,672 --> 00:24:30,467
+phải gắn với đúng nguồn. Hai thông
+số này không cộng lại với nhau.
+
+217
+00:24:36,450 --> 00:24:42,832
+Em giữ nguyên hai tệp và chuyển sang hỏi
+về giá. Cả hai đều không đưa dữ liệu này.
+
+218
+00:24:47,044 --> 00:24:53,108
+Bây giờ mắt mình thấy chữ trên bản scan,
+nhưng hệ thống chưa lấy được phần văn bản.
+
+219
+00:24:57,321 --> 00:25:01,798
+Vẫn đọc trang ảnh được.
+Muốn hỏi AI, em cần bản có lớp
+
+220
+00:25:01,898 --> 00:25:04,788
+chữ hoặc đã qua nhận dạng ký tự.
+
+221
+00:25:09,450 --> 00:25:14,244
+Em mở được Beta khi còn quyền.
+Thủ thư giới hạn vai trò rồi
+
+222
+00:25:14,344 --> 00:25:16,917
+em thử lại chính đường dẫn cũ.
+
+223
+00:25:18,962 --> 00:25:24,074
+Em tiếp tục thử hết hạn và thu
+hồi, mỗi lần chỉ đổi một điều
+
+224
+00:25:24,174 --> 00:25:26,746
+kiện để biết vì sao bị chặn.
+
+225
+00:25:28,791 --> 00:25:31,998
+Quyền phải được kiểm tra cho yêu cầu mới,
+
+226
+00:25:32,098 --> 00:25:37,845
+kể cả hỏi AI. Dữ liệu đã hiển thị
+trước đó có thể còn trên màn hình.
+
+227
+00:25:39,890 --> 00:25:45,955
+Sau khi thủ thư mở lại quyền, em kiểm
+tra tài liệu dùng được rồi mới đi tiếp.
+
+228
+00:25:48,450 --> 00:25:53,562
+Một giáo trình cập nhật thì em cần
+biết mình đang đọc phiên bản nào.
+
+229
+00:25:58,095 --> 00:26:00,985
+Bản cũ của Alpha ghi ba mươi hai,
+
+230
+00:26:01,085 --> 00:26:06,832
+bản mới ghi bốn mươi tám. Em chuyển
+qua lại để xác nhận nội dung thay đổi.
+
+231
+00:26:11,365 --> 00:26:16,794
+Em kiểm tra chỉ có một bản mới
+nhất và mở nhật ký của tài liệu
+
+232
+00:26:16,894 --> 00:26:19,467
+để xem hoạt động đã ghi nhận.
+
+233
+00:26:24,450 --> 00:26:29,879
+Đây là một yêu cầu kiểm tra vì
+hai phiên bản khác nhau. Em gửi từ
+
+234
+00:26:29,979 --> 00:26:32,869
+trang đang đọc để gắn đúng tài liệu.
+
+235
+00:26:35,085 --> 00:26:38,292
+Em nhập mô tả đủ rõ và đính kèm
+
+236
+00:26:38,392 --> 00:26:43,187
+ảnh bản cũ. Tệp PDF không phải
+định dạng ảnh được nhận ở đây.
+
+237
+00:26:45,402 --> 00:26:51,784
+Câu hỏi về cách gia hạn em gửi riêng
+dưới loại hỗ trợ để thư viện dễ xử lý.
+
+238
+00:26:54,450 --> 00:26:56,705
+Thủ thư nhận phiếu, chuyển sang
+
+239
+00:26:56,805 --> 00:27:01,917
+đang xử lý, kiểm tra hai phiên
+bản rồi ghi câu trả lời cụ thể.
+
+240
+00:27:04,877 --> 00:27:08,084
+Khi đã xử lý, em xem lại chi tiết.
+
+241
+00:27:08,184 --> 00:27:12,343
+Bên bạn đọc cũng phải nhìn
+thấy phản hồi của thư viện.
+
+242
+00:27:15,303 --> 00:27:18,193
+Đánh giá công khai đi qua mục riêng.
+
+243
+00:27:18,293 --> 00:27:24,040
+Em thử ẩn một đánh giá mẫu, kiểm tra
+bằng tài khoản khác rồi cho hiện lại.
+
+244
+00:27:27,450 --> 00:27:30,022
+Tài khoản bị khóa sẽ không đăng
+
+245
+00:27:30,122 --> 00:27:34,917
+nhập được. Em mở lại và thử
+đúng tài khoản đó để xác nhận.
+
+246
+00:27:39,088 --> 00:27:41,978
+Gia hạn thẻ là kéo dài thời gian
+
+247
+00:27:42,078 --> 00:27:46,872
+sử dụng thư viện. Gia hạn sách
+chỉ thay hạn trả của một cuốn.
+
+248
+00:27:51,044 --> 00:27:56,156
+Với thẻ vẫn còn hạn, em đối
+chiếu ngày hết hạn cũ và mới để
+
+249
+00:27:56,256 --> 00:27:58,828
+thấy thời gian còn lại được giữ.
+
+250
+00:28:03,450 --> 00:28:06,340
+Quay lại câu hỏi ban đầu, thư viện
+
+251
+00:28:06,440 --> 00:28:11,234
+biết giáo trình nào thường xuyên được
+mượn nhưng đang thiếu bằng cách nào?
+
+252
+00:28:14,873 --> 00:28:20,620
+Em xem số bản trên kệ cùng số lượt
+mượn và phần căn cứ của đề xuất.
+
+253
+00:28:24,259 --> 00:28:27,466
+Thư viện có thêm dữ liệu để cân nhắc
+
+254
+00:28:27,566 --> 00:28:32,361
+mua bao nhiêu cuốn. Người phụ trách
+vẫn quyết định có mua hay không.
+
+255
+00:28:36,450 --> 00:28:42,832
+Em kiểm tra từ hai hướng. Một bạn đã thanh
+toán hết có thể rời danh sách đang nợ.
+
+256
+00:28:45,577 --> 00:28:50,371
+Lịch sử thu tiền vẫn còn để
+thư viện đối chiếu, còn tổng nợ
+
+257
+00:28:50,471 --> 00:28:53,043
+toàn hệ thống có thể khác không.
+
+258
+00:28:55,788 --> 00:28:58,678
+Em xuất báo cáo, mở tệp và kiểm
+
+259
+00:28:58,778 --> 00:29:03,255
+tra dữ liệu bên trong thay vì
+chỉ nhìn thông báo tải xong.
+
+260
+00:29:06,450 --> 00:29:11,562
+Giả sử cuối ngày có người hỏi
+vì sao số tiền thay đổi, em lọc
+
+261
+00:29:11,662 --> 00:29:14,234
+riêng thao tác thu và hoàn tác.
+
+262
+00:29:16,979 --> 00:29:22,091
+Mỗi dòng cho em biết ai thao tác,
+vào lúc nào, trên đối tượng nào.
+
+263
+00:29:24,836 --> 00:29:27,726
+Em cũng kiểm tra chính sách đã được
+
+264
+00:29:27,826 --> 00:29:33,255
+phục hồi. Phía bạn đọc có thể mở
+thông báo để xem giao dịch của mình.
+
+265
+00:29:36,450 --> 00:29:40,347
+Thưa thầy, từ một môn học,
+bạn đọc có thể tìm sách, mượn
+
+266
+00:29:40,447 --> 00:29:42,686
+đúng cuốn hoặc học trên bản số.
+
+267
+00:29:43,103 --> 00:29:47,552
+Thư viện theo dõi được sách và
+tiền phạt. Còn câu trả lời của AI
+
+268
+00:29:47,652 --> 00:29:50,167
+có thể kiểm tra lại từ trang gốc.
+
+269
+00:29:50,584 --> 00:29:55,034
+Nếu giờ máy chủ lùi về trước lúc mượn,
+cả hai thao tác đều bị chặn.
+
+270
+00:29:55,134 --> 00:29:59,583
+Em xin mời thầy chọn thêm
+một tình huống để nhóm thử.

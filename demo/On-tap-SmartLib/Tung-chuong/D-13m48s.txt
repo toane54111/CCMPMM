@@ -1,0 +1,93 @@
+LƯỢT DỰNG RIÊNG   /   D    TRẢ TỪNG CUỐN, XỬ LÝ HỎNG MẤT VÀ THU PHẠT
+
+Chỉ xuất chương D theo kịch bản bên dưới. Đây là phần 13:48–17:36 của phim tổng. Tính giây 0 tại đầu chương. Nếu chỉ tạo được từng đoạn ngắn, chia theo các dòng “Nói”, giữ mạch nối và cùng giao diện. Không dựng thêm mở đầu hoặc kết thúc.
+
+A đang giữ 0003, 0006. Đã trả 0009 và phục hồi lịch, A chưa nợ. Dùng ba cuốn tự tạo từ B03.
+
+HÃY DỰNG VIDEO TẬP BẢO VỆ SMARTLIB AI THEO KỊCH BẢN DƯỚI ĐÂY
+Môn Công nghệ phần mềm mới · Dành cho nhóm sinh viên luyện thao tác và đối đáp với giảng viên
+
+ĐẦU RA MONG MUỐN
+Dùng tiếng Việt, chỉ xuất các cảnh trong chương D dưới đây. Quay màn hình thật hoặc dựng từ các đoạn quay thật tôi cung cấp. Người xem cần biết bấm ở đâu, nhập gì, nhìn đâu để biết đúng hay sai và làm sao quay lại luồng chính. Đọc lời thoại theo thứ tự bằng giọng sinh viên thuyết trình, xưng “em” với “thầy”. Chèn những câu chất vấn bằng giọng thứ hai hoặc thẻ chữ. Không đọc mã cảnh, chỉ dẫn dựng, mật khẩu hay chuỗi QR.
+
+CÁCH DỰNG
+• Tỷ lệ 16:9, ưu tiên 1080p, 30 hình/giây. Chữ và tiếng Việt có dấu. Dùng phụ đề tối đa hai dòng ở vùng trống. Không nhạc nền. Giữ vị trí cửa sổ ổn định. Đặt nhãn vai trò tại góc trên, phóng đúng vùng thay đổi và dừng 2 giây ở mã phiếu, hạn, số tiền, thông báo từ chối hoặc câu nguồn.
+• Mỗi ca thử đi theo thứ tự điều kiện ban đầu → thao tác → phản hồi → tải lại và kiểm tra dữ liệu → cách tiếp tục. Dùng nhãn “Kết quả thực tế”, “Bị chặn đúng quy định”, “Cần xác nhận quy định” hoặc “Lỗi đã tái hiện” tùy bằng chứng. Một thông báo đỏ có thể là hành vi đúng. Chỉ dùng dấu đạt sau khi kiểm tra kết quả thật.
+• Có thể rút ngắn lúc gõ và chờ máy, ghi “Đã rút ngắn thời gian chờ”. Không bỏ thao tác xác nhận, nguyên nhân lỗi, số liệu trước và sau. Cắt đúng điểm chuyển vai, giữ cùng tài khoản và mã cuốn. Khi cần, ghép hai màn hình thật cạnh nhau. Chỉnh câu thoại và phụ đề cho khớp những gì quay được.
+• Nếu không xuất được một video dài, hãy dựng từng chương A đến G thành các phần nối tiếp. Nếu một lần chỉ xử lý được đoạn ngắn, tách theo từng câu thoại trong đúng cảnh. Nếu chưa có quyền truy cập màn hình hay video, hãy trả danh sách cảnh cần quay và lời đọc tương ứng, hoặc làm bản ôn bằng thẻ chữ gắn nhãn “Minh họa”. Đừng tự vẽ giao diện, tự đặt kết quả hoặc nói đã quay khi chưa có hình.
+• Nếu có tệp 02-Loi-thoai.srt, đó là phụ đề theo mốc toàn phim. Nếu chỉ có văn bản này, dùng dòng “Nói” làm lời đọc. Không tái sử dụng hình sai nghiệp vụ từ video cũ. Bản hiện hành có ba vai trò đăng nhập và một trạng thái khách. Không thêm đặt chỗ tự học, giữ chỗ sách, hàng đợi, giảng viên riêng, điểm uy tín, ví hay thanh toán ngân hàng thật.
+• Bản quay phục vụ luyện tập. Chỉ dùng tài khoản và dữ liệu giả trên môi trường tập riêng, không tự thao tác hệ thống đang dùng, không đổi đồng hồ máy, không chỉnh mã nguồn. Che mặt người, thông tin đăng nhập, email, IP và mã QR còn hạn. Không đưa tệp cấu hình, khóa API, lịch sử thật hay dữ liệu người dùng vào video.
+
+CHUẨN BỊ TRƯỚC KHI BẤM QUAY
+1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Tài khoản Dùng thử cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng ký ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.
+2. Ở bản tập, kiểm tra A hoạt động, thẻ còn hạn, không mượn, không nợ. Nếu khác thì dùng một bạn đọc thử sạch và thay tên gọi A trong toàn bộ video. Bộ số chuẩn để tập là 5 cuốn, 14 ngày, 2 lần gia hạn, mở 07:30, đóng 20:30, nghỉ Chủ nhật, 5.000 đ mỗi ngày mở trễ, trần trễ 100% giá bìa, hỏng 50%, mất 100%, trần dư nợ 50.000 đ. Chụp ảnh cấu hình gốc trước khi thay. Mục C03–C08 dùng chính sách tạm khác ghi trên hình.
+3. Tìm mã đầy đủ trong kho trước khi quay. Bốn số cuối trong kịch bản là cách gọi tắt. Không nhập riêng phần đuôi vào ô lập phiếu. Nếu bản mẫu đã đổi, thay bằng cuốn tương đương và giữ đúng quan hệ cùng đầu hay khác đầu.
+   • BC-2026-0001 và 0002 thuộc giáo trình Hệ Điều Hành, ISBN 9786040001016, đang được mượn hết. Bản PDF mẫu 12 trang.
+   • BC-2026-0003 và BC-2026-0004 cùng đầu Operating System Concepts, ISBN 9780133591620. BC-2026-0005 cùng đầu nhưng chỉ đọc tại chỗ.
+   • BC-2026-0006 là Modern Operating Systems. BC-2026-0009 là một đầu Kiến trúc Máy tính khác. Hai mã này và 0003, 0004 cần còn sẵn sàng.
+   • DEMO-A1, A2, A3 thuộc đầu tự tạo trong B03. A2, A3 chỉ là ký hiệu, phải chép hai mã thật sau khi sinh, cùng giá 100.000 đ mỗi bản. A1 và A2 được mang về. A3 ở tại chỗ.
+4. Chuẩn bị các tệp trong thư mục Mau đi kèm. Alpha.pdf và Beta.pdf dùng trước Alpha-v2.pdf. Rieng.pdf do A tải lên. Scan.pdf chỉ chứa ảnh. Minh-hoa.png là ảnh Alpha v1 dùng cho phiếu hỗ trợ. Nếu chỉ có văn bản, dùng các tệp tương đương do nhóm tự tạo, mỗi tệp có lớp chữ ghi thông số đúng như mô tả. Dùng tệp syllabus_it301_operating_systems.txt và syllabus_mk205_demand_gap.txt trong bộ mẫu hoặc backend/seeds/samples của dự án.
+5. Kiểm tra máy chiếu, chuột, cỡ chữ, thông báo riêng tư, chế độ mạng và tài liệu AI Sẵn sàng. Chuẩn bị PNG QR đã hết hạn. Lấy QR mới ngay trước từng lần chốt, không lấy sẵn từ đầu buổi. Dùng Tải ảnh QR / Dán mã nếu camera không tiện. Quay thử một câu có trích dẫn và một câu thiếu nguồn trước buổi trình bày. Hạn chế gửi lặp khi dịch vụ bận.
+6. Nếu cần tư liệu C03–C08, dùng kết quả thực đã kèm hoặc quay bài riêng có trong dự án. Bài gọi các hàm mượn, trả, gia hạn, nhắc hạn và tính phạt trên cơ sở dữ liệu tạm. Không dựng nút đổi ngày trên web. Các ngày cố định là năm 2027, múi giờ Việt Nam. Có thể dùng thẻ chữ trình bày số đo, ghi rõ “Kết quả thử nghiệp vụ trên dữ liệu tạm”. C07 dùng bốn ảnh chụp giao diện thật ở thư mục Anh-C07. C08 vẫn là câu hỏi về quy định mở quầy ngày nghỉ.
+7. Chỉ ghi nhận thao tác thật. Nếu dữ liệu thực tế khác dự kiến, giữ cảnh, nói rõ điểm lệch và chuyển sang cuốn hoặc tài liệu dự phòng đã chuẩn bị. Sau mỗi nhánh thay chính sách, quyền đọc hoặc trạng thái tài khoản, trả lại đúng giá trị ban đầu. Bài tập vẫn tạo lịch sử và nhật ký nên hãy dùng bộ dữ liệu luyện riêng mới cho lần quay tiếp theo.
+
+ĐOẠN DÁN Ở A07
+Mã môn học IT301
+Tên môn học Hệ điều hành và Kiến trúc máy tính
+Tuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.
+Tuần 2. Lập lịch CPU, Round-Robin và deadlock.
+Tài liệu tham khảo
+1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)
+2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)
+
+
+TRẢ TỪNG CUỐN, XỬ LÝ HỎNG MẤT VÀ THU PHẠT  /  D
+
+D01  ·  13:48–14:21  ·  Thủ thư → Bạn đọc A  /  Trả nhầm cuốn, trả một phần và quét trả lần hai
+Hình    Quầy → Lịch sử mượn → 0003 → Nhận trả. Sau khi có thông tin, đổi ô mã thành 0006. Dừng ở vùng xác nhận đã mất hoặc bị khóa. Nhập lại 0003 → Kiểm tra → đối chiếu A → Tốt — Trả về kệ → Xác nhận nhận trả. Kiểm tra 0003 lần nữa. A làm mới, mở Đã trả.
+Kiểm    Không thể dùng bản xem trước 0003 để trả 0006. Lần hai không còn phiếu mở cho 0003. Còn 0006 đang mượn. 0003 về kệ đúng một lần và không phát sinh phí khi trả tốt, đúng hạn. Có thể nhận trả từ Quét QR Sách → Chọn nhanh sách.
+Nói     Em cố đổi mã sau khi đã tra phiếu. Thông tin cũ phải biến mất để tránh trả nhầm cuốn.
+Nói     Em kiểm tra lại đúng mã, nhận một cuốn còn tốt và xem phần lịch sử bên bạn đọc.
+Nói     Quét lại cuốn vừa trả không còn phiếu mở. Cuốn còn lại vẫn đang được mượn.
+
+D02  ·  14:21–14:51  ·  Quản trị viên → Thủ thư  /  Hạn mức tính cả giỏ
+Hình    Ở bản tập, đổi số sách tối đa thành 2 và lưu. A đang giữ đúng 0006. Làm mới quầy, quét A mới, thêm 0003 và DEMO-A1. Kiểm tra nút lập phiếu. Bỏ 0003, lập phiếu chỉ cho DEMO-A1. Quét lại khi A đã đủ 2. Phục hồi mức 5, lưu rồi tải lại.
+Kiểm    Đang có 1 cộng 2 định mượn là 3, vượt 2. Một cuốn mới vừa đủ. Thẻ hiển thị đủ hạn mức thì không lập được phiếu nữa. Khôi phục mức cũ trước khi thử nợ, tránh nhầm lý do chặn.
+Nói     Để thầy thấy rõ, em đặt hạn mức tạm thời là hai cuốn. Em đang giữ một cuốn.
+Nói     Thêm hai cuốn nữa sẽ vượt mức. Em bỏ bớt một cuốn thì vừa đủ và lập được phiếu.
+Nói     Em thử lại khi đã đủ hai cuốn, rồi trả chính sách về giá trị ban đầu.
+
+D03  ·  14:51–15:24  ·  Thủ thư → Bạn đọc A  /  Sách hỏng trị giá 100.000 đồng
+Hình    Nhận trả → DEMO-A1 → Kiểm tra. Mở các lựa chọn Mới, Tốt, Cũ nhẹ, Hư hỏng, Mất sách. Chọn Hư hỏng, ghi “Rách gáy, cần đóng lại”, kiểm tra dự tính 50.000 đ rồi xác nhận. Sang Thu phạt, lọc Hư hỏng, Chưa đóng. A → Mượn sách → Làm mới → Phí phạt.
+Kiểm    Bản sao vào Bảo trì và ghi nhận hư hỏng. Dòng mượn đã kết thúc, không cộng bản này vào lượng cho mượn. Nợ từ 0 lên 50.000 đ nếu không có khoản khác. Chưa thu tiền.
+Nói     Tình trạng lúc trả quyết định cuốn này có được đưa về kệ ngay hay không.
+Nói     Giá bìa một trăm nghìn, tỷ lệ hỏng năm mươi phần trăm. Em đối chiếu năm mươi nghìn trước khi xác nhận.
+Nói     Cuốn hỏng chuyển đi bảo trì. Bạn đọc thấy lý do, số tiền và trạng thái chưa đóng.
+
+D04  ·  15:24–16:00  ·  Thủ thư → Bạn đọc A  /  Đúng trần và vượt trần nợ
+Hình    Quét A khi chỉ nợ 50.000 đ, thẻ còn hạn, không trễ, còn chỗ. Mượn A2 đúng mã đã ghi, cùng giá 100.000 đ. Nhận trả A2, chọn Mất sách, ghi chú “Mất khi di chuyển”, xác nhận 100.000 đ. Quét A mới, xem lý do từ chối. A Làm mới và trỏ Gia hạn 0006.
+Kiểm    Đúng trần còn được mượn khi mọi điều kiện khác đạt. Nợ mới 150.000 đ vượt 50.000 đ, khóa mượn mới và gia hạn. A2 chuyển Mất sách. Nếu muốn thử chênh đúng một đồng xem thẻ hỏi đáp.
+Nói     Em đang nợ đúng năm mươi nghìn. Vì chưa vượt trần và không còn vướng điều kiện nào khác, em vẫn mượn được.
+Nói     Cuốn thứ hai được báo mất. Mức đền trọn giá bìa làm tổng nợ tăng lên một trăm năm mươi nghìn.
+Nói     Em làm mới cả hai màn hình. Quầy chặn phiếu mới và phía bạn đọc cũng không gia hạn được cuốn còn lại.
+
+D05  ·  16:00–16:36  ·  Thủ thư → Bạn đọc A  /  Thu tại quầy, sửa thu nhầm và thử thu trùng
+Hình    Thu phạt → tìm A → lọc Chưa đóng, chọn đúng khoản hỏng 50.000 đ gắn DEMO-A1 vừa tạo. Mở cùng danh sách ở cửa sổ thủ thư thứ hai trước khi thu. Cửa sổ một bấm Đã thu tiền. Cửa sổ cũ thử lại nếu vẫn còn nút. A Làm mới, nhìn tổng 100.000 đ. Quầy lọc Đã đóng → tìm đúng DEMO-A1 vừa thu → Chưa thu tiền để hoàn tác, kiểm tra 150.000 đ rồi thu lại đúng khoản đó.
+Kiểm    Lần thu trùng không giảm nợ lần hai. Sau thao tác sửa sai và thu lại hợp lệ, nợ 100.000 đ. Ghi thời điểm để tìm nhật ký. Hoàn tác là sửa ghi nhận, không tự hoàn tiền ngân hàng. Nếu tab cũ tự cập nhật, chỉ rõ nút cũ không còn.
+Nói     Em thu khoản hỏng tại quầy, tổng nợ còn một trăm nghìn. Cửa sổ cũ không được thu thêm cùng khoản.
+Nói     Giả sử thủ thư bấm nhầm, em chuyển lại trạng thái chưa thu và đối chiếu nợ tăng trở lại.
+Nói     Khi thu đúng, số dư lại về một trăm nghìn. Lát nữa em mở nhật ký để truy vết các thao tác này.
+
+D06  ·  16:36–17:09  ·  Bạn đọc A → Thủ thư  /  VietQR mô phỏng và trả nốt cuốn cuối
+Hình    A → Phí phạt → Mất sách → Thanh toán VietQR. Mở rồi Đóng, tải lại còn nợ. Mở lại trên dữ liệu tập, bấm Xác nhận đã chuyển khoản. Làm mới phía A và quầy, lọc Đã đóng. Quét thẻ mới kiểm tra điều kiện, sau đó nhận trả 0006 ở tình trạng Cũ nhẹ hoặc Tốt theo cuốn mẫu.
+Kiểm    Mở rồi đóng không làm đổi số dư. Sau xác nhận mô phỏng, nợ 0 đ và có thể mượn nếu không vướng điều kiện khác. Đã trả hết các dòng phát sinh trong bài. Không quét thanh toán thật hoặc trình bày như ngân hàng đã đối soát.
+Nói     Em mở mã thanh toán rồi đóng cửa sổ. Khoản nợ vẫn còn vì chưa xác nhận.
+Nói     Đây là VietQR mô phỏng. Em xác nhận trên bản tập, sau đó đối chiếu số dư và phương thức ở hai phía.
+Nói     Đủ điều kiện mượn trở lại rồi, em trả luôn cuốn cuối và kiểm tra danh sách đang mượn.
+
+D07  ·  17:09–17:36  ·  Thủ thư  /  Tìm lại sách mất và đưa sách sửa xong về kệ
+Hình    Quản lý kho sách → Bản sao → lọc Bảo trì. Chọn DEMO-A1 về Sẵn sàng, thử chưa chọn tình trạng rồi Hủy. Mở lại, chọn Tốt → Xác nhận sẵn sàng. Lọc Mất sách, giả sử đã tìm lại A2, chọn tình trạng thực tế tương tự. Đối chiếu A3 vẫn tại chỗ.
+Kiểm    Bản hỏng hoặc mất chỉ trở lại sau kiểm tra. Số được mang về lại là 2 trên 3 theo bộ mẫu. Lịch sử và khoản đã thu vẫn phải được đối chiếu riêng. Không cam kết tự xóa nghĩa vụ hay tự hoàn tiền khi tìm lại sách.
+Nói     Trả tiền phạt xong cũng chưa làm cuốn hỏng trở thành sách có thể cho mượn.
+Nói     Thủ thư phải kiểm tra bản thực tế sau khi sửa hoặc tìm lại và xác nhận tình trạng.
+Nói     Em kiểm tra lại số bản cho mượn, đồng thời giữ lịch sử giao dịch để xử lý riêng nếu có yêu cầu hoàn tiền.

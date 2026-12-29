@@ -22,6 +22,7 @@ const { notifyUser } = require('../../shared/services/notification.service');
 const { logAudit } = require('../../shared/services/audit.service');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
 const {
+  loanTimeError,
   syncBookTitleCounts,
   syncOverdueCharge,
   recalculateUserUnpaidFines,
@@ -376,6 +377,9 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, loanItemId, ex
   if (loanItemId && String(loanItem._id) !== loanItemId) {
     throw new AppError('Phiếu mượn đã thay đổi. Hãy kiểm tra lại bản sách.', 409, 'RETURN_LOAN_CHANGED');
   }
+  const timeError = loanTimeError(loanItem, now, 'trả sách');
+  if (timeError) throw timeError;
+
   const nextCondition = conditionIn || copy.condition || 'GOOD';
   const isLost = nextCondition === 'LOST';
   const isDamaged = nextCondition === 'DAMAGED';
@@ -500,6 +504,9 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, loanItemId, ex
 }
 
 function renewalError(loanItem, borrower, policy, now) {
+  const timeError = loanTimeError(loanItem, now, 'gia hạn');
+  if (timeError) return timeError;
+
   if (loanItem.status !== 'BORROWED' || new Date(loanItem.dueDate) < now) {
     return new AppError(
       'Sách đã quá hạn hoặc đã trả, không thể gia hạn',
@@ -609,6 +616,7 @@ async function getMyLoans(userId, query = {}) {
       ...item,
       canRenew: !blocked,
       renewDisabledReason: blocked?.message || '',
+      renewDisabledCode: blocked?.errorCode || '',
       maxRenewals,
       shelfLocationLabel: formatShelfLocation(item.bookTitleId?.defaultShelfLocation),
     };
