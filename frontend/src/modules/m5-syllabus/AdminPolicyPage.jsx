@@ -210,6 +210,15 @@ export default function AdminPolicyPage() {
                           rules={[
                             { required: true, message: 'Nhập ngày YYYY-MM-DD' },
                             { pattern: /^\d{4}-\d{2}-\d{2}$/, message: 'Định dạng YYYY-MM-DD' },
+                            {
+                              validator: async (_, value) => {
+                                if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return;
+                                const date = new Date(value + 'T00:00:00Z');
+                                if (!Number.isFinite(date.getTime()) || date.toISOString().slice(0, 10) !== value) {
+                                  throw new Error('Ngày lễ không tồn tại trên lịch');
+                                }
+                              },
+                            },
                           ]}
                         >
                           <Input placeholder="YYYY-MM-DD (VD: 2026-04-30)" />

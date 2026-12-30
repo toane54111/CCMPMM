@@ -37,6 +37,7 @@ const UTE_FACULTY_RULES = [
     faculty: 'Khoa Cơ khí Động lực',
     keywords: [
       'o to',
+      'co khi dong luc',
       'dong luc',
       'dong co dot trong',
       'xe dien',
@@ -85,6 +86,9 @@ const UTE_FACULTY_RULES = [
     faculty: 'Khoa Công nghệ Thông tin',
     keywords: [
       'cong nghe thong tin',
+      'khoa hoc may tinh',
+      'kien truc may tinh',
+      'he dieu hanh',
       'ky thuat phan mem',
       'co so du lieu',
       'tri tue nhan tao',
@@ -105,14 +109,51 @@ const VALID_BOOK_TYPES = new Set([
   'REFERENCE',
 ]);
 
+// Prefer a specific phrase ("cơ điện tử" before "điện tử") and the
+// catalogued subject before hints in the title ("kiến trúc" in IT books).
+const facultyPhrases = UTE_FACULTY_RULES
+  .flatMap(({ faculty, keywords }) => keywords.map(keyword => ({ faculty, keyword })))
+  .sort((a, b) => b.keyword.length - a.keyword.length);
+
 function inferFacultyFromCategory(category = '', title = '') {
-  const hay = normalizeText(`${category} ${title}`);
-  for (const rule of UTE_FACULTY_RULES) {
-    if (rule.keywords.some((kw) => hay.includes(kw))) {
-      return rule.faculty;
-    }
+  for (const value of [category, title]) {
+    const text = ` ${normalizeText(value)} `;
+    const match = facultyPhrases.find(({ keyword }) => text.includes(` ${keyword} `));
+    if (match) return match.faculty;
   }
   return 'Khoa Công nghệ Thông tin';
+}
+
+function resolveFaculty(record) {
+  return String(record.faculty || '').trim() || inferFacultyFromCategory(record.category, record.title);
+}
+
+function resolveBookFields(book) {
+  const type = String(book.bookType || '').trim().toUpperCase();
+  return {
+    faculty: resolveFaculty(book),
+    bookType: VALID_BOOK_TYPES.has(type) ? type : inferBookTypeFromTitle(book.title),
+  };
+}
+
+function buildTaxonomy(records) {
+  const groups = new Map();
+  const categories = new Set();
+  for (const record of records) {
+    const category = String(record.category || '').trim();
+    if (!category) continue;
+    const faculty = resolveFaculty(record);
+    if (!groups.has(faculty)) groups.set(faculty, new Set());
+    groups.get(faculty).add(category);
+    categories.add(category);
+  }
+  const sorted = values => [...values].sort((a, b) => a.localeCompare(b, 'vi'));
+  const faculties = sorted(groups.keys());
+  return {
+    faculties,
+    categories: sorted(categories),
+    taxonomy: Object.fromEntries(faculties.map(faculty => [faculty, sorted(groups.get(faculty))])),
+  };
 }
 
 function inferBookTypeFromTitle(title = '', fallback = 'TEXTBOOK') {
@@ -142,5 +183,8 @@ module.exports = {
   VALID_BOOK_TYPES,
   inferFacultyFromCategory,
   inferBookTypeFromTitle,
+  resolveFaculty,
+  resolveBookFields,
+  buildTaxonomy,
 };
 

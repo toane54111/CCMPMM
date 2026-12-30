@@ -48,7 +48,7 @@ dialog{width:min(660px,92%);border:0;border-radius:14px;color:var(--ink)}dialog:
 <div class="controls"><output id="timer">00:00</output><button id="tick">Bắt đầu</button><button id="reset">Đặt lại</button></div>
 </div><nav id="nav" aria-label="Chọn cách tập"></nav></div></header>
 <div class="shell">
-<div class="banner"><div><strong>Thử lùi giờ máy chủ</strong> &nbsp; Cả trả sách và gia hạn đều bị chặn nếu giờ máy chủ sớm hơn lúc mượn.</div><a href="#lich-5">Xem kết quả thử lịch ↗</a></div>
+<div class="banner"><div><strong>Thử lùi giờ máy chủ</strong> &nbsp; Mục 5 kiểm tra trả và gia hạn. Mục 7–12 có thêm 14 phép thử và ảnh trên Chrome.</div><a href="#lich-7">Xem ca mới ↗</a></div>
 <main>
 <aside><div class="row"><span class="label" id="label">Danh sách</span><span id="counter"></span></div>
 <input type="search" id="look" placeholder="Tìm theo mã cảnh, nội dung…" aria-label="Tìm nội dung">
@@ -107,8 +107,8 @@ const data={
    "time": "04:20–05:20",
    "title": "Nếu thầy yêu cầu lùi lịch",
    "ids": "C03 C04 C07 C08",
-   "act": "Mở Thử lịch, mục 1, 2 và 5. Hai cuốn thử đều mượn 08/01 lúc 09:00. So cảnh báo ở 07/01 với kết quả lúc 09:01 ngày 08/01. Chỉ rõ hai phiếu khác nhau.",
-   "voice": "Nếu giờ máy chủ sớm hơn lúc mượn, quầy không thể nhận trả và bạn đọc không mất lượt gia hạn. Khi giờ đúng trở lại, em kiểm tra lại phiếu rồi mới thao tác."
+   "act": "Mở Thử lịch 5. So cảnh báo ngày 07/01 với kết quả lúc 09:01 ngày 08/01. Chọn thêm mục 7 hoặc 9 theo yêu cầu của thầy.",
+   "voice": "Lùi về trước lúc mượn thì không trả hay gia hạn được. Em thử thêm lúc đã tính phạt. Hệ thống vẫn giữ nguyên mười nghìn đồng khi giờ bị lùi."
   },
   {
    "id": "7",
@@ -567,6 +567,102 @@ const data={
    "act": "Lọc Thu phạt tiền mặt và Hoàn tác thu phạt, so với giờ thao tác.",
    "answer": "Số dư biểu thị tình trạng hiện tại, còn nhật ký cho biết các thao tác đã xảy ra. Tổng nợ toàn thư viện còn gồm các người đọc khác.",
    "back": "Phóng đúng dòng và che định danh trước khi quay."
+  },
+  {
+   "id": "53",
+   "ref": "C07",
+   "title": "A trả lúc 11 giờ. B có thể mượn đúng bản ấy lúc 10 giờ không?",
+   "act": "Mở Thử lịch 7, xem ảnh A1. Dùng QR mới của B để tách lỗi thời gian khỏi lỗi thẻ.",
+   "answer": "Dạ không. Giờ 10 vẫn nằm trong lượt của A. Quầy từ chối, chưa tạo phiếu cho B. Khi đồng hồ trở về đúng 11 giờ, B đủ điều kiện thì mượn được.",
+   "back": "Đối chiếu lịch sử theo mã bản sao, tránh nhầm với cuốn khác cùng tên."
+  },
+  {
+   "id": "54",
+   "ref": "B09",
+   "title": "Trả sau lúc mượn nhưng trước lần gia hạn gần nhất thì sao?",
+   "act": "Xem ảnh A2. Mượn 08/01, gia hạn 11/01 rồi đưa giờ thử về 10 giờ ngày 08/01.",
+   "answer": "Quầy giữ nguyên phiếu. Bạn đọc cũng không thể gia hạn thêm ở mốc đó. Hạn vẫn là 12/01 lúc 17 giờ và đã dùng một lượt.",
+   "back": "Kiểm tra lại khi đồng hồ hợp lệ. Không lấy giờ gửi nhắc hạn làm giờ gia hạn."
+  },
+  {
+   "id": "55",
+   "ref": "D05",
+   "title": "Có thể đóng phạt trước ngày làm hỏng sách hoặc hoàn tác trước lần thu không?",
+   "act": "Xem Thử lịch 8. Trả hỏng ngày 08, thử thu ngày 07 qua cả hai cách. Sau đó thu hợp lệ và thử hoàn tác về trước lần thu.",
+   "answer": "Cả tiền mặt lẫn VietQR mô phỏng đều bị chặn khi thời điểm thu sớm hơn lúc chốt. Hoàn tác sớm cũng bị chặn. Mỗi lần từ chối đều giữ nguyên nợ.",
+   "back": "Khi giờ đã đúng, bấm làm mới và đối chiếu đúng khoản trước khi thử lại."
+  },
+  {
+   "id": "56",
+   "ref": "C05",
+   "title": "Quá hạn rồi lùi về trước hạn để trả có xóa được nợ không?",
+   "act": "Thử lịch 9, ảnh A4. Nợ 10.000 đồng hôm 12/01. Lùi về 10 giờ ngày 08/01, thử nhận trả.",
+   "answer": "Dạ không. Giờ máy chủ sớm hơn lần ghi nhận quá hạn nên quầy dừng nhận trả. Phiếu vẫn mở và 10.000 đồng còn nguyên.",
+   "back": "Khôi phục giờ hợp lệ rồi kiểm tra phiếu lại. Thay đổi chính sách tính phí là trường hợp khác."
+  },
+  {
+   "id": "57",
+   "ref": "D05",
+   "title": "Nếu máy đang tính trễ mà quầy vừa thu xong thì sao?",
+   "act": "Mở kết quả A5 trong Thử lịch 9. Tác vụ đã lấy danh sách, quầy nhận trả và thu, tác vụ mới tiếp tục.",
+   "answer": "Máy kiểm tra lại phiếu trước khi ghi. Sau cả hai lượt thử chỉ có một khoản đã thu 10.000 đồng trên mỗi phiếu và dư nợ bằng 0.",
+   "back": "Phân biệt với bấm thu hai lần ở D05. Đây là hai thao tác khác nhau cùng tác động đến một khoản."
+  },
+  {
+   "id": "58",
+   "ref": "C04",
+   "title": "Quét thẻ quá hạn ngay sau giờ hẹn thì có tìm được cuốn sách không?",
+   "act": "Mở Thử lịch 10, ảnh B1. Quét thẻ rồi bấm Xem sách quá hạn lúc 17 giờ 01, trước lần cập nhật định kỳ.",
+   "answer": "Thẻ báo một cuốn, mở ra thấy đúng một dòng. Quá giờ mới một phút chưa sang ngày mở tiếp theo nên tiền trễ vẫn bằng 0.",
+   "back": "Đối chiếu cùng mã ở hồ sơ và file xuất. Số ngày quá hạn làm tròn lên, tiền chỉ tính theo ngày mở cửa sau ngày hẹn."
+  },
+  {
+   "id": "59",
+   "ref": "G03",
+   "title": "Có 31 cuốn quá hạn, vì sao kết quả tra cứu chỉ có 30 dòng?",
+   "act": "Xem Thử lịch 10, đối chiếu tổng ở bảng điều hành với phép thử hỏi thống kê B2.",
+   "answer": "Tổng là 31. Phần liệt kê chỉ hiển thị trước 30 bản. Tổng được đếm riêng, không lấy bằng số dòng đang xem.",
+   "back": "Dùng kết quả kiểm thử đính kèm. Không tìm ô hỏi trên trang quản trị hiện tại."
+  },
+  {
+   "id": "60",
+   "ref": "B04",
+   "title": "Mã QR phát hôm nay có dùng lúc đồng hồ máy chủ chỉ hôm qua không?",
+   "act": "Thử lịch 11, ảnh B3. Dùng cùng mã vào thời điểm cấp, sau 61 giây rồi lùi về hôm trước.",
+   "answer": "Mã được nhận lúc cấp. Sau 61 giây mã hết hạn. Trước thời điểm cấp, quầy báo mã chưa có hiệu lực.",
+   "back": "Kiểm tra giờ máy chủ rồi lấy QR mới. Không gửi ảnh thẻ thật ra ngoài."
+  },
+  {
+   "id": "61",
+   "ref": "C01",
+   "title": "Em thử cho nghỉ ngày 29 tháng 2 năm 2027 xem.",
+   "act": "Trong Chính sách Hệ thống, thêm ngày lễ 2027-02-29 và tên. Thử lưu. Đổi sang 2028-02-29 trên bản tập.",
+   "answer": "Năm 2027 không có ngày đó. Giao diện báo lỗi và dữ liệu cũ còn nguyên. Năm 2028 là năm nhuận nên lưu được.",
+   "back": "Bỏ dòng vừa thử, lưu và tải lại trước khi chuyển qua C02."
+  },
+  {
+   "id": "62",
+   "ref": "F03",
+   "title": "Tài liệu trong kệ hết hạn, em có mất ghi chú không?",
+   "act": "Lưu Beta và ghi chú trước khi hết hạn. Đến hạn, tải lại kệ, kiểm tra nút đọc, ghi chú và đường dẫn cũ.",
+   "answer": "Kệ giữ ghi chú, hiện Không còn khả dụng và ẩn nút đọc. Mở trực tiếp hoặc yêu cầu AI mới cũng bị từ chối.",
+   "back": "Gỡ hạn rồi kiểm tra đọc lại được trước khi thử thu hồi."
+  },
+  {
+   "id": "63",
+   "ref": "F06",
+   "title": "Có thể xử lý xong phiếu hỗ trợ hôm qua trong khi hôm nay bạn đọc mới gửi không?",
+   "act": "Thử lịch 12, ảnh B6. Tạo phiếu lúc 11 giờ ngày 08/01. Giả lập xử lý hôm 07/01.",
+   "answer": "Hệ thống từ chối, phiếu vẫn ở trạng thái mới. Khi giờ đúng, thủ thư cập nhật được và bạn đọc xem được phản hồi.",
+   "back": "Kiểm tra cả trường hợp giờ xử lý sớm hơn lần cập nhật trước."
+  },
+  {
+   "id": "64",
+   "ref": "C02",
+   "title": "Nếu thư viện nghỉ hơn 90 ngày, hạn có rơi trúng ngày đóng cửa không?",
+   "act": "Thử lịch 11. Chỉ mở thứ Hai, cho nghỉ thêm 13 thứ Hai liên tiếp từ 11/01 đến 05/04. Mượn một ngày từ 08/01.",
+   "answer": "Hạn được dời đến 17 giờ thứ Hai ngày 12/04/2027. Thứ Sáu 09/04 vẫn đóng cửa nên không được chọn.",
+   "back": "Đây là dữ liệu riêng của phép thử. Không cần nhập 13 ngày lên máy trình bày."
   }
  ],
  "lab": [
@@ -611,6 +707,69 @@ const data={
    "title": "Thẻ hết hạn và một lượt mượn vào ngày thư viện nghỉ",
    "msg": "Thẻ hết hạn, thử mượn mới → Thẻ bạn đọc đã hết hạn từ 2027-01-07. Vui lòng gia hạn thẻ tại thư viện.\nNgày nghỉ 09:00 09/01/2027 → vẫn lập phiếu, hạn 17:00 11/01/2027\nQuy tắc nghỉ dùng khi tính hạn và tiền trễ. Cần thống nhất riêng về việc khóa quầy.",
    "answer": "Thẻ hết hạn bị chặn khi mượn mới. Ngày nghỉ hiện tác động đến hẹn trả và tính trễ. Cần xin ý kiến thầy về việc có khóa luôn quầy trong ngày nghỉ."
+  },
+  {
+   "id": "7",
+   "ref": "C07 B09",
+   "title": "Giờ trả, lần mượn sau và lần gia hạn",
+   "msg": "A1 · A giữ cuốn từ 09:00 đến 11:00 ngày 08/01.\nĐã chặn B mượn lúc 10:00. Quầy lập phiếu lúc 11:00 khi đủ điều kiện.\n\nA2 · Mượn 08/01, gia hạn lúc 10:00 ngày 11/01.\nĐã chặn trả và gia hạn lại lúc 10:00 ngày 08/01. Vẫn chỉ dùng 1 lượt.",
+   "answer": "Cùng một bản sách, hai lần mượn phải nối tiếp nhau. Lúc trả cũng phải bằng hoặc sau lần gia hạn gần nhất. Xem hai ảnh độc lập bên dưới.",
+   "photos": [
+    "A1",
+    "A2"
+   ]
+  },
+  {
+   "id": "8",
+   "ref": "D05 D06",
+   "title": "Thu và hoàn tác đúng thứ tự",
+   "msg": "A3 · Trả hỏng 11:00 ngày 08/01. Nợ 50.000 đ.\nĐã chặn cả tiền mặt và VietQR mô phỏng vào ngày 07/01.\n\nỞ lượt thử khác, thu lúc 11:30 ngày 08/01.\nĐã chặn hoàn tác lúc 10:00 cùng ngày. Khoản thu vẫn được giữ.",
+   "answer": "Sau khi điều chỉnh giờ hợp lệ, quầy có thể thu, hoàn tác rồi bạn đọc thanh toán lại. Mỗi lần chỉ đối chiếu một khoản. VietQR trong hình là mô phỏng.",
+   "photos": [
+    "A3"
+   ]
+  },
+  {
+   "id": "9",
+   "ref": "C05 D05",
+   "title": "Giữ nguyên công nợ khi đồng hồ lùi hoặc quầy đang thu",
+   "msg": "A4 · Hạn 08/01 lúc 17:00. Đến 12/01 có hai ngày tính phí.\nĐã chặn nhận trả khi lùi về 08/01 lúc 10:00. Nợ vẫn 10.000 đ.\n\nA5 · Tác vụ lấy danh sách, quầy trả và thu, tác vụ chạy tiếp.\nKết quả trên mỗi phiếu là một khoản đã thu 10.000 đ, dư nợ 0 đ.",
+   "answer": "Đừng xóa nợ bằng cách đổi ngày. Khi hai thao tác trùng nhau, kiểm tra lại phiếu trước khi ghi tiền. A5 đã thử trên cả phiếu vừa trễ và phiếu đã được đánh dấu quá hạn.",
+   "photos": [
+    "A4"
+   ]
+  },
+  {
+   "id": "10",
+   "ref": "C04 G03",
+   "title": "Tìm đúng sách và đối chiếu tổng quá hạn",
+   "msg": "B1 · 17:01 ngày 08/01, chưa chạy lần quét tự động.\nQuét thẻ 1 cuốn → Xem sách quá hạn 1 dòng → phí trễ 0 đ.\n\nB2 · Bộ dữ liệu khác có 31 cuốn quá hạn.\nBảng điều hành 31. Tra cứu trả tổng 31, hiển thị trước 30.",
+   "answer": "Hết hạn được xác định khi xem dữ liệu. Ngày trễ làm tròn lên, tiền tính theo ngày mở sau ngày hẹn. B2 sử dụng câu hỏi gửi qua API kiểm thử. Trang điều hành hiện không có ô hỏi.",
+   "photos": [
+    "B1"
+   ]
+  },
+  {
+   "id": "11",
+   "ref": "B04 C01 C02",
+   "title": "Thẻ QR, năm nhuận và kỳ nghỉ dài",
+   "msg": "B3 · Nhận QR lúc cấp. Sau 61 giây mã hết hạn.\nĐã chặn quét cùng mã khi lùi về ngày trước lúc cấp.\n\nB4 · Từ chối 2027-02-29, chấp nhận 2028-02-29.\n\nB7 · Chỉ mở thứ Hai, nghỉ thêm 13 thứ Hai từ 11/01 đến 05/04.\nMượn 08/01 → hạn 12/04/2027 lúc 17:00.",
+   "answer": "Thẻ phải có hiệu lực ở đúng thời điểm quét. Ngày nghỉ phải tồn tại và hạn trả phải rơi vào ngày mở cửa. B7 dùng lịch riêng của phép thử.",
+   "photos": [
+    "B3",
+    "B4"
+   ]
+  },
+  {
+   "id": "12",
+   "ref": "F03 F06",
+   "title": "Hết quyền đọc và xử lý yêu cầu đúng giờ",
+   "msg": "B5 · Lưu tài liệu lúc 09:00, hết hạn 10:00, xem lại lúc 11:00.\nKệ giữ ghi chú, ẩn nút đọc. Đường dẫn cũ bị từ chối.\n\nB6 · Bạn đọc gửi yêu cầu 11:00 ngày 08/01.\nĐã chặn xử lý vào ngày 07/01. Phiếu vẫn ở trạng thái mới.",
+   "answer": "Tài liệu hết hạn không làm mất ghi chú cá nhân. Với phiếu hỗ trợ, kiểm tra ngày tạo và lần cập nhật gần nhất trước khi chốt. Các ảnh dùng tài khoản và tài liệu thử.",
+   "photos": [
+    "B5",
+    "B6"
+   ]
   }
  ],
  "prep": [
@@ -623,7 +782,8 @@ const data={
     "Kiểm tra A không có cuốn đang mượn, không nợ, thẻ còn hiệu lực. QR phải lấy mới khi chốt. Có sẵn ảnh QR cũ để thử lỗi.",
     "Ghi lại chính sách, điểm bắt đầu của tồn kho và dư nợ. Buổi ngắn dùng 0003 và 0006. Buổi đủ dùng thêm DEMO-A1, A2, A3.",
     "Mở sẵn giáo trình 12 trang, kết quả đề cương IT301, một bài trắc nghiệm chưa nộp. Tập nhanh thì nạp trước Alpha v1 và Beta, chờ AI sẵn sàng.",
-    "Mở sẵn Thử lịch mục 5, bản ghi AI dự phòng và ô tìm kiếm câu hỏi. Đồng hồ trên trang này chỉ để tập nói, không điều khiển ứng dụng."
+    "Mở sẵn Thử lịch mục 5, bản ghi AI dự phòng và ô tìm kiếm câu hỏi. Đồng hồ trên trang này chỉ để tập nói, không điều khiển ứng dụng.",
+    "Mở Thử lịch 7–12 để xem lại 14 phép thử mới. Khi thầy hỏi tiếp, ưu tiên A1, A3, A4 và B1. Xem câu 53–64 để tập trả lời."
    ]
   },
   {
@@ -635,7 +795,8 @@ const data={
     "0006 là Modern Operating Systems giá mẫu 240.000 đ, khác đầu 0003. 0009 là đầu khác dùng cho bài chỉnh lịch.",
     "Trong bài đủ, đặt 100.000 đ cho DEMO-A1. Khi thêm lại hai cuốn tự sinh, đặt lại giá 100.000 đ vì biểu mẫu về 150.000 đ. Ghi đúng mã A2, A3.",
     "Mặc định 5 cuốn, 14 ngày, 2 lần, đóng 20:30. Hỏng 50%, mất 100%, trần nợ 50.000 đ. Kiểm tra số đang lưu khi tập.",
-    "Mốc sách số Hệ Điều Hành gồm trang PDF 7 PCB, 8 Round-Robin 10–100 ms, 10 Coffman và 12 Belady."
+    "Mốc sách số Hệ Điều Hành gồm trang PDF 7 PCB, 8 Round-Robin 10–100 ms, 10 Coffman và 12 Belady.",
+    "Kiểm tra 0001 và 0002 sau khi mở hệ thống. Phiếu đủ 30 ngày trễ có thể đã chuyển mất. Dùng bản tập phù hợp hoặc nói đúng trạng thái thực tế của kho."
    ]
   },
   {
@@ -865,11 +1026,11 @@ const data={
    "role": "Bạn đọc A → Thủ thư",
    "len": 30,
    "title": "Thẻ động và trường hợp hết hạn",
-   "act": "A → Thẻ QR → Tải ảnh QR. Giữ ảnh quá thời hạn hiển thị cộng vài giây, rút gọn đoạn đợi trên phim. Thủ thư → Quầy Mượn / Trả → Cho mượn → Quét QR Sinh viên → Tải ảnh QR / Dán mã. Thử ảnh cũ, rồi A bấm Làm mới → Sao chép mã và dán mã mới → Xác nhận.",
-   "check": "Ảnh cũ phải bị từ chối. Đợi tên A, mã, số đang mượn, nợ và hạn mức hiện xong. Có thể dùng Camera trực tiếp với điện thoại khác hoặc tải PNG còn hạn. Đừng quay rõ mã động. Nếu mã hết lúc chốt phải quét mới, kiểm tra lại giỏ.",
+   "act": "A → Thẻ QR → Tải ảnh QR. Giữ ảnh quá thời hạn hiển thị cộng vài giây, rút gọn đoạn đợi trên phim. Thủ thư → Quầy Mượn / Trả → Cho mượn → Quét QR Sinh viên → Tải ảnh QR / Dán mã. Thử ảnh cũ, rồi A bấm Làm mới → Sao chép mã và dán mã mới → Xác nhận. Khi thầy hỏi về giờ cấp, chiếu ảnh B3 của bộ thử riêng trước khi quét lại thẻ thật.",
+   "check": "Ảnh cũ phải bị từ chối. Đợi tên A, mã, số đang mượn, nợ và hạn mức hiện xong. Có thể dùng Camera trực tiếp với điện thoại khác hoặc tải PNG còn hạn. Đừng quay rõ mã động. Nếu mã hết lúc chốt phải quét mới, kiểm tra lại giỏ. Thử QR lúc cấp, sau 61 giây và trước khi cấp. Chỉ lần đầu trong ba mốc này được nhận.",
    "voices": [
     "Thẻ động dùng để xác định người mượn, còn tem sách xác định cuốn sách.",
-    "Em thử một ảnh đã quá sáu mươi giây. Ảnh cũ không còn dùng được để lập phiếu.",
+    "Quét trước lúc cấp hay sau khi hết hạn, quầy đều từ chối mã này.",
     "Sau khi quét mã mới, em đợi đúng tên và điều kiện của người mượn hiện ra rồi mới quét sách."
    ],
    "start": 339,
@@ -950,8 +1111,8 @@ const data={
    "role": "Bạn đọc A",
    "len": 30,
    "title": "Gia hạn từng cuốn và chạm giới hạn",
-   "act": "Mượn sách → Đang mượn → tìm 0003, ghi hạn cũ, bấm Gia hạn, xác nhận nếu được hỏi. So với hạn 0006. Lặp đủ số lượt quy định, trỏ nút lần kế tiếp để đọc lý do nếu có. Bấm Làm mới.",
-   "check": "Mỗi lần cộng kỳ mượn vào hạn hiện có, dời tiếp qua ngày nghỉ. 0006 không đổi. Ghi lại hạn cuối và số lượt của 0003, dùng làm đối chứng cho cảnh chỉnh chính sách.",
+   "act": "Mượn sách → Đang mượn → tìm 0003, ghi hạn cũ, bấm Gia hạn, xác nhận nếu được hỏi. So với hạn 0006. Lặp đủ số lượt quy định, trỏ nút lần kế tiếp để đọc lý do nếu có. Bấm Làm mới. Nếu thầy yêu cầu thử thêm, mở ảnh A2, lần gia hạn đã được ghi ngày 11/01.",
+   "check": "Mỗi lần cộng kỳ mượn vào hạn hiện có, dời tiếp qua ngày nghỉ. 0006 không đổi. Ghi lại hạn cuối và số lượt của 0003, dùng làm đối chứng cho cảnh chỉnh chính sách. Khi giờ máy chủ lùi về 08/01, hệ thống chặn gia hạn lại và nhận trả trước lần gia hạn đó.",
    "voices": [
     "Em gia hạn sớm một cuốn. Thời gian được cộng từ hạn cũ nên em không mất những ngày còn lại.",
     "Cuốn thứ hai vẫn giữ nguyên hạn. Cùng một phiếu, mỗi cuốn có thể trả hay gia hạn riêng.",
@@ -984,11 +1145,11 @@ const data={
    "role": "Quản trị viên",
    "len": 30,
    "title": "Thử cấu hình lịch vô lý",
-   "act": "Giữ nguyên hai dòng trong phiếu đang mở. Chính sách Hệ thống → thử giờ mở 18:00, đóng 17:00 → Lưu. Tải lại. Thử chọn nghỉ cả bảy ngày → lưu rồi tải lại. Thử thời hạn 0 ngày rồi trả về giá trị đúng. Chỉ thao tác tại bản tập.",
-   "check": "Giờ sai thứ tự và tuần không có ngày mở phải bị từ chối. Thời hạn mượn tối thiểu một ngày, riêng số lần gia hạn có thể bằng 0. Chỉ tiếp tục sau khi đối chiếu cấu hình đã lưu.",
+   "act": "Giữ nguyên hai dòng trong phiếu đang mở. Chính sách Hệ thống → thử giờ mở 18:00, đóng 17:00 → Lưu. Tải lại. Thử chọn nghỉ cả bảy ngày → lưu rồi tải lại. Thử thời hạn 0 ngày rồi trả về giá trị đúng. Chỉ thao tác tại bản tập. Mở đầu bằng ảnh B4. Trên bản tập, nhập 2027-02-29 để thấy cảnh báo, đối chiếu 2028-02-29 hợp lệ rồi bỏ dòng thử.",
+   "check": "Giờ sai thứ tự và tuần không có ngày mở phải bị từ chối. Thời hạn mượn tối thiểu một ngày, riêng số lần gia hạn có thể bằng 0. Chỉ tiếp tục sau khi đối chiếu cấu hình đã lưu. Nếu không kịp làm hết, giữ ca năm nhuận và giờ đóng trước giờ mở. Các bước còn lại dành cho phần hỏi đáp.",
    "voices": [
-    "Nếu thầy cho thư viện đóng cửa trước giờ mở thì hệ thống xử lý thế nào?",
-    "Em thử lưu và tải lại để kiểm tra. Thư viện cũng phải có ít nhất một ngày mở trong tuần.",
+    "Ngày hai mươi chín tháng hai năm 2027 bị từ chối vì năm đó không nhuận.",
+    "Giờ đóng phải sau giờ mở. Mỗi tuần cần ít nhất một ngày thư viện mở cửa.",
     "Thời hạn mượn phải dương, còn số lần gia hạn có thể đặt bằng không nếu thư viện không cho gia hạn."
    ],
    "start": 555,
@@ -1001,8 +1162,8 @@ const data={
    "role": "Quản trị viên → Thủ thư",
    "len": 45,
    "title": "Thay lịch trước khi mượn ngay trên giao diện",
-   "act": "Chụp hạn 0003 và 0006. Gọi ngày máy chủ hôm nay là T. Đặt kỳ mượn 1 ngày, giữ giờ đóng mặc định, thêm ngày T+1 vào danh sách nghỉ theo YYYY-MM-DD, tên “Nghỉ tập demo”, lưu và tải lại. Nếu đã nghỉ, chọn một ngày đích vốn mở và đặt số ngày mượn tương ứng. Làm mới quầy, quét A, mượn riêng 0009. Mở ba dòng bên A.",
-   "check": "Tính nháp theo ngày lịch, nếu hạn trúng ngày nghỉ thì tiến đến ngày mở tiếp theo và lấy giờ đóng. Hạn hai dòng cũ chưa gia hạn lại phải giữ nguyên. Trả 0009 ở tình trạng Tốt. Xóa đúng mục vừa thêm, phục hồi kỳ mượn và lưu, xác nhận cả hai bên. Không sửa giờ Windows.",
+   "act": "Chụp hạn 0003 và 0006. Gọi ngày máy chủ hôm nay là T. Đặt kỳ mượn 1 ngày, giữ giờ đóng mặc định, thêm ngày T+1 vào danh sách nghỉ theo YYYY-MM-DD, tên “Nghỉ tập demo”, lưu và tải lại. Nếu đã nghỉ, chọn một ngày đích vốn mở và đặt số ngày mượn tương ứng. Làm mới quầy, quét A, mượn riêng 0009. Mở ba dòng bên A. Nếu bị hỏi về đợt đóng cửa dài, mở kết quả B7. Không thay lịch bản chính.",
+   "check": "Tính nháp theo ngày lịch, nếu hạn trúng ngày nghỉ thì tiến đến ngày mở tiếp theo và lấy giờ đóng. Hạn hai dòng cũ chưa gia hạn lại phải giữ nguyên. Trả 0009 ở tình trạng Tốt. Xóa đúng mục vừa thêm, phục hồi kỳ mượn và lưu, xác nhận cả hai bên. Không sửa giờ Windows. Với lịch riêng chỉ mở thứ Hai và nghỉ thêm 13 thứ Hai, hạn đúng là 12/04/2027 lúc 17:00.",
    "voices": [
     "Thưa thầy, em thay lịch nghỉ trước khi tạo một phiếu mới để thầy thấy cách tính hạn.",
     "Nếu mượn một ngày thì hạn ban đầu là ngày mai. Em vừa khai báo ngày đó nghỉ.",
@@ -1037,11 +1198,11 @@ const data={
    "role": "Kiểm thử riêng",
    "len": 33,
    "title": "Trễ một phút có phạt một ngày?",
-   "act": "Phóng dòng 2 của kết quả thử lịch. Phiếu mới mượn 09:00 ngày 07/01, hạn 17:00 ngày 08/01. Chỉ số lần nhắc 1 rồi 0. Dừng hình tại 17:00 và 17:01 sau khi chạy tác vụ kiểm tra, cho thấy BORROWED rồi OVERDUE cùng 0 đ.",
-   "check": "Nêu rõ tác vụ nhắc trong 24 giờ tới và tác vụ đánh dấu quá hạn được gọi chủ động trong phép thử. Bản chạy bình thường quét định kỳ, không hứa màn hình tự đổi ngay từng giây. Dấu nhắc được đặt lại khi gia hạn.",
+   "act": "Phóng dòng 2 của kết quả thử lịch. Phiếu mới mượn 09:00 ngày 07/01, hạn 17:00 ngày 08/01. Chỉ số lần nhắc 1 rồi 0. Dừng hình tại 17:00 và 17:01 sau khi chạy tác vụ kiểm tra, cho thấy BORROWED rồi OVERDUE cùng 0 đ. Chèn ảnh B1 ngay sau mốc 17:01, quét thẻ → Xem sách quá hạn. Ảnh thuộc lượt riêng ngay trước khi tác vụ chạy.",
+   "check": "Nêu rõ tác vụ nhắc trong 24 giờ tới và tác vụ đánh dấu quá hạn được gọi chủ động trong phép thử. Bản chạy bình thường quét định kỳ, không hứa màn hình tự đổi ngay từng giây. Dấu nhắc được đặt lại khi gia hạn. Cùng một mã ở cả hai bước, không cần đợi lần quét tự động mới tìm được phiếu.",
    "voices": [
     "Em thử quét nhắc hạn hai lần trong cùng kỳ. Lần đầu có một thông báo, lần sau không nhắc trùng.",
-    "Đúng năm giờ chiều, cuốn này vẫn trong hạn. Sau một phút, lần kiểm tra tiếp theo ghi quá hạn.",
+    "Đúng năm giờ vẫn còn hạn. Một phút sau, quét thẻ đã thấy đúng cuốn quá hạn ở quầy.",
     "Tiền trễ vẫn bằng không vì chưa sang ngày mở cửa kế tiếp. Trạng thái quá hạn và tiền phạt là hai việc khác nhau."
    ],
    "start": 663,
@@ -1054,11 +1215,11 @@ const data={
    "role": "Kiểm thử riêng → Thủ thư",
    "len": 33,
    "title": "Qua ngày nghỉ, có cộng dồn hoặc thu hai lần?",
-   "act": "Phóng dòng 3. Tô lần lượt 09 nghỉ lễ, 10 Chủ nhật, 11 và 12 mở cửa. Dừng số 10.000 đ. Cho thấy lỗi thu sớm, gia hạn quá hạn và số chốt khi trả. Nếu kho tập có dòng đang cộng dồn, cắt sang Thu phạt → Nhận trả trước và bên bạn đọc → Trả sách để chốt phạt.",
-   "check": "Không gắn phiếu ở cửa sổ thử cho tài khoản web. 2 × 5.000 = 10.000 đ, quét hai lần vẫn một khoản. Không cho mượn mới khi còn sách quá hạn dù nợ nhỏ. Trả xong kiểm tra nợ trước khi mượn tiếp.",
+   "act": "Phóng dòng 3. Tô lần lượt 09 nghỉ lễ, 10 Chủ nhật, 11 và 12 mở cửa. Dừng số 10.000 đ. Cho thấy lỗi thu sớm, gia hạn quá hạn và số chốt khi trả. Nếu kho tập có dòng đang cộng dồn, cắt sang Thu phạt → Nhận trả trước và bên bạn đọc → Trả sách để chốt phạt. Tại số 10.000 đ chèn ảnh A4, chú thích “Đã ghi trễ ngày 12, đưa giờ thử về ngày 08”. Sau đó trở lại mốc hợp lệ.",
+   "check": "Không gắn phiếu ở cửa sổ thử cho tài khoản web. 2 × 5.000 = 10.000 đ, quét hai lần vẫn một khoản. Không cho mượn mới khi còn sách quá hạn dù nợ nhỏ. Trả xong kiểm tra nợ trước khi mượn tiếp. Thử đóng phiếu khi lùi giờ bị chặn và số nợ không đổi. Khi quầy thu xong trong lúc máy quét, A5 vẫn chỉ có một khoản đã thu.",
    "voices": [
     "Hạn là thứ Sáu. Thứ Bảy nghỉ, Chủ nhật đóng cửa, nên đến thứ Ba chỉ tính thứ Hai và thứ Ba.",
-    "Mỗi ngày năm nghìn, tổng là mười nghìn. Em chạy lại vẫn chỉ có một khoản.",
+    "Tổng là mười nghìn. Lùi giờ cũng không xóa được khoản này.",
     "Khi sách chưa trả thì tiền còn thay đổi. Quầy phải nhận lại sách để chốt tiền trước khi thu."
    ],
    "start": 696,
@@ -1088,12 +1249,12 @@ const data={
    "role": "Thầy hỏi → Nhóm trả lời",
    "len": 36,
    "title": "Đã mượn rồi, lùi về hôm qua để trả hoặc gia hạn",
-   "act": "Mở mục 5 của bài thử lịch. Gắn nhãn “Giờ máy chủ giả lập • dữ liệu tạm”. Hai phiếu mượn lúc 09:00 ngày 08/01/2027. Lùi về 09:00 ngày 07/01. Dùng ảnh SmartLib-C07-1 và 2 trong thư mục Anh-C07 để chỉ hai cảnh báo. Sau đó đưa giờ thử đến 09:01 ngày 08/01. Dùng ảnh 3 và 4 để đối chiếu kết quả. Không đổi đồng hồ máy thật.",
-   "check": "Ở quầy, LAB-2027-004 vẫn đang mượn, chưa ghi ngày trả, không đổi tồn hay phát sinh phí. Ở tài khoản LAB5, LAB-2027-005 giữ hạn 11/01 lúc 17:00 và số lượt 0/2. Cả hai bị chặn kể cả khi đã mở màn hình trước khi lùi giờ. Khi giờ hợp lệ, bấm Kiểm tra ở quầy, Làm mới ở bạn đọc và thử lại. Bản 004 về kệ, bản 005 thành 1/2 và hạn 12/01 lúc 17:00.",
+   "act": "Mở mục 5 của bài thử lịch. Gắn nhãn “Giờ máy chủ giả lập • dữ liệu tạm”. Hai phiếu mượn lúc 09:00 ngày 08/01/2027. Lùi về 09:00 ngày 07/01. Dùng ảnh SmartLib-C07-1 và 2 trong thư mục Anh-C07 để chỉ hai cảnh báo. Sau đó đưa giờ thử đến 09:01 ngày 08/01. Dùng ảnh 3 và 4 để đối chiếu kết quả. Không đổi đồng hồ máy thật. Nếu thầy hỏi tiếp về mượn lại, dùng ảnh A1. Đây là một phiếu khác, A trả 11 giờ, B không thể mượn lúc 10 giờ cùng ngày.",
+   "check": "Ở quầy, LAB-2027-004 vẫn đang mượn, chưa ghi ngày trả, không đổi tồn hay phát sinh phí. Ở tài khoản LAB5, LAB-2027-005 giữ hạn 11/01 lúc 17:00 và số lượt 0/2. Cả hai bị chặn kể cả khi đã mở màn hình trước khi lùi giờ. Khi giờ hợp lệ, bấm Kiểm tra ở quầy, Làm mới ở bạn đọc và thử lại. Bản 004 về kệ, bản 005 thành 1/2 và hạn 12/01 lúc 17:00. Khi đủ điều kiện, B có thể mượn từ 11 giờ. Không ghép ảnh A1 vào hai phiếu của phần chính.",
    "voices": [
     "Thầy hỏi “Nếu mượn rồi mà cho máy chủ chạy về hôm qua thì sao?”",
     "Dạ, hệ thống chặn trả sách vì giờ máy chủ sớm hơn lúc mượn. Cuốn này vẫn đang được mượn.",
-    "Phiếu thứ hai vẫn giữ hạn cũ và chưa mất lượt gia hạn nào.",
+    "Phiếu thứ hai vẫn giữ hạn cũ. Không mất lượt gia hạn nào.",
     "Em đưa giờ thử về sau lúc mượn. Giờ em trả được cuốn thứ nhất và gia hạn cuốn thứ hai đúng một lần."
    ],
    "start": 759,
@@ -1192,12 +1353,12 @@ const data={
    "role": "Thủ thư → Bạn đọc A",
    "len": 36,
    "title": "Thu tại quầy, sửa thu nhầm và thử thu trùng",
-   "act": "Thu phạt → tìm A → lọc Chưa đóng, chọn đúng khoản hỏng 50.000 đ gắn DEMO-A1 vừa tạo. Mở cùng danh sách ở cửa sổ thủ thư thứ hai trước khi thu. Cửa sổ một bấm Đã thu tiền. Cửa sổ cũ thử lại nếu vẫn còn nút. A Làm mới, nhìn tổng 100.000 đ. Quầy lọc Đã đóng → tìm đúng DEMO-A1 vừa thu → Chưa thu tiền để hoàn tác, kiểm tra 150.000 đ rồi thu lại đúng khoản đó.",
-   "check": "Lần thu trùng không giảm nợ lần hai. Sau thao tác sửa sai và thu lại hợp lệ, nợ 100.000 đ. Ghi thời điểm để tìm nhật ký. Hoàn tác là sửa ghi nhận, không tự hoàn tiền ngân hàng. Nếu tab cũ tự cập nhật, chỉ rõ nút cũ không còn.",
+   "act": "Thu phạt → tìm A → lọc Chưa đóng, chọn đúng khoản hỏng 50.000 đ gắn DEMO-A1 vừa tạo. Mở cùng danh sách ở cửa sổ thủ thư thứ hai trước khi thu. Cửa sổ một bấm Đã thu tiền. Cửa sổ cũ thử lại nếu vẫn còn nút. A Làm mới, nhìn tổng 100.000 đ. Quầy lọc Đã đóng → tìm đúng DEMO-A1 vừa thu → Chưa thu tiền để hoàn tác, kiểm tra 150.000 đ rồi thu lại đúng khoản đó. Dùng dòng chữ ngắn “Giờ hoàn tác phải bằng hoặc sau lúc thu”.",
+   "check": "Lần thu trùng không giảm nợ lần hai. Sau thao tác sửa sai và thu lại hợp lệ, nợ 100.000 đ. Ghi thời điểm để tìm nhật ký. Hoàn tác là sửa ghi nhận, không tự hoàn tiền ngân hàng. Nếu tab cũ tự cập nhật, chỉ rõ nút cũ không còn. Xem thêm A3 và A5 nếu có câu hỏi về lệch giờ hoặc thu trùng khi tác vụ nền đang chạy.",
    "voices": [
     "Em thu khoản hỏng tại quầy, tổng nợ còn một trăm nghìn. Cửa sổ cũ không được thu thêm cùng khoản.",
     "Giả sử thủ thư bấm nhầm, em chuyển lại trạng thái chưa thu và đối chiếu nợ tăng trở lại.",
-    "Khi thu đúng, số dư lại về một trăm nghìn. Lát nữa em mở nhật ký để truy vết các thao tác này."
+    "Không thể hoàn tác trước lúc thu. Em thu lại đúng giờ, nợ còn một trăm nghìn."
    ],
    "start": 960,
    "end": 996,
@@ -1209,8 +1370,8 @@ const data={
    "role": "Bạn đọc A → Thủ thư",
    "len": 33,
    "title": "VietQR mô phỏng và trả nốt cuốn cuối",
-   "act": "A → Phí phạt → Mất sách → Thanh toán VietQR. Mở rồi Đóng, tải lại còn nợ. Mở lại trên dữ liệu tập, bấm Xác nhận đã chuyển khoản. Làm mới phía A và quầy, lọc Đã đóng. Quét thẻ mới kiểm tra điều kiện, sau đó nhận trả 0006 ở tình trạng Cũ nhẹ hoặc Tốt theo cuốn mẫu.",
-   "check": "Mở rồi đóng không làm đổi số dư. Sau xác nhận mô phỏng, nợ 0 đ và có thể mượn nếu không vướng điều kiện khác. Đã trả hết các dòng phát sinh trong bài. Không quét thanh toán thật hoặc trình bày như ngân hàng đã đối soát.",
+   "act": "A → Phí phạt → Mất sách → Thanh toán VietQR. Mở rồi Đóng, tải lại còn nợ. Mở lại trên dữ liệu tập, bấm Xác nhận đã chuyển khoản. Làm mới phía A và quầy, lọc Đã đóng. Quét thẻ mới kiểm tra điều kiện, sau đó nhận trả 0006 ở tình trạng Cũ nhẹ hoặc Tốt theo cuốn mẫu. Khi cần minh họa từ chối, dùng ảnh A3 của tài khoản LAB1 nợ 50.000 đ, ghi rõ là ví dụ riêng.",
+   "check": "Mở rồi đóng không làm đổi số dư. Sau xác nhận mô phỏng, nợ 0 đ và có thể mượn nếu không vướng điều kiện khác. Đã trả hết các dòng phát sinh trong bài. Không quét thanh toán thật hoặc trình bày như ngân hàng đã đối soát. Không dùng khoản 50.000 đ của ảnh này thay cho 100.000 đ ở bước D06 của A.",
    "voices": [
     "Em mở mã thanh toán rồi đóng cửa sổ. Khoản nợ vẫn còn vì chưa xác nhận.",
     "Đây là VietQR mô phỏng. Em xác nhận trên bản tập, sau đó đối chiếu số dư và phương thức ở hai phía.",
@@ -1469,11 +1630,11 @@ const data={
    "role": "Thủ thư → Bạn đọc A",
    "len": 39,
    "title": "Đổi quyền đọc, đặt hạn và thu hồi",
-   "act": "Lưu đường dẫn Beta ở A khi còn đọc được. Thủ thư → biểu tượng Sửa / Phân quyền & Thu hồi, sửa nhà xuất bản nếu cần, chỉ cho Thủ thư, lưu. A mở lại đường dẫn. Gỡ lọc vai trò, đặt Hạn khả dụng ngắn trong tương lai, chờ qua mốc rồi tải lại. Xóa hạn, bật Thu hồi, ghi “Đang rà soát nội dung”. A thử lại bằng đường dẫn và bằng yêu cầu AI mới từ tab cũ.",
-   "check": "Thử từng hạn chế riêng và kiểm tra một lần đọc mới giữa hai bước. Nếu tài liệu bị ẩn, thủ thư bật Hiện bản cũ / thu hồi để tìm. Tắt thu hồi, gỡ hạn, mở quyền và xác nhận A đọc lại được. Không hứa thu hồi được ảnh đã tải trước đó.",
+   "act": "Lưu đường dẫn Beta ở A khi còn đọc được. Thủ thư → biểu tượng Sửa / Phân quyền & Thu hồi, sửa nhà xuất bản nếu cần, chỉ cho Thủ thư, lưu. A mở lại đường dẫn. Gỡ lọc vai trò, đặt Hạn khả dụng ngắn trong tương lai, chờ qua mốc rồi tải lại. Xóa hạn, bật Thu hồi, ghi “Đang rà soát nội dung”. A thử lại bằng đường dẫn và bằng yêu cầu AI mới từ tab cũ. Trước khi giới hạn, lưu Beta vào Tủ sách cá nhân và ghi chú. Qua hạn, mở lại tủ để kiểm tra nút đọc. Có thể dùng ảnh B5 của tài liệu thử riêng.",
+   "check": "Thử từng hạn chế riêng và kiểm tra một lần đọc mới giữa hai bước. Nếu tài liệu bị ẩn, thủ thư bật Hiện bản cũ / thu hồi để tìm. Tắt thu hồi, gỡ hạn, mở quyền và xác nhận A đọc lại được. Không hứa thu hồi được ảnh đã tải trước đó. Tài liệu hết hạn thì không đọc được qua kệ, ghi chú vẫn còn. Khi khôi phục quyền, kiểm tra lại đường dẫn.",
    "voices": [
     "Em mở được Beta khi còn quyền. Thủ thư giới hạn vai trò rồi em thử lại chính đường dẫn cũ.",
-    "Em tiếp tục thử hết hạn và thu hồi, mỗi lần chỉ đổi một điều kiện để biết vì sao bị chặn.",
+    "Khi tài liệu hết hạn, nút đọc biến mất. Ghi chú của em vẫn còn trong tủ sách.",
     "Quyền phải được kiểm tra cho yêu cầu mới, kể cả hỏi AI. Dữ liệu đã hiển thị trước đó có thể còn trên màn hình.",
     "Sau khi thủ thư mở lại quyền, em kiểm tra tài liệu dùng được rồi mới đi tiếp."
    ],
@@ -1521,11 +1682,11 @@ const data={
    "role": "Thủ thư → Bạn đọc A",
    "len": 33,
    "title": "Đóng vòng phản hồi và kiểm duyệt đánh giá",
-   "act": "Phản hồi & Hỗ trợ → Yêu cầu hỗ trợ → tìm phiếu → Xử lý → Đang xử lý → Cập nhật. Mở lại, điền “Bản v1 ghi 32 MB, v2 cập nhật 48 MB. Vui lòng mở bản mới nhất.” → Đã xử lý. Mở Chi tiết, kiểm tra không thể trả về Mới. Qua Kiểm duyệt đánh giá, lọc Tài liệu số, Ẩn đánh giá thử với lý do, kiểm tra phía B rồi Hiển thị lại.",
-   "check": "A kiểm tra trạng thái và lời phản hồi ở Yêu cầu của tôi, đọc thông báo nếu có. Xử lý nốt yêu cầu phụ. Khi ẩn, xem bằng bạn đọc khác vì tác giả có thể vẫn thấy trạng thái. Kiểm tra cả bộ lọc sách in. Quản trị viên cũng có màn hình này.",
+   "act": "Phản hồi & Hỗ trợ → Yêu cầu hỗ trợ → tìm phiếu → Xử lý → Đang xử lý → Cập nhật. Mở lại, điền “Bản v1 ghi 32 MB, v2 cập nhật 48 MB. Vui lòng mở bản mới nhất.” → Đã xử lý. Mở Chi tiết, kiểm tra không thể trả về Mới. Qua Kiểm duyệt đánh giá, lọc Tài liệu số, Ẩn đánh giá thử với lý do, kiểm tra phía B rồi Hiển thị lại. Dùng ảnh B6 minh họa phiếu hỗ trợ thử bị chặn vì giờ xử lý sớm hơn giờ tạo.",
+   "check": "A kiểm tra trạng thái và lời phản hồi ở Yêu cầu của tôi, đọc thông báo nếu có. Xử lý nốt yêu cầu phụ. Khi ẩn, xem bằng bạn đọc khác vì tác giả có thể vẫn thấy trạng thái. Kiểm tra cả bộ lọc sách in. Quản trị viên cũng có màn hình này. Quay lại phiếu chính và cho thấy trả lời thành công với thời gian hợp lệ.",
    "voices": [
     "Thủ thư nhận phiếu, chuyển sang đang xử lý, kiểm tra hai phiên bản rồi ghi câu trả lời cụ thể.",
-    "Khi đã xử lý, em xem lại chi tiết. Bên bạn đọc cũng phải nhìn thấy phản hồi của thư viện.",
+    "Phiếu không thể xử lý xong trước ngày tạo. Giờ đúng thì bạn đọc xem được phản hồi.",
     "Đánh giá công khai đi qua mục riêng. Em thử ẩn một đánh giá mẫu, kiểm tra bằng tài khoản khác rồi cho hiện lại."
    ],
    "start": 1614,
@@ -1572,12 +1733,12 @@ const data={
    "role": "Quản trị viên",
    "len": 30,
    "title": "Đối soát tiền và xuất báo cáo",
-   "act": "Thống kê Điều hành → Sổ phạt. Chỉ tổng Đang nợ chưa thu và Đã thu thành công, tìm A trong Người đang nợ phạt, bỏ lọc và mở Hồ sơ một dòng khác có nợ. Xuất báo cáo Excel (.xlsx) → Sổ phạt. Mở bản xuất đã che thông tin. Chỉ thêm lựa chọn Dự toán mua bổ sung sách, Danh sách sách quá hạn, Nhật ký kiểm toán khi có quyền.",
-   "check": "A đã thanh toán xong thì không còn trong nhóm đang nợ, nhưng các giao dịch vẫn có lịch sử. Toàn thư viện có thể còn nhiều người nợ. Đối chiếu tiêu đề cột, phạm vi và một giao dịch nếu báo cáo có hiển thị. Không chia sẻ tệp chứa dữ liệu thật.",
+   "act": "Thống kê Điều hành → Sổ phạt. Chỉ tổng Đang nợ chưa thu và Đã thu thành công, tìm A trong Người đang nợ phạt, bỏ lọc và mở Hồ sơ một dòng khác có nợ. Xuất báo cáo Excel (.xlsx) → Sổ phạt. Mở bản xuất đã che thông tin. Chỉ thêm lựa chọn Dự toán mua bổ sung sách, Danh sách sách quá hạn, Nhật ký kiểm toán khi có quyền. Ưu tiên mở Danh sách sách quá hạn rồi đối chiếu cùng thời điểm. Nếu được hỏi về tổng của câu tra cứu, dùng mẫu B2.",
+   "check": "A đã thanh toán xong thì không còn trong nhóm đang nợ, nhưng các giao dịch vẫn có lịch sử. Toàn thư viện có thể còn nhiều người nợ. Đối chiếu tiêu đề cột, phạm vi và một giao dịch nếu báo cáo có hiển thị. Không chia sẻ tệp chứa dữ liệu thật. B2 có 31 phiếu quá hạn, câu trả lời ghi tổng 31 và liệt kê trước 30 dòng. Đây là kết quả kiểm thử riêng. Không dựng ô hỏi trên bảng điều hành.",
    "voices": [
     "Em kiểm tra từ hai hướng. Một bạn đã thanh toán hết có thể rời danh sách đang nợ.",
     "Lịch sử thu tiền vẫn còn để thư viện đối chiếu, còn tổng nợ toàn hệ thống có thể khác không.",
-    "Em xuất báo cáo, mở tệp và kiểm tra dữ liệu bên trong thay vì chỉ nhìn thông báo tải xong."
+    "Em mở báo cáo quá hạn để đối chiếu số cuốn và mã bản sao với bảng điều hành."
    ],
    "start": 1716,
    "end": 1746,
@@ -1619,8 +1780,8 @@ const data={
   }
  ],
  "conditions": "Mượn 1 ngày, đóng cửa 17 giờ. Nghỉ 09/01/2027 và các Chủ nhật. Giá 100.000 đ. Trễ 5.000 đ/ngày mở cửa, trần 20%. Mất đền 100%.",
- "guide": "HÃY DỰNG VIDEO TẬP BẢO VỆ SMARTLIB AI THEO KỊCH BẢN DƯỚI ĐÂY\nMôn Công nghệ phần mềm mới · Dành cho nhóm sinh viên luyện thao tác và đối đáp với giảng viên\n\nĐẦU RA MONG MUỐN\nHãy làm một video thực hành bằng tiếng Việt, dài 30 phút theo 7 chương, 55 cảnh dưới đây. Quay màn hình thật hoặc dựng từ các đoạn quay thật tôi cung cấp. Người xem cần biết bấm ở đâu, nhập gì, nhìn đâu để biết đúng hay sai và làm sao quay lại luồng chính. Đọc lời thoại theo thứ tự bằng giọng sinh viên thuyết trình, xưng “em” với “thầy”. Chèn những câu chất vấn bằng giọng thứ hai hoặc thẻ chữ. Không đọc mã cảnh, chỉ dẫn dựng, mật khẩu hay chuỗi QR.\n\nCÁCH DỰNG\n• Tỷ lệ 16:9, ưu tiên 1080p, 30 hình/giây. Chữ và tiếng Việt có dấu. Dùng phụ đề tối đa hai dòng ở vùng trống. Không nhạc nền. Giữ vị trí cửa sổ ổn định. Đặt nhãn vai trò tại góc trên, phóng đúng vùng thay đổi và dừng 2 giây ở mã phiếu, hạn, số tiền, thông báo từ chối hoặc câu nguồn.\n• Mỗi ca thử đi theo thứ tự điều kiện ban đầu → thao tác → phản hồi → tải lại và kiểm tra dữ liệu → cách tiếp tục. Dùng nhãn “Kết quả thực tế”, “Bị chặn đúng quy định”, “Cần xác nhận quy định” hoặc “Lỗi đã tái hiện” tùy bằng chứng. Một thông báo đỏ có thể là hành vi đúng. Chỉ dùng dấu đạt sau khi kiểm tra kết quả thật.\n• Có thể rút ngắn lúc gõ và chờ máy, ghi “Đã rút ngắn thời gian chờ”. Không bỏ thao tác xác nhận, nguyên nhân lỗi, số liệu trước và sau. Cắt đúng điểm chuyển vai, giữ cùng tài khoản và mã cuốn. Khi cần, ghép hai màn hình thật cạnh nhau. Chỉnh câu thoại và phụ đề cho khớp những gì quay được.\n• Nếu không xuất được một video dài, hãy dựng từng chương A đến G thành các phần nối tiếp. Nếu một lần chỉ xử lý được đoạn ngắn, tách theo từng câu thoại trong đúng cảnh. Nếu chưa có quyền truy cập màn hình hay video, hãy trả danh sách cảnh cần quay và lời đọc tương ứng, hoặc làm bản ôn bằng thẻ chữ gắn nhãn “Minh họa”. Đừng tự vẽ giao diện, tự đặt kết quả hoặc nói đã quay khi chưa có hình.\n• Nếu có tệp 02-Loi-thoai.srt, đó là phụ đề theo mốc toàn phim. Nếu chỉ có văn bản này, dùng dòng “Nói” làm lời đọc. Không tái sử dụng hình sai nghiệp vụ từ video cũ. Bản hiện hành có ba vai trò đăng nhập và một trạng thái khách. Không thêm đặt chỗ tự học, giữ chỗ sách, hàng đợi, giảng viên riêng, điểm uy tín, ví hay thanh toán ngân hàng thật.\n• Bản quay phục vụ luyện tập. Chỉ dùng tài khoản và dữ liệu giả trên môi trường tập riêng, không tự thao tác hệ thống đang dùng, không đổi đồng hồ máy, không chỉnh mã nguồn. Che mặt người, thông tin đăng nhập, email, IP và mã QR còn hạn. Không đưa tệp cấu hình, khóa API, lịch sử thật hay dữ liệu người dùng vào video.\n\nCHUẨN BỊ TRƯỚC KHI BẤM QUAY\n1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Tài khoản Dùng thử cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng ký ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.\n2. Ở bản tập, kiểm tra A hoạt động, thẻ còn hạn, không mượn, không nợ. Nếu khác thì dùng một bạn đọc thử sạch và thay tên gọi A trong toàn bộ video. Bộ số chuẩn để tập là 5 cuốn, 14 ngày, 2 lần gia hạn, mở 07:30, đóng 20:30, nghỉ Chủ nhật, 5.000 đ mỗi ngày mở trễ, trần trễ 100% giá bìa, hỏng 50%, mất 100%, trần dư nợ 50.000 đ. Chụp ảnh cấu hình gốc trước khi thay. Mục C03–C08 dùng chính sách tạm khác ghi trên hình.\n3. Tìm mã đầy đủ trong kho trước khi quay. Bốn số cuối trong kịch bản là cách gọi tắt. Không nhập riêng phần đuôi vào ô lập phiếu. Nếu bản mẫu đã đổi, thay bằng cuốn tương đương và giữ đúng quan hệ cùng đầu hay khác đầu.\n   • BC-2026-0001 và 0002 thuộc giáo trình Hệ Điều Hành, ISBN 9786040001016, đang được mượn hết. Bản PDF mẫu 12 trang.\n   • BC-2026-0003 và BC-2026-0004 cùng đầu Operating System Concepts, ISBN 9780133591620. BC-2026-0005 cùng đầu nhưng chỉ đọc tại chỗ.\n   • BC-2026-0006 là Modern Operating Systems. BC-2026-0009 là một đầu Kiến trúc Máy tính khác. Hai mã này và 0003, 0004 cần còn sẵn sàng.\n   • DEMO-A1, A2, A3 thuộc đầu tự tạo trong B03. A2, A3 chỉ là ký hiệu, phải chép hai mã thật sau khi sinh, cùng giá 100.000 đ mỗi bản. A1 và A2 được mang về. A3 ở tại chỗ.\n4. Chuẩn bị các tệp trong thư mục Mau đi kèm. Alpha.pdf và Beta.pdf dùng trước Alpha-v2.pdf. Rieng.pdf do A tải lên. Scan.pdf chỉ chứa ảnh. Minh-hoa.png là ảnh Alpha v1 dùng cho phiếu hỗ trợ. Nếu chỉ có văn bản, dùng các tệp tương đương do nhóm tự tạo, mỗi tệp có lớp chữ ghi thông số đúng như mô tả. Dùng tệp syllabus_it301_operating_systems.txt và syllabus_mk205_demand_gap.txt trong bộ mẫu hoặc backend/seeds/samples của dự án.\n5. Kiểm tra máy chiếu, chuột, cỡ chữ, thông báo riêng tư, chế độ mạng và tài liệu AI Sẵn sàng. Chuẩn bị PNG QR đã hết hạn. Lấy QR mới ngay trước từng lần chốt, không lấy sẵn từ đầu buổi. Dùng Tải ảnh QR / Dán mã nếu camera không tiện. Quay thử một câu có trích dẫn và một câu thiếu nguồn trước buổi trình bày. Hạn chế gửi lặp khi dịch vụ bận.\n6. Nếu cần tư liệu C03–C08, dùng kết quả thực đã kèm hoặc quay bài riêng có trong dự án. Bài gọi các hàm mượn, trả, gia hạn, nhắc hạn và tính phạt trên cơ sở dữ liệu tạm. Không dựng nút đổi ngày trên web. Các ngày cố định là năm 2027, múi giờ Việt Nam. Có thể dùng thẻ chữ trình bày số đo, ghi rõ “Kết quả thử nghiệp vụ trên dữ liệu tạm”. C07 dùng bốn ảnh chụp giao diện thật ở thư mục Anh-C07. C08 vẫn là câu hỏi về quy định mở quầy ngày nghỉ.\n7. Chỉ ghi nhận thao tác thật. Nếu dữ liệu thực tế khác dự kiến, giữ cảnh, nói rõ điểm lệch và chuyển sang cuốn hoặc tài liệu dự phòng đã chuẩn bị. Sau mỗi nhánh thay chính sách, quyền đọc hoặc trạng thái tài khoản, trả lại đúng giá trị ban đầu. Bài tập vẫn tạo lịch sử và nhật ký nên hãy dùng bộ dữ liệu luyện riêng mới cho lần quay tiếp theo.\n\nĐOẠN DÁN Ở A07\nMã môn học IT301\nTên môn học Hệ điều hành và Kiến trúc máy tính\nTuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.\nTuần 2. Lập lịch CPU, Round-Robin và deadlock.\nTài liệu tham khảo\n1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)\n2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)\n\nBẢN ĐỒ DỰNG PHIM\n00:00–03:57   A   Bắt đầu từ nhu cầu của bạn đọc\n03:57–09:15   B   Từ kho sách đến phiếu mượn\n09:15–13:48   C   Khi thầy yêu cầu lùi lịch\n13:48–17:36   D   Trả từng cuốn, xử lý hỏng mất và thu phạt\n17:36–23:57   E   Đọc và tự kiểm tra kiến thức bằng AI\n23:57–27:27   F   Thử nguồn sai, bản scan, bản cũ và quyền đọc\n27:27–30:00   G   Quản trị, số liệu và kết thúc\n\nCÁCH ĐỌC CÁC CẢNH\n“Hình” hướng dẫn thao tác. “Kiểm” là kết quả cần kiểm chứng hoặc cách xử lý. Chỉ thu tiếng các dòng “Nói”. Các trường hợp giả định cần được xác nhận bằng hình trước khi lồng lời.\n",
- "receipt": "SMARTLIB AI  |  THỬ LỊCH TRÊN DỮ LIỆU TẠM  |  GIỜ VIỆT NAM\nMượn 1 ngày, đóng cửa 17 giờ. Nghỉ 09/01/2027 và các Chủ nhật.\nGiá 100.000 đ. Trễ 5.000 đ/ngày mở cửa, trần 20%. Mất đền 100%.\n\n1. Hạn rơi vào ngày nghỉ\nMượn 09:00 08/01/2027 → hạn 17:00 11/01/2027\nGia hạn ngay ngày mượn → hạn mới 17:00 12/01/2027\n\n2. Nhắc hạn, đúng hạn và trễ một phút\nMượn 09:00 07/01/2027 → hạn 17:00 08/01/2027\nSố phiếu được nhắc khi quét hai lần cùng hạn: 1 rồi 0\n17:00 BORROWED → 17:01 OVERDUE · tiền trễ 0 đ\n\n3. Tính phạt, chặn thu sớm, chốt khi trả\nNgày 12/01, quét hai lần → 1 khoản, 2 ngày mở cửa, 10.000 đ\nThử thu sớm → Sách vẫn chưa được hoàn trả tại quầy. Vui lòng hoàn trả sách để chốt số ngày trễ hạn trước khi thanh toán phạt.\nThử gia hạn → Sách đã quá hạn hoặc đã trả, không thể gia hạn\nTrả bình thường → RETURNED · chốt 10.000 đ\n\n4. Trần tiền trễ và mốc 30 ngày\n07/02 lúc 16:59 → OVERDUE · 24 ngày tính phạt · 20.000 đ\n07/02 lúc 17:00 → LOST · OVERDUE 20.000 đ + LOST 100.000 đ = 120.000 đ\n\n5. Lùi đồng hồ máy chủ giả lập trước ngày mượn\nMượn 09:00 08/01/2027 → thử trả 09:00 07/01/2027\nĐã chặn trả trước thời điểm mượn. Phiếu và bản sách vẫn đang mượn, chưa ghi ngày trả hay tiền phạt.\nĐã chặn gia hạn ngày 07/01 cho phiếu 08/01 → 0 lượt, giữ hạn 17:00 11/01/2027\nKhôi phục giờ 09:01 08/01/2027 → phiếu thứ nhất đã trả, phiếu thứ hai gia hạn 1 lần đến 17:00 12/01/2027\n\n6. Thẻ hết hạn và một lượt mượn vào ngày thư viện nghỉ\nThẻ hết hạn, thử mượn mới → Thẻ bạn đọc đã hết hạn từ 2027-01-07. Vui lòng gia hạn thẻ tại thư viện.\nNgày nghỉ 09:00 09/01/2027 → vẫn lập phiếu, hạn 17:00 11/01/2027\nQuy tắc nghỉ dùng khi tính hạn và tiền trễ. Cần thống nhất riêng về việc khóa quầy.\n\nĐã dọn cơ sở dữ liệu tạm. Đồng hồ máy không thay đổi.",
+ "guide": "HÃY DỰNG VIDEO TẬP BẢO VỆ SMARTLIB AI THEO KỊCH BẢN DƯỚI ĐÂY\nMôn Công nghệ phần mềm mới · Dành cho nhóm sinh viên luyện thao tác và đối đáp với giảng viên\n\nĐẦU RA MONG MUỐN\nHãy làm một video thực hành bằng tiếng Việt, dài 30 phút theo 7 chương, 55 cảnh dưới đây. Quay màn hình thật hoặc dựng từ các đoạn quay thật tôi cung cấp. Người xem cần biết bấm ở đâu, nhập gì, nhìn đâu để biết đúng hay sai và làm sao quay lại luồng chính. Đọc lời thoại theo thứ tự bằng giọng sinh viên thuyết trình, xưng “em” với “thầy”. Chèn những câu chất vấn bằng giọng thứ hai hoặc thẻ chữ. Không đọc mã cảnh, chỉ dẫn dựng, mật khẩu hay chuỗi QR.\n\nCÁCH DỰNG\n• Tỷ lệ 16:9, ưu tiên 1080p, 30 hình/giây. Chữ và tiếng Việt có dấu. Dùng phụ đề tối đa hai dòng ở vùng trống. Không nhạc nền. Giữ vị trí cửa sổ ổn định. Đặt nhãn vai trò tại góc trên, phóng đúng vùng thay đổi và dừng 2 giây ở mã phiếu, hạn, số tiền, thông báo từ chối hoặc câu nguồn.\n• Mỗi ca thử đi theo thứ tự điều kiện ban đầu → thao tác → phản hồi → tải lại và kiểm tra dữ liệu → cách tiếp tục. Dùng nhãn “Kết quả thực tế”, “Bị chặn đúng quy định”, “Cần xác nhận quy định” hoặc “Lỗi đã tái hiện” tùy bằng chứng. Một thông báo đỏ có thể là hành vi đúng. Chỉ dùng dấu đạt sau khi kiểm tra kết quả thật.\n• Có thể rút ngắn lúc gõ và chờ máy, ghi “Đã rút ngắn thời gian chờ”. Không bỏ thao tác xác nhận, nguyên nhân lỗi, số liệu trước và sau. Cắt đúng điểm chuyển vai, giữ cùng tài khoản và mã cuốn. Khi cần, ghép hai màn hình thật cạnh nhau. Chỉnh câu thoại và phụ đề cho khớp những gì quay được.\n• Nếu không xuất được một video dài, hãy dựng từng chương A đến G thành các phần nối tiếp. Nếu một lần chỉ xử lý được đoạn ngắn, tách theo từng câu thoại trong đúng cảnh. Nếu chưa có quyền truy cập màn hình hay video, hãy trả danh sách cảnh cần quay và lời đọc tương ứng, hoặc làm bản ôn bằng thẻ chữ gắn nhãn “Minh họa”. Đừng tự vẽ giao diện, tự đặt kết quả hoặc nói đã quay khi chưa có hình.\n• Nếu có tệp 02-Loi-thoai.srt, đó là phụ đề theo mốc toàn phim. Nếu chỉ có văn bản này, dùng dòng “Nói” làm lời đọc. Không tái sử dụng hình sai nghiệp vụ từ video cũ. Bản hiện hành có ba vai trò đăng nhập và một trạng thái khách. Không thêm đặt chỗ tự học, giữ chỗ sách, hàng đợi, giảng viên riêng, điểm uy tín, ví hay thanh toán ngân hàng thật.\n• Bản quay phục vụ luyện tập. Chỉ dùng tài khoản và dữ liệu giả trên môi trường tập riêng, không tự thao tác hệ thống đang dùng, không đổi đồng hồ máy, không chỉnh mã nguồn. Che mặt người, thông tin đăng nhập, email, IP và mã QR còn hạn. Không đưa tệp cấu hình, khóa API, lịch sử thật hay dữ liệu người dùng vào video.\n\nCHUẨN BỊ TRƯỚC KHI BẤM QUAY\n1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Tài khoản Dùng thử cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng ký ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.\n2. Ở bản tập, kiểm tra A hoạt động, thẻ còn hạn, không mượn, không nợ. Nếu khác thì dùng một bạn đọc thử sạch và thay tên gọi A trong toàn bộ video. Bộ số chuẩn để tập là 5 cuốn, 14 ngày, 2 lần gia hạn, mở 07:30, đóng 20:30, nghỉ Chủ nhật, 5.000 đ mỗi ngày mở trễ, trần trễ 100% giá bìa, hỏng 50%, mất 100%, trần dư nợ 50.000 đ. Chụp ảnh cấu hình gốc trước khi thay. Mục C03–C08 dùng chính sách tạm khác ghi trên hình.\n3. Tìm mã đầy đủ trong kho trước khi quay. Bốn số cuối trong kịch bản là cách gọi tắt. Không nhập riêng phần đuôi vào ô lập phiếu. Nếu bản mẫu đã đổi, thay bằng cuốn tương đương và giữ đúng quan hệ cùng đầu hay khác đầu.\n   • BC-2026-0001 và 0002 thuộc giáo trình Hệ Điều Hành, ISBN 9786040001016, đang được mượn hết. Bản PDF mẫu 12 trang. Kiểm tra lại sau khi khởi động vì phiếu trễ đủ 30 ngày có thể đã chuyển mất. Nếu trạng thái đã thay đổi, dùng bản tập có hai phiếu đang mượn hoặc nêu trạng thái thực thấy trên màn hình.\n   • BC-2026-0003 và BC-2026-0004 cùng đầu Operating System Concepts, ISBN 9780133591620. BC-2026-0005 cùng đầu nhưng chỉ đọc tại chỗ.\n   • BC-2026-0006 là Modern Operating Systems. BC-2026-0009 là một đầu Kiến trúc Máy tính khác. Hai mã này và 0003, 0004 cần còn sẵn sàng.\n   • DEMO-A1, A2, A3 thuộc đầu tự tạo trong B03. A2, A3 chỉ là ký hiệu, phải chép hai mã thật sau khi sinh, cùng giá 100.000 đ mỗi bản. A1 và A2 được mang về. A3 ở tại chỗ.\n4. Chuẩn bị các tệp trong thư mục Mau đi kèm. Alpha.pdf và Beta.pdf dùng trước Alpha-v2.pdf. Rieng.pdf do A tải lên. Scan.pdf chỉ chứa ảnh. Minh-hoa.png là ảnh Alpha v1 dùng cho phiếu hỗ trợ. Nếu chỉ có văn bản, dùng các tệp tương đương do nhóm tự tạo, mỗi tệp có lớp chữ ghi thông số đúng như mô tả. Dùng tệp syllabus_it301_operating_systems.txt và syllabus_mk205_demand_gap.txt trong bộ mẫu hoặc backend/seeds/samples của dự án.\n5. Kiểm tra máy chiếu, chuột, cỡ chữ, thông báo riêng tư, chế độ mạng và tài liệu AI Sẵn sàng. Chuẩn bị PNG QR đã hết hạn. Lấy QR mới ngay trước từng lần chốt, không lấy sẵn từ đầu buổi. Dùng Tải ảnh QR / Dán mã nếu camera không tiện. Quay thử một câu có trích dẫn và một câu thiếu nguồn trước buổi trình bày. Hạn chế gửi lặp khi dịch vụ bận.\n6. Nếu cần tư liệu C03–C08, dùng kết quả thực đã kèm hoặc quay bài riêng có trong dự án. Bài gọi các hàm mượn, trả, gia hạn, nhắc hạn và tính phạt trên cơ sở dữ liệu tạm. Không dựng nút đổi ngày trên web. Các ngày cố định là năm 2027, múi giờ Việt Nam. Có thể dùng thẻ chữ trình bày số đo, ghi rõ “Kết quả thử nghiệp vụ trên dữ liệu tạm”. C07 dùng bốn ảnh chụp giao diện thật ở thư mục Anh-C07. C08 vẫn là câu hỏi về quy định mở quầy ngày nghỉ.\n7. Dùng ảnh thử trong Anh-ngoai-le khi cần minh họa các bước kiểm tra. A1 là cho mượn lại, A2 là gia hạn, A3 là thu phạt, A4 là giữ nợ. B1 là danh sách quá hạn, B3 là QR, B4 là ngày lễ, B5 là kệ cá nhân, B6 là hỗ trợ. Chèn chữ “Lượt thử độc lập” khi đổi dữ liệu. Giữ thời lượng 30 phút. Các bước “nếu thầy hỏi” chỉ dùng khi tập riêng.\n7. Chỉ ghi nhận thao tác thật. Nếu dữ liệu thực tế khác dự kiến, giữ cảnh, nói rõ điểm lệch và chuyển sang cuốn hoặc tài liệu dự phòng đã chuẩn bị. Sau mỗi nhánh thay chính sách, quyền đọc hoặc trạng thái tài khoản, trả lại đúng giá trị ban đầu. Bài tập vẫn tạo lịch sử và nhật ký nên hãy dùng bộ dữ liệu luyện riêng mới cho lần quay tiếp theo.\n\nĐOẠN DÁN Ở A07\nMã môn học IT301\nTên môn học Hệ điều hành và Kiến trúc máy tính\nTuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.\nTuần 2. Lập lịch CPU, Round-Robin và deadlock.\nTài liệu tham khảo\n1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)\n2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)\n\nBẢN ĐỒ DỰNG PHIM\n00:00–03:57   A   Bắt đầu từ nhu cầu của bạn đọc\n03:57–09:15   B   Từ kho sách đến phiếu mượn\n09:15–13:48   C   Khi thầy yêu cầu lùi lịch\n13:48–17:36   D   Trả từng cuốn, xử lý hỏng mất và thu phạt\n17:36–23:57   E   Đọc và tự kiểm tra kiến thức bằng AI\n23:57–27:27   F   Thử nguồn sai, bản scan, bản cũ và quyền đọc\n27:27–30:00   G   Quản trị, số liệu và kết thúc\n\nCÁCH ĐỌC CÁC CẢNH\n“Hình” hướng dẫn thao tác. “Kiểm” là kết quả cần kiểm chứng hoặc cách xử lý. Chỉ thu tiếng các dòng “Nói”. Các trường hợp giả định cần được xác nhận bằng hình trước khi lồng lời.\n",
+ "receipt": "SMARTLIB AI  |  THỬ LỊCH TRÊN DỮ LIỆU TẠM  |  GIỜ VIỆT NAM\nMượn 1 ngày, đóng cửa 17 giờ. Nghỉ 09/01/2027 và các Chủ nhật.\nGiá 100.000 đ. Trễ 5.000 đ/ngày mở cửa, trần 20%. Mất đền 100%.\n\n1. Hạn rơi vào ngày nghỉ\nMượn 09:00 08/01/2027 → hạn 17:00 11/01/2027\nGia hạn ngay ngày mượn → hạn mới 17:00 12/01/2027\n\n2. Nhắc hạn, đúng hạn và trễ một phút\nMượn 09:00 07/01/2027 → hạn 17:00 08/01/2027\nSố phiếu được nhắc khi quét hai lần cùng hạn: 1 rồi 0\n17:00 BORROWED → 17:01 OVERDUE · tiền trễ 0 đ\n\n3. Tính phạt, chặn thu sớm, chốt khi trả\nNgày 12/01, quét hai lần → 1 khoản, 2 ngày mở cửa, 10.000 đ\nThử thu sớm → Sách vẫn chưa được hoàn trả tại quầy. Vui lòng hoàn trả sách để chốt số ngày trễ hạn trước khi thanh toán phạt.\nThử gia hạn → Sách đã quá hạn hoặc đã trả, không thể gia hạn\nTrả bình thường → RETURNED · chốt 10.000 đ\n\n4. Trần tiền trễ và mốc 30 ngày\n07/02 lúc 16:59 → OVERDUE · 24 ngày tính phạt · 20.000 đ\n07/02 lúc 17:00 → LOST · OVERDUE 20.000 đ + LOST 100.000 đ = 120.000 đ\n\n5. Lùi đồng hồ máy chủ giả lập trước ngày mượn\nMượn 09:00 08/01/2027 → thử trả 09:00 07/01/2027\nĐã chặn trả trước thời điểm mượn. Phiếu và bản sách vẫn đang mượn, chưa ghi ngày trả hay tiền phạt.\nĐã chặn gia hạn ngày 07/01 cho phiếu 08/01 → 0 lượt, giữ hạn 17:00 11/01/2027\nKhôi phục giờ 09:01 08/01/2027 → phiếu thứ nhất đã trả, phiếu thứ hai gia hạn 1 lần đến 17:00 12/01/2027\n\n6. Thẻ hết hạn và một lượt mượn vào ngày thư viện nghỉ\nThẻ hết hạn, thử mượn mới → Thẻ bạn đọc đã hết hạn từ 2027-01-07. Vui lòng gia hạn thẻ tại thư viện.\nNgày nghỉ 09:00 09/01/2027 → vẫn lập phiếu, hạn 17:00 11/01/2027\nQuy tắc nghỉ dùng khi tính hạn và tiền trễ. Cần thống nhất riêng về việc khóa quầy.\n\nĐã dọn cơ sở dữ liệu tạm. Đồng hồ máy không thay đổi.\n\nĐỐI CHIẾU NGOẠI LỆ TRÊN DỮ LIỆU TẠM   /   14 PHÉP THỬ ĐẠT\nKhông đổi giờ laptop. Các lượt thử độc lập với nhau và với phiếu chính.\n\n7. Giờ trả, lần mượn sau và lần gia hạn\nA1 · A giữ cuốn từ 09:00 đến 11:00 ngày 08/01.\nĐã chặn B mượn lúc 10:00. Quầy lập phiếu lúc 11:00 khi đủ điều kiện.\n\nA2 · Mượn 08/01, gia hạn lúc 10:00 ngày 11/01.\nĐã chặn trả và gia hạn lại lúc 10:00 ngày 08/01. Vẫn chỉ dùng 1 lượt.\nCùng một bản sách, hai lần mượn phải nối tiếp nhau. Lúc trả cũng phải bằng hoặc sau lần gia hạn gần nhất. Xem hai ảnh độc lập bên dưới.\nẢnh trong Anh-ngoai-le    A1.png · A2.png\n\n8. Thu và hoàn tác đúng thứ tự\nA3 · Trả hỏng 11:00 ngày 08/01. Nợ 50.000 đ.\nĐã chặn cả tiền mặt và VietQR mô phỏng vào ngày 07/01.\n\nỞ lượt thử khác, thu lúc 11:30 ngày 08/01.\nĐã chặn hoàn tác lúc 10:00 cùng ngày. Khoản thu vẫn được giữ.\nSau khi điều chỉnh giờ hợp lệ, quầy có thể thu, hoàn tác rồi bạn đọc thanh toán lại. Mỗi lần chỉ đối chiếu một khoản. VietQR trong hình là mô phỏng.\nẢnh trong Anh-ngoai-le    A3.png\n\n9. Giữ nguyên công nợ khi đồng hồ lùi hoặc quầy đang thu\nA4 · Hạn 08/01 lúc 17:00. Đến 12/01 có hai ngày tính phí.\nĐã chặn nhận trả khi lùi về 08/01 lúc 10:00. Nợ vẫn 10.000 đ.\n\nA5 · Tác vụ lấy danh sách, quầy trả và thu, tác vụ chạy tiếp.\nKết quả trên mỗi phiếu là một khoản đã thu 10.000 đ, dư nợ 0 đ.\nĐừng xóa nợ bằng cách đổi ngày. Khi hai thao tác trùng nhau, kiểm tra lại phiếu trước khi ghi tiền. A5 đã thử trên cả phiếu vừa trễ và phiếu đã được đánh dấu quá hạn.\nẢnh trong Anh-ngoai-le    A4.png\n\n10. Tìm đúng sách và đối chiếu tổng quá hạn\nB1 · 17:01 ngày 08/01, chưa chạy lần quét tự động.\nQuét thẻ 1 cuốn → Xem sách quá hạn 1 dòng → phí trễ 0 đ.\n\nB2 · Bộ dữ liệu khác có 31 cuốn quá hạn.\nBảng điều hành 31. Tra cứu trả tổng 31, hiển thị trước 30.\nHết hạn được xác định khi xem dữ liệu. Ngày trễ làm tròn lên, tiền tính theo ngày mở sau ngày hẹn. B2 sử dụng câu hỏi gửi qua API kiểm thử. Trang điều hành hiện không có ô hỏi.\nẢnh trong Anh-ngoai-le    B1.png\n\n11. Thẻ QR, năm nhuận và kỳ nghỉ dài\nB3 · Nhận QR lúc cấp. Sau 61 giây mã hết hạn.\nĐã chặn quét cùng mã khi lùi về ngày trước lúc cấp.\n\nB4 · Từ chối 2027-02-29, chấp nhận 2028-02-29.\n\nB7 · Chỉ mở thứ Hai, nghỉ thêm 13 thứ Hai từ 11/01 đến 05/04.\nMượn 08/01 → hạn 12/04/2027 lúc 17:00.\nThẻ phải có hiệu lực ở đúng thời điểm quét. Ngày nghỉ phải tồn tại và hạn trả phải rơi vào ngày mở cửa. B7 dùng lịch riêng của phép thử.\nẢnh trong Anh-ngoai-le    B3.png · B4.png\n\n12. Hết quyền đọc và xử lý yêu cầu đúng giờ\nB5 · Lưu tài liệu lúc 09:00, hết hạn 10:00, xem lại lúc 11:00.\nKệ giữ ghi chú, ẩn nút đọc. Đường dẫn cũ bị từ chối.\n\nB6 · Bạn đọc gửi yêu cầu 11:00 ngày 08/01.\nĐã chặn xử lý vào ngày 07/01. Phiếu vẫn ở trạng thái mới.\nTài liệu hết hạn không làm mất ghi chú cá nhân. Với phiếu hỗ trợ, kiểm tra ngày tạo và lần cập nhật gần nhất trước khi chốt. Các ảnh dùng tài khoản và tài liệu thử.\nẢnh trong Anh-ngoai-le    B5.png · B6.png",
  "syllabus": "Mã môn học IT301\nTên môn học Hệ điều hành và Kiến trúc máy tính\nTuần 1. Quản lý tiến trình, PCB và chuyển ngữ cảnh.\nTuần 2. Lập lịch CPU, Round-Robin và deadlock.\nTài liệu tham khảo\n1. Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn (ISBN 9786040001016)\n2. Abraham Silberschatz, Operating System Concepts (ISBN 9780133591620)",
  "incoming": {
   "A": "Bắt đầu ở cửa sổ Khách. B là tài khoản được tạo ở cảnh A03.",
@@ -1634,7 +1795,7 @@ const data={
 };
 const $=id=>document.getElementById(id), esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
 const plain=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replaceAll('đ','d').toLowerCase();
-const modes={tap:'Tập 10 phút',phim:'55 cảnh quay',hoi:'52 câu thầy hỏi',lich:'Thử lịch',chuan:'Trước buổi demo'};
+const modes={tap:'Tập 10 phút',phim:'55 cảnh quay',hoi:'64 câu thầy hỏi',lich:'Thử lịch',chuan:'Trước buổi demo'};
 const groups=Object.keys(data.chapters), menu=Object.keys(modes);
 const all={tap:data.fast,phim:data.scenes,hoi:data.bank,lich:data.lab,chuan:data.prep};
 const bn=(action,label,style='')=>'<button class="'+style+'" data-op="'+action+'">'+esc(label)+'</button>';
@@ -1657,6 +1818,14 @@ function prompt(o,whole){
 }
 function timeline(v){return v.map((s,i)=>'<label class="step"><input type="checkbox" data-todo="'+idx+'-'+i+'" '+(checked.has(idx+'-'+i)?'checked':'')+'><span>'+esc(s)+'</span></label>').join('')}
 const gallery="<div class=\"evidence\"><h2>Ảnh thử trên Chrome</h2><p class=\"muted\">Hai phiếu được lập lúc 09:00 ngày 08/01/2027. Bấm một ảnh để xem lớn.</p><div class=\"frames\"><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-1.png\"><img loading=\"lazy\" alt=\"1 · Thủ thư | 07/01 · Chặn nhận trả\" src=\"Anh-C07/SmartLib-C07-1.png\">1 · Thủ thư | 07/01 · Chặn nhận trả</a><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-2.png\"><img loading=\"lazy\" alt=\"2 · Bạn đọc | 07/01 · Giữ 0/2 lượt\" src=\"Anh-C07/SmartLib-C07-2.png\">2 · Bạn đọc | 07/01 · Giữ 0/2 lượt</a><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-3.png\"><img loading=\"lazy\" alt=\"3 · Thủ thư | 08/01 · Sách về kệ\" src=\"Anh-C07/SmartLib-C07-3.png\">3 · Thủ thư | 08/01 · Sách về kệ</a><a target=\"_blank\" rel=\"noopener\" href=\"Anh-C07/SmartLib-C07-4.png\"><img loading=\"lazy\" alt=\"4 · Bạn đọc | 08/01 · Gia hạn 1/2 lượt\" src=\"Anh-C07/SmartLib-C07-4.png\">4 · Bạn đọc | 08/01 · Gia hạn 1/2 lượt</a></div></div>";
+const photoLabels={"A1":"Quầy từ chối lập phiếu chồng giờ","A2":"Giữ lượt gia hạn khi lùi giờ","A3":"Chặn thu qua VietQR mô phỏng","A4":"Chặn nhận trả khi đã ghi phí trễ","B1":"Mở đúng cuốn quá hạn từ thẻ","B3":"Từ chối QR chưa đến giờ cấp","B4":"Từ chối ngày lễ không tồn tại","B5":"Kệ cá nhân sau khi tài liệu hết hạn","B6":"Chặn xử lý trước ngày tạo yêu cầu"};
+function evidence(tags){
+ const photos=tags.map(tag=>{
+  const url='Anh-ngoai-le/'+tag+'.png', caption=esc(tag+' · '+photoLabels[tag]);
+  return '<a target="_blank" rel="noopener" href="'+url+'"><img alt="'+caption+'" src="'+url+'">'+caption+'</a>';
+ });
+ return '<div class="evidence"><h2>Ảnh thử trên Chrome</h2><p class="muted">Lượt thử độc lập, dùng dữ liệu tạm. Bấm ảnh để phóng lớn.</p><div class="frames">'+photos.join('')+'</div></div>';
+}
 function draw(){
  const o=shown[idx];
  $('counter').textContent=(o?idx+1:0)+' / '+shown.length;
@@ -1684,12 +1853,17 @@ function draw(){
  out=pills(pill('Dữ liệu tạm','time'),pill('Giờ Việt Nam'),pill('Đã kiểm tra lại'))+'<h1>'+esc(o.title)+'</h1>';
  out+='<p class="muted">'+esc(data.conditions)+'</p><pre>'+esc(o.msg).replace(/Đã chặn[^\n]*/g,m=>'<b>'+m+'</b>')+'</pre>';
  out+=box('Cách giải thích',o.answer,'talk')+refs(o.ref);
- out+='<details style="margin-top:15px"><summary>Chạy lại trong dự án</summary><p>Đặt thư mục On-tap-SmartLib trong demo của dự án, có sẵn các thư viện backend và MongoDB cục bộ tại 127.0.0.1 cổng 27017. Từ thư mục gốc chạy</p><pre>node demo/On-tap-SmartLib/04-thu-lich.cjs</pre><p>Chỉ thay giờ trong tiến trình thử. Tạo rồi dọn một cơ sở dữ liệu mới tên ngẫu nhiên. Không cần mở web hoặc gọi Gemini. Đợi hiện dòng đã dọn xong. Nếu đóng ngang có thể còn dữ liệu thử. Đây là bài chạy nghiệp vụ riêng, không có nút đổi ngày trong ứng dụng.</p></details>';
+ out+='<details style="margin-top:15px"><summary>Chạy lại trong dự án</summary><p>Đặt thư mục On-tap-SmartLib trong demo của dự án, có sẵn các thư viện backend và MongoDB cục bộ tại 127.0.0.1 cổng 27017. Từ thư mục gốc chạy</p><pre>node demo/On-tap-SmartLib/'+(o.photos?'06-thu-ngoai-le':'04-thu-lich')+'.cjs</pre><p>Chỉ thay giờ trong tiến trình thử. Tạo rồi dọn một cơ sở dữ liệu mới tên ngẫu nhiên. Không cần mở web hoặc gọi Gemini. Đợi hiện dòng đã dọn xong. Nếu đóng ngang có thể còn dữ liệu thử. Đây là bài chạy nghiệp vụ riêng, không có nút đổi ngày trong ứng dụng.</p></details>';
  bottom=bn('result','Chép kết quả thử','thin');
  }else{
  out=pills(pill('Danh sách chuẩn bị'))+'<h1>'+esc(o.title)+'</h1>'+timeline(o.steps)+'<p class="muted">Dấu tích chỉ lưu trong phiên ôn hiện tại.</p>';
  if(o.id==='1')out+='<p><a href="01-Dan-vao-Gemini.txt">Mở nội dung đầy đủ để dán vào Gemini ↗</a></p>';
  bottom=bn('copy7','Chép đề cương IT301','thin');
+ }
+ if(mode==='lich' && o.photos)out+=evidence(o.photos);
+ if(mode==='hoi' && revealed && Number(o.id)>=53){
+   const id=[7,7,8,9,9,10,10,11,11,12,12,11][Number(o.id)-53];
+   out+='<p><a href="#lich-'+id+'">Mở kết quả và ảnh minh họa ↗</a></p>';
  }
  if((mode==='lich'&&o.id==='5')||(mode==='phim'&&o.id==='C07'))out+=gallery;
  $('stage').innerHTML=out+'<div class="bottom"><div class="controls2 pills">'+bottom+'</div><div id="browse"><button data-op="prev" '+(idx===0?'disabled':'')+'>← Trước</button><button data-op="next" class="solid" '+(idx===shown.length-1?'disabled':'')+'>Tiếp →</button></div></div>';

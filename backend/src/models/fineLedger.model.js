@@ -40,6 +40,7 @@ const fineLedgerSchema = new mongoose.Schema(
       enum: ['CASH', 'VIETQR_MOCK', 'WAIVED', null],
       default: null,
     },
+    lastRevertedAt: { type: Date, default: null },
     paidAt: {
       type: Date,
       default: null,
@@ -56,5 +57,10 @@ const fineLedgerSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+// A paid overdue charge still belongs to the loan. It must never be recreated by a scan.
+fineLedgerSchema.index({ loanItemId: 1, reason: 1 }, {
+  unique: true, partialFilterExpression: { reason: 'OVERDUE' },
+});
 
 module.exports = mongoose.model('FineLedger', fineLedgerSchema);

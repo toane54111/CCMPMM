@@ -8,6 +8,8 @@ const {
   getPolicy,
 } = require('../../shared/utils/datePolicy');
 const {
+  loanTimeError,
+  lockBorrower,
   recalculateUserUnpaidFines,
   syncBookTitleCounts,
   syncOverdueCharge,
@@ -25,13 +27,8 @@ const LONG_OVERDUE_CALENDAR_DAYS = 30;
  */
 async function markOverdueLoans(now = new Date()) {
   const policy = await getPolicy();
-  const pastDueItems = await LoanItem.find({
-    status: { $in: ['BORROWED', 'OVERDUE'] },
-    dueDate: { $lt: now },
-  })
-    .populate('bookTitleId', 'title')
-    .populate('bookCopyId', 'copyCode price status')
-    .lean();
+  const pending = { status: { $in: ['BORROWED', 'OVERDUE'] }, dueDate: { $lt: now } };
+  const pastDueItems = await LoanItem.find(pending).select('borrowerId').lean();
 
   if (pastDueItems.length === 0) {
     return { markedCount: 0, accruedCount: 0, autoLostCount: 0 };
@@ -40,11 +37,17 @@ async function markOverdueLoans(now = new Date()) {
   let markedCount = 0;
   let accruedCount = 0;
   let autoLostCount = 0;
-  const affectedUsers = new Set();
 
-  for (const item of pastDueItems) {
+  for (const candidate of pastDueItems) {
+    let release;
     try {
-      const borrowerKey = String(item.borrowerId);
+      release = await lockBorrower(candidate.borrowerId);
+      // Re-read after taking the lock. The desk may have closed or renewed this loan.
+      const item = await LoanItem.findOne({ _id: candidate._id, ...pending })
+        .populate('bookTitleId', 'title')
+        .populate('bookCopyId', 'copyCode price status')
+        .lean();
+      if (!item || loanTimeError(item, now, 'tính phạt')) continue;
       const copyPrice = Number(item.bookCopyId?.price) || 0;
       const copyCode = item.bookCopyId?.copyCode || '';
       const bookTitle = item.bookTitleId?.title || '';
@@ -55,7 +58,7 @@ async function markOverdueLoans(now = new Date()) {
       // Long-overdue (>= 30 days): auto-declare LOST and issue replacement fine + accrued overdue fine
       if (calendarDaysLate >= LONG_OVERDUE_CALENDAR_DAYS) {
         const lostUpdated = await LoanItem.findOneAndUpdate(
-          { _id: item._id, status: { $in: ['BORROWED', 'OVERDUE'] } },
+          { _id: item._id, status: item.status, dueDate: item.dueDate },
           {
             $set: {
               status: 'LOST',
@@ -107,7 +110,7 @@ async function markOverdueLoans(now = new Date()) {
             }
           }
 
-          affectedUsers.add(borrowerKey);
+          await recalculateUserUnpaidFines(item.borrowerId);
           await notifyUser(item.borrowerId, {
             type: 'LOAN_DUE',
             title: 'Sách quá hạn dài hạn — Đã chuyển đền bù mất sách',
@@ -118,22 +121,19 @@ async function markOverdueLoans(now = new Date()) {
         continue;
       }
 
-      // Standard overdue: flip BORROWED -> OVERDUE once
+      const updated = await LoanItem.updateOne(
+        { _id: item._id, status: item.status, dueDate: item.dueDate },
+        { $set: { status: 'OVERDUE', overdueCheckedAt: now } }
+      );
+      if (!updated.matchedCount) continue;
       if (item.status === 'BORROWED') {
-        const updated = await LoanItem.findOneAndUpdate(
-          { _id: item._id, status: 'BORROWED' },
-          { $set: { status: 'OVERDUE' } },
-          { new: true }
-        );
-        if (updated) {
-          markedCount += 1;
-          await notifyUser(item.borrowerId, {
-            type: 'LOAN_DUE',
-            title: 'Cảnh báo sách mượn quá hạn',
-            message: `Cuốn "${bookTitle}" (${copyCode}) đã quá hạn trả. Phí phạt đang cộng dồn theo ngày mở cửa, vui lòng mang sách đến quầy hoàn trả sớm.`,
-            link: '/my-loans',
-          }).catch(() => {});
-        }
+        markedCount += 1;
+        await notifyUser(item.borrowerId, {
+          type: 'LOAN_DUE',
+          title: 'Cảnh báo sách mượn quá hạn',
+          message: `Cuốn "${bookTitle}" (${copyCode}) đã quá hạn trả. Phí phạt đang cộng dồn theo ngày mở cửa, vui lòng mang sách đến quầy hoàn trả sớm.`,
+          link: '/my-loans',
+        }).catch(() => {});
       }
 
       // Daily accruing overdue fine (upserted on single UNPAID OVERDUE ledger row per loanItem)
@@ -142,17 +142,14 @@ async function markOverdueLoans(now = new Date()) {
       const accrued = await syncOverdueCharge(item, overdueDays, overdueFine,
         `Đang quá hạn ${overdueDays} ngày mở cửa (cộng dồn hàng ngày — chốt khi hoàn trả sách)`);
       if (accrued) accruedCount += 1;
-      affectedUsers.add(borrowerKey);
+      await recalculateUserUnpaidFines(item.borrowerId);
     } catch (err) {
-      console.error(`[m1-cron] Failed to process overdue loan item ${item._id}:`, err.message);
-    }
-  }
-
-  for (const uid of affectedUsers) {
-    try {
-      await recalculateUserUnpaidFines(uid);
-    } catch (err) {
-      console.error(`[m1-cron] Failed to recalculate unpaid fines for user ${uid}:`, err.message);
+      // A checkout/return in progress owns this reader. A later scan can retry.
+      if (err.errorCode !== 'LOAN_BUSY') {
+        console.error(`[m1-cron] Failed to process overdue loan item ${candidate._id}:`, err.message);
+      }
+    } finally {
+      if (release) await release();
     }
   }
 

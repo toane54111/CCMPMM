@@ -111,8 +111,10 @@ const getDocPageText = asyncHandler(async (req, res) => {
   const layout = await m3Service.getPageTextPayload(req.params.id, req.params.page, {
     user: req.user,
     isPreviewQuery,
+    quote: typeof req.body?.quote === 'string' ? req.body.quote.slice(0, 500) : '',
   });
-  return sendSuccess(res, layout, 'Lấy lớp văn bản của trang tài liệu thành công');
+  res.setHeader('Cache-Control', 'private, no-store');
+  return sendSuccess(res, layout, 'Đã tải vị trí các từ trên trang');
 });
 
 const getProgress = asyncHandler(async (req, res) => {

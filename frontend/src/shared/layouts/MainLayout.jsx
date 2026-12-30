@@ -464,7 +464,7 @@ export default function MainLayout({ children }) {
           </Space>
         </Header>
 
-        <Content className="p-4 md:p-6 bg-slate-50 min-h-[calc(100vh-64px)]">
+        <Content className="isolate p-4 md:p-6 bg-slate-50 min-h-[calc(100vh-64px)]">
           {children}
         </Content>
       </Layout>

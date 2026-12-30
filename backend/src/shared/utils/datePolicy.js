@@ -1,3 +1,4 @@
+const { AppError } = require('./apiResponse');
 const { SystemPolicy } = require('../../models');
 
 /**
@@ -65,13 +66,15 @@ function isLibraryOpenDay(date, policy = {}) {
  */
 function adjustDueDateToOpenDay(date, policy = {}) {
   const d = new Date(date);
-  for (let i = 0; i < 90; i += 1) {
-    if (isLibraryOpenDay(d, policy)) {
-      return d;
-    }
+  const closed = new Set(policy.closedWeekdays ?? [0]);
+  const holidays = new Set((policy.holidays ?? []).map(h => h?.date));
+  // Each week offers at least one opening unless a holiday consumes it.
+  const limit = 7 * (holidays.size + 1);
+  for (let i = 0; i < limit && Number.isFinite(d.getTime()); i += 1) {
+    if (!closed.has(d.getDay()) && !holidays.has(formatLocalDate(d))) return d;
     d.setDate(d.getDate() + 1);
   }
-  return d;
+  throw new AppError('Không tìm được ngày mở cửa để hẹn trả. Hãy kiểm tra lịch thư viện.', 400, 'NO_OPEN_DAY');
 }
 
 /**

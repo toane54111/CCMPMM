@@ -20,7 +20,8 @@ function generateStudentQrToken(user, ttlSeconds = env.qrTokenTtlSeconds) {
   const uid = String(user._id || user.id).trim();
   const ttl = Number(ttlSeconds) > 0 ? Number(ttlSeconds) : env.qrTokenTtlSeconds;
 
-  if (/^[0-9a-fA-F]{24}$/.test(uid)) {
+  // Compact tokens use the library's fixed lifetime. For custom lifetimes JWT carries iat.
+  if (/^[0-9a-fA-F]{24}$/.test(uid) && ttl === env.qrTokenTtlSeconds) {
     const uidHex = uid.toUpperCase();
     const expSec = Math.floor(Date.now() / 1000) + Math.round(ttl);
     const exp36 = expSec.toString(36).toUpperCase().padStart(7, '0');
@@ -111,7 +112,11 @@ function verifyStudentQrToken(rawToken) {
     }
 
     const expSec = parseInt(exp36, 36);
-    if (!Number.isFinite(expSec) || Math.floor(Date.now() / 1000) > expSec) {
+    const nowSec = Math.floor(Date.now() / 1000);
+    if (nowSec < expSec - Math.round(env.qrTokenTtlSeconds)) {
+      throw new AppError('Mã QR chưa đến thời điểm cấp. Hãy kiểm tra giờ máy chủ.', 400, 'QR_NOT_YET_VALID');
+    }
+    if (!Number.isFinite(expSec) || nowSec > expSec) {
       throw new AppError(
         'Mã QR sinh viên đã hết hạn (quá 60 giây) hoặc không hợp lệ. Vui lòng làm mới thẻ QR.',
         400,
@@ -124,7 +129,10 @@ function verifyStudentQrToken(rawToken) {
 
   try {
     const decoded = jwt.verify(token, env.qrHmacSecret, { algorithms: ['HS256'] });
-    if (!decoded || !decoded.uid) {
+    if (decoded?.iat > Math.floor(Date.now() / 1000)) {
+      throw new AppError('Mã QR chưa đến thời điểm cấp. Hãy kiểm tra giờ máy chủ.', 400, 'QR_NOT_YET_VALID');
+    }
+    if (!decoded || !decoded.uid || !Number.isFinite(decoded.iat) || !Number.isFinite(decoded.exp)) {
       throw new AppError('Mã QR sinh viên không hợp lệ', 400, 'QR_EXPIRED');
     }
     return decoded;

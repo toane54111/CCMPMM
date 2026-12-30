@@ -705,7 +705,16 @@ async function seedUteExpansion() {
     }
   }
 
-  // 2) Upsert 24 new HCMUTE Engineering & Applied Science BookTitles + physical BookCopies
+  const { createdBooks, uteBookByIsbn } = await seedUteBooks();
+  const createdDocs = await seedUteDocuments(uteBookByIsbn);
+  console.log(
+    `[Seed UTE] Backfilled ${backfilledBooks} existing books, added ${createdBooks} UTE BookTitles & ${createdDocs} UTE DigitalDocuments`
+  );
+  await seedRealisticViolations();
+}
+
+// Keep the sample catalog separate from sample loans, violations and PDFs.
+async function seedUteBooks() {
   let copyIndex = 1;
   let createdBooks = 0;
   const uteBookByIsbn = new Map();
@@ -786,7 +795,10 @@ async function seedUteExpansion() {
     uteBookByIsbn.set(spec.isbn, book);
   }
 
-  // 3) Upsert 6 UTE Engineering DigitalDocuments + M4 DocumentChunks
+  return { createdBooks, uteBookByIsbn };
+}
+
+async function seedUteDocuments(uteBookByIsbn) {
   const uploader =
     (await User.findOne({ email: 'librarian@smartlib.edu.vn' }).lean()) ||
     (await User.findOne({ role: 'ADMIN' }).lean());
@@ -871,11 +883,7 @@ async function seedUteExpansion() {
     }
   }
 
-  console.log(
-    `[Seed UTE] Backfilled ${backfilledBooks} existing books, added ${createdBooks} UTE BookTitles & ${createdDocs} UTE DigitalDocuments`
-  );
-
-  await seedRealisticViolations();
+  return createdDocs;
 }
 
 async function seedRealisticViolations() {
@@ -1059,5 +1067,6 @@ async function seedRealisticViolations() {
 
 module.exports = {
   seedUteExpansion,
+  seedUteBooks,
 };
 

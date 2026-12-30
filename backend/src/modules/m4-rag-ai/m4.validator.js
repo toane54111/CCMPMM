@@ -25,10 +25,15 @@ const askSchema = z.object({
 });
 
 const explainSelectionSchema = z.object({
-  selectedText: z.string().trim().min(2, 'Vui lòng chọn đoạn văn bản cần giải thích').max(4000),
+  selectedText: z.string().trim().min(2, 'Vui lòng chọn đoạn văn bản cần giải thích').max(500)
+    .refine(text => text.split(/\s+/).length <= 80, 'Chọn tối đa 80 từ trên một trang').optional(),
+  wordRange: z.object({
+    start: z.number().int().nonnegative(),
+    end: z.number().int().nonnegative(),
+  }).refine(({ start, end }) => end >= start && end - start < 80, 'Chọn tối đa 80 từ trên một trang').optional(),
   pdfPageNumber: z.coerce.number().int().min(1).default(1),
   level: explanationLevelEnum.optional().default('INTERMEDIATE'),
-});
+}).refine(data => Boolean(data.wordRange) !== Boolean(data.selectedText), 'Vui lòng chọn một đoạn cần giải thích');
 
 const feedbackSchema = z
   .object({

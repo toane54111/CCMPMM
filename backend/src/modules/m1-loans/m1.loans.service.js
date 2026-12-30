@@ -23,6 +23,9 @@ const { logAudit } = require('../../shared/services/audit.service');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
 const {
   loanTimeError,
+  withBorrowerLock,
+  loanStatusFilter,
+  effectiveStatus,
   syncBookTitleCounts,
   syncOverdueCharge,
   recalculateUserUnpaidFines,
@@ -220,6 +223,19 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
     }
   }
 
+  // Validate the entire basket before creating a ticket, including past closed loans.
+  const checkTimeline = async (session = null) => {
+    const conflict = await LoanItem.findOne({
+      bookCopyId: { $in: orderedCopies.map(copy => copy._id) }, returnedAt: { $gt: now },
+    }).select('bookCopyId').session(session).lean();
+    if (conflict) {
+      const copy = orderedCopies.find(c => c._id.equals(conflict.bookCopyId));
+      throw new AppError('Không thể cho mượn ' + copy.copyCode +
+        ' trước lần trả gần nhất. Hãy kiểm tra giờ máy chủ.', 409, 'LOAN_TIME_CONFLICT');
+    }
+  };
+  await checkTimeline();
+
   const rawDueDate = new Date(now);
   rawDueDate.setDate(rawDueDate.getDate() + eligibility.loanDurationDays);
   const dueDate = adjustDueDateToOpenDay(setTimeOnDate(rawDueDate, policy.closingTime || '20:30'), policy);
@@ -289,6 +305,8 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
         createdItems.push(loanItem);
       }
 
+      // A return could have completed between the initial check and securing the copies.
+      await checkTimeline(session);
       // Count only after every copy is secured. Standalone MongoDB also needs compensation.
       for (const item of createdItems) {
         const title = await BookTitle.findByIdAndUpdate(
@@ -372,9 +390,17 @@ async function returnCopy(librarianUser, { copyCode, conditionIn, loanItemId, ex
     );
   }
 
+  return withBorrowerLock(loanItem.borrowerId, () => finishReturn(librarianUser, copy, loanItem._id, {
+    loanItemId, conditionIn, expectedConditionFine, notes,
+  }));
+}
+
+async function finishReturn(librarianUser, copy, itemId, { loanItemId, conditionIn, expectedConditionFine, notes }) {
+  const code = copy.copyCode;
+  const loanItem = await LoanItem.findOne({ _id: itemId, status: { $in: ['BORROWED', 'OVERDUE'] } });
   const policy = await getPolicy();
   const now = new Date();
-  if (loanItemId && String(loanItem._id) !== loanItemId) {
+  if (!loanItem || (loanItemId && String(loanItem._id) !== loanItemId)) {
     throw new AppError('Phiếu mượn đã thay đổi. Hãy kiểm tra lại bản sách.', 409, 'RETURN_LOAN_CHANGED');
   }
   const timeError = loanTimeError(loanItem, now, 'trả sách');
@@ -549,6 +575,12 @@ async function renewLoanItem(itemId, currentUser) {
     throw new AppError('ID mục mượn không hợp lệ', 400, 'INVALID_LOAN_ITEM_ID');
   }
 
+  const target = await LoanItem.findById(itemId).select('borrowerId').lean();
+  if (!target) throw new AppError('Không tìm thấy thông tin mượn sách', 404, 'LOAN_ITEM_NOT_FOUND');
+  return withBorrowerLock(target.borrowerId, () => renewLocked(itemId, currentUser));
+}
+
+async function renewLocked(itemId, currentUser) {
   const loanItem = await LoanItem.findById(itemId).populate('bookTitleId', 'title');
   if (!loanItem) {
     throw new AppError('Không tìm thấy thông tin mượn sách', 404, 'LOAN_ITEM_NOT_FOUND');
@@ -575,7 +607,7 @@ async function renewLoanItem(itemId, currentUser) {
 
   const renewed = await LoanItem.findOneAndUpdate(
     { _id: loanItem._id, status: 'BORROWED', dueDate: loanItem.dueDate, renewalCount: loanItem.renewalCount },
-    { $set: { dueDate: nextDueDate, dueSoonReminderSentAt: null }, $inc: { renewalCount: 1 } }
+    { $set: { dueDate: nextDueDate, lastRenewedAt: now, dueSoonReminderSentAt: null }, $inc: { renewalCount: 1 } }
   );
   if (!renewed) {
     throw new AppError('Phiếu mượn vừa thay đổi, vui lòng tải lại.', 409, 'RENEWAL_CONFLICT');
@@ -591,10 +623,8 @@ async function renewLoanItem(itemId, currentUser) {
 }
 
 async function getMyLoans(userId, query = {}) {
-  const filter = { borrowerId: userId };
-  if (query.status && query.status !== 'ALL') {
-    filter.status = query.status;
-  }
+  const now = new Date();
+  const filter = { borrowerId: userId, ...loanStatusFilter(query.status, now) };
 
   const [items, policy, borrower] = await Promise.all([
     LoanItem.find(filter)
@@ -607,13 +637,13 @@ async function getMyLoans(userId, query = {}) {
     User.findById(userId).select('status unpaidFineTotal').lean(),
   ]);
 
-  const now = new Date();
   const maxRenewals = policy?.maxRenewals !== undefined ? Number(policy.maxRenewals) : 2;
 
   const enriched = items.map((item) => {
     const blocked = renewalError(item, borrower, policy, now);
     return {
       ...item,
+      status: effectiveStatus(item, now),
       canRenew: !blocked,
       renewDisabledReason: blocked?.message || '',
       renewDisabledCode: blocked?.errorCode || '',
@@ -627,9 +657,8 @@ async function getMyLoans(userId, query = {}) {
 
 async function getAllLoans(query = {}) {
   const { status, search, page = 1, limit = 30 } = query;
-  const filter = {};
-  if (status === 'DAMAGED') filter.conditionIn = 'DAMAGED';
-  else if (status && status !== 'ALL') filter.status = status;
+  const now = new Date();
+  const filter = loanStatusFilter(status, now);
 
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.min(100, Math.max(1, Number(limit) || 30));
@@ -643,10 +672,10 @@ async function getAllLoans(query = {}) {
       BookTitle.distinct('_id', { title: match }),
       LoanTicket.distinct('_id', { ticketCode: match }),
     ]);
-    filter.$or = [
+    filter.$and = [{ $or: [
       { bookCopyId: { $in: copyIds } }, { borrowerId: { $in: borrowerIds } },
       { bookTitleId: { $in: bookIds } }, { ticketId: { $in: ticketIds } },
-    ];
+    ] }];
   }
   const items = await LoanItem.find(filter)
     .populate('borrowerId', 'studentCode fullName email role unpaidFineTotal')
@@ -658,6 +687,7 @@ async function getAllLoans(query = {}) {
     .skip((pageNum - 1) * limitNum)
     .lean();
 
+  for (const item of items) item.status = effectiveStatus(item, now);
   const total = await LoanItem.countDocuments(filter);
   return {
     items,
@@ -735,16 +765,24 @@ async function getAllFines(query = {}) {
   return fines;
 }
 
-async function settleFine(fineId, currentUser, method, notes = '') {
+async function withFineLock(fineId, work) {
   if (!mongoose.Types.ObjectId.isValid(fineId)) {
     throw new AppError('ID khoản phạt không hợp lệ', 400, 'INVALID_FINE_ID');
   }
+  const target = await FineLedger.findById(fineId).select('userId').lean();
+  if (!target) throw new AppError('Không tìm thấy khoản phạt', 404, 'FINE_NOT_FOUND');
+  return withBorrowerLock(target.userId, async () => {
+    const fine = await FineLedger.findById(fineId).lean();
+    if (!fine) throw new AppError('Khoản phạt đã thay đổi. Hãy tải lại.', 409, 'FINE_CONFLICT');
+    return work(fine);
+  });
+}
 
-  const existing = await FineLedger.findById(fineId).lean();
-  if (!existing) {
-    throw new AppError('Không tìm thấy khoản phạt', 404, 'FINE_NOT_FOUND');
-  }
+async function settleFine(fineId, currentUser, method, notes = '') {
+  return withFineLock(fineId, fine => settleLocked(fine, currentUser, method, notes));
+}
 
+async function settleLocked(existing, currentUser, method, notes) {
   const isStaff = ['LIBRARIAN', 'ADMIN'].includes(currentUser.role);
   if (method === 'VIETQR_MOCK' && !isStaff && String(existing.userId) !== String(currentUser._id)) {
     throw new AppError('Bạn không có quyền thanh toán khoản phạt này', 403, 'FORBIDDEN');
@@ -770,6 +808,9 @@ async function settleFine(fineId, currentUser, method, notes = '') {
   }
 
   const now = new Date();
+  if (now < existing.createdAt || now < relatedLoan?.returnedAt || now < existing.lastRevertedAt) {
+    throw new AppError('Giờ máy chủ sớm hơn thời điểm chốt phạt hoặc hoàn tác. Chưa thu tiền.', 409, 'FINE_TIME_CONFLICT');
+  }
   const result = await withSafeTransaction(async (session) => {
     const updated = await FineLedger.findOneAndUpdate(
       { _id: existing._id, status: 'UNPAID' },
@@ -822,19 +863,18 @@ async function settleFine(fineId, currentUser, method, notes = '') {
 }
 
 async function revertFineToUnpaid(fineId, currentUser, notes = '') {
-  if (!mongoose.Types.ObjectId.isValid(fineId)) {
-    throw new AppError('ID khoản phạt không hợp lệ', 400, 'INVALID_FINE_ID');
-  }
+  return withFineLock(fineId, fine => revertLocked(fine, currentUser, notes));
+}
 
-  const existing = await FineLedger.findById(fineId).lean();
-  if (!existing) {
-    throw new AppError('Không tìm thấy khoản phạt', 404, 'FINE_NOT_FOUND');
-  }
-
+async function revertLocked(existing, currentUser, notes) {
   if (existing.status !== 'PAID') {
     throw new AppError('Khoản phạt này chưa được đánh dấu đã thu', 400, 'FINE_NOT_PAID');
   }
 
+  const now = new Date();
+  if (now < existing.paidAt || now < existing.createdAt) {
+    throw new AppError('Không thể hoàn tác trước thời điểm thu tiền. Hãy kiểm tra giờ máy chủ.', 409, 'FINE_TIME_CONFLICT');
+  }
   const result = await withSafeTransaction(async (session) => {
     const updated = await FineLedger.findOneAndUpdate(
       { _id: existing._id, status: 'PAID' },
@@ -843,6 +883,7 @@ async function revertFineToUnpaid(fineId, currentUser, notes = '') {
           status: 'UNPAID',
           paymentMethod: null,
           paidAt: null,
+          lastRevertedAt: now,
           processedById: currentUser._id,
           notes: notes || existing.notes,
         },

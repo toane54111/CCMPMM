@@ -1,37 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Spin } from 'antd';
 import { loadPageObjectUrl, loadPageTextLayout } from './pageCache';
-
-function normalizeForMatch(str = '') {
-  return String(str)
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/đ/g, 'd')
-    .replace(/Đ/g, 'D')
-    .toLowerCase()
-    .replace(/[^a-z0-9\s]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
-function shouldHighlightTextItem(itemStr, quoteSnippet) {
-  if (!itemStr || !quoteSnippet) return false;
-  const normItem = normalizeForMatch(itemStr);
-  const normQuote = normalizeForMatch(quoteSnippet);
-  if (!normItem || !normQuote || normItem.length < 3) return false;
-
-  if (normItem.length >= 6 && normQuote.includes(normItem)) return true;
-  if (normQuote.length >= 6 && normItem.includes(normQuote)) return true;
-
-  const quoteTokens = normQuote.split(' ').filter((w) => w.length >= 4);
-  if (quoteTokens.length === 0) return false;
-  const itemTokens = new Set(normItem.split(' ').filter((w) => w.length >= 4));
-  let hits = 0;
-  for (const qt of quoteTokens) {
-    if (itemTokens.has(qt)) hits += 1;
-  }
-  return hits >= 2 || (quoteTokens.length === 1 && hits === 1 && normItem.length >= 4);
-}
+import { fetchDocPageTextLayout } from './m3Api';
 
 export default function PdfPageSlot({
   docId,
@@ -40,8 +10,6 @@ export default function PdfPageSlot({
   estimatedHeight,
   shouldRender,
   previewOnly,
-  isStreamOnly,
-  watermarkText,
   highlightQuote,
   activePdfPage,
   selectionPopup,
@@ -51,6 +19,7 @@ export default function PdfPageSlot({
 }) {
   const [pageUrl, setPageUrl] = useState(null);
   const [layout, setLayout] = useState(null);
+  const [highlight, setHighlight] = useState(null);
   const [loadError, setLoadError] = useState(false);
   const [retry, setRetry] = useState(0);
 
@@ -100,8 +69,15 @@ export default function PdfPageSlot({
   const showPopupOnThisPage =
     selectionPopup && Number(selectionPopup.pageNumber) === Number(pageNumber);
   const scaleX = layout?.baseWidth ? pageWidth / layout.baseWidth : 1;
-  const highlightActive =
-    highlightQuote && Number(pageNumber) === Number(activePdfPage || 0);
+  useEffect(() => {
+    setHighlight(null);
+    if (!shouldRender || !highlightQuote || Number(activePdfPage) !== pageNumber) return;
+    let active = true;
+    fetchDocPageTextLayout(docId, pageNumber, { preview: previewOnly, quote: highlightQuote })
+      .then(data => { if (active) setHighlight(data?.highlight); })
+      .catch(() => {}); // The page and citation banner still work if highlighting fails.
+    return () => { active = false; };
+  }, [docId, pageNumber, previewOnly, shouldRender, highlightQuote, activePdfPage]);
 
   return (
     <div
@@ -163,7 +139,7 @@ export default function PdfPageSlot({
         </div>
       )}
 
-      {/* Transparent selectable text layer aligned over the rendered page image */}
+      {/* Native browser selection over blank word boxes. Text stays on the server. */}
       {shouldRender && pageUrl && layout && layout.items?.length > 0 && (
         <div className="absolute inset-0 z-10 overflow-hidden">
           <div
@@ -178,33 +154,37 @@ export default function PdfPageSlot({
             }}
           >
             {layout.items.map((item, idx) => {
-              const matched = highlightActive && shouldHighlightTextItem(item.str, highlightQuote);
+              const matched = highlight && idx >= highlight.start && idx <= highlight.end;
+              const selected = showPopupOnThisPage && idx >= selectionPopup.wordRange.start && idx <= selectionPopup.wordRange.end;
+              const height = Math.max(1, item.height);
               return (
                 <span
                   key={`${idx}-${item.left}-${item.top}`}
                   data-pdf-text-item="true"
+                  data-word-index={idx}
+                  aria-hidden="true"
                   style={{
                     position: 'absolute',
                     left: `${item.left}px`,
                     top: `${item.top}px`,
-                    width: `${Math.max(1, item.width)}px`,
-                    height: `${Math.max(1, item.height)}px`,
-                    fontSize: `${Math.max(6, item.fontSize)}px`,
+                    width: '2ch',
+                    height: `${height}px`,
+                    fontSize: `${height}px`,
                     lineHeight: 1,
-                    fontFamily: 'Arial, "Segoe UI", sans-serif',
+                    fontFamily: 'monospace',
                     whiteSpace: 'pre',
                     color: 'transparent',
-                    backgroundColor: matched ? 'rgba(250, 204, 21, 0.42)' : 'transparent',
+                    backgroundColor: selected ? 'rgba(70, 120, 242, 0.26)' : matched ? 'rgba(250, 204, 21, 0.42)' : 'transparent',
                     borderRadius: matched ? '2px' : undefined,
                     cursor: 'text',
                     userSelect: 'text',
                     WebkitUserSelect: 'text',
-                    transform: item.angle ? `rotate(${item.angle}rad)` : undefined,
+                    transform: `rotate(${item.angle}rad) scaleX(${item.width / (height * 1.2)})`,
                     transformOrigin: 'top left',
                     overflow: 'visible',
                   }}
                 >
-                  {item.str}
+                  {'\u00a0\u00a0'}
                 </span>
               );
             })}
@@ -225,7 +205,8 @@ export default function PdfPageSlot({
             left: `${selectionPopup.left}px`,
           }}
           className="absolute z-30 shadow-lg rounded-lg"
-          onMouseDown={(e) => e.stopPropagation()}
+          onMouseDown={(e) => { e.preventDefault(); e.stopPropagation(); }}
+          onMouseUp={(e) => e.stopPropagation()}
         >
           {onExplainSelection()}
         </div>

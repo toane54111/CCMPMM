@@ -78,11 +78,12 @@ async function askQuestion(req, res) {
 
 async function explainSelection(req, res) {
   const { docId } = req.params;
-  const { selectedText, pdfPageNumber, level } = req.body;
+  const { selectedText, wordRange, pdfPageNumber, level } = req.body;
   const result = await ragService.explainSelection({
     userId: req.user._id,
     docId,
     selectedText,
+    wordRange,
     pdfPageNumber,
     level,
     user: req.user,

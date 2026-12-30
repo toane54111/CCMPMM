@@ -1,6 +1,7 @@
 const crypto = require('crypto');
 const mongoose = require('mongoose');
 const {
+  User,
   ShelfItem,
   Review,
   SupportTicket,
@@ -10,10 +11,13 @@ const {
 const { AppError } = require('../../shared/utils/apiResponse');
 const { logAudit } = require('../../shared/services/audit.service');
 
+const { canViewMetadata } = require('../m3-digital/m3.service');
+
 const SHELF_BOOK_FIELDS =
   'title authors category coverUrl publishYear totalCopies availableCopies';
 const SHELF_DOC_FIELDS =
-  'title authors category coverUrl publishYear pageCount accessLevel isArchived isRevoked isLatestVersion';
+  'title authors category coverUrl publishYear pageCount accessLevel isArchived isRevoked isLatestVersion ' +
+  'isPrivate uploadedById allowedRoles allowedDepartments availableFrom availableUntil';
 
 function assertObjectId(value, code = 'INVALID_ID', message = 'ID không hợp lệ') {
   if (!mongoose.Types.ObjectId.isValid(String(value || ''))) {
@@ -48,7 +52,11 @@ async function resolveTarget(itemType, targetId) {
   return { itemType, item: doc };
 }
 
-function formatShelfItem(raw) {
+function shelfReader(userId) {
+  return User.findById(userId).select('role department').lean();
+}
+
+function formatShelfItem(raw, reader) {
   const item = raw || {};
   let target = null;
 
@@ -72,7 +80,7 @@ function formatShelfItem(raw) {
   } else if (item.itemType === 'DOCUMENT') {
     const doc = item.digitalDocumentId;
     if (doc && typeof doc === 'object' && doc._id) {
-      const accessible = !doc.isArchived && !doc.isRevoked;
+      const accessible = !doc.isArchived && !doc.isRevoked && canViewMetadata(doc, reader);
       target = {
         id: doc._id,
         type: 'DOCUMENT',
@@ -122,7 +130,7 @@ async function findFormattedShelfItem(userId, itemId) {
     .populate('bookTitleId', SHELF_BOOK_FIELDS)
     .populate('digitalDocumentId', SHELF_DOC_FIELDS)
     .lean();
-  return raw ? formatShelfItem(raw) : null;
+  return raw ? formatShelfItem(raw, await shelfReader(userId)) : null;
 }
 
 function populateShelfQuery(query) {
@@ -140,14 +148,22 @@ async function listShelf(userId) {
     ShelfItem.find({ userId }).sort({ updatedAt: -1, createdAt: -1 })
   ).lean();
 
-  return { items: rawItems.map(formatShelfItem) };
+  const reader = await shelfReader(userId);
+  const items = rawItems.map(item => formatShelfItem(item, reader));
+  const now = Date.now();
+  const changes = rawItems.flatMap(row => {
+    const doc = row.digitalDocumentId;
+    return [doc?.availableFrom, doc?.availableUntil].filter(date => date && +date >= now);
+  });
+  const refreshAfterMs = changes.length ? Math.min(...changes.map(date => +date - now)) + 1 : null;
+  return { items, refreshAfterMs };
 }
 
 async function getShelfItemByTarget(userId, { itemType, targetId }) {
   assertObjectId(targetId, 'INVALID_TARGET_ID', 'ID tài liệu không hợp lệ');
   const targetKey = buildTargetKey(itemType, targetId);
   const raw = await populateShelfQuery(ShelfItem.findOne({ userId, targetKey })).lean();
-  return raw ? formatShelfItem(raw) : null;
+  return raw ? formatShelfItem(raw, await shelfReader(userId)) : null;
 }
 
 async function addToShelf(userId, { itemType, targetId }) {
@@ -617,11 +633,23 @@ async function updateTicketStatus(ticketId, { status, resolutionNote = '' }, act
     );
   }
 
-  if (status !== ticket.status) ticket.status = status;
-  if (resolutionNote) ticket.resolutionNote = String(resolutionNote).trim();
-  ticket.handledById = actor?._id || req?.user?._id || null;
-  ticket.resolvedAt = status === 'RESOLVED' ? ticket.resolvedAt || new Date() : null;
-  await ticket.save();
+  const now = new Date();
+  if (now < ticket.createdAt || now < ticket.updatedAt || now < ticket.resolvedAt) {
+    throw new AppError('Giờ máy chủ sớm hơn lúc tạo hoặc cập nhật yêu cầu. Hãy kiểm tra lại.', 409, 'TICKET_TIME_CONFLICT');
+  }
+  const changed = await SupportTicket.updateOne(
+    { _id: ticket._id, status: ticket.status, updatedAt: ticket.updatedAt },
+    { $set: {
+      status,
+      resolutionNote: resolutionNote ? String(resolutionNote).trim() : ticket.resolutionNote,
+      handledById: actor?._id || req?.user?._id || null,
+      resolvedAt: status === 'RESOLVED' ? ticket.resolvedAt || now : null,
+    } },
+    { runValidators: true }
+  );
+  if (!changed.matchedCount) {
+    throw new AppError('Yêu cầu đã thay đổi. Vui lòng tải lại.', 409, 'TICKET_CHANGED');
+  }
 
   await logAudit({
     actorId: actor?._id || req?.user?._id || null,

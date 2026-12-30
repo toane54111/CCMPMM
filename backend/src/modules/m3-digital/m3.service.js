@@ -9,7 +9,7 @@ const { AppError } = require('../../shared/utils/apiResponse');
 const { decodeUtf8FileName } = require('../../shared/utils/utf8FileName');
 const { getBookAvailabilityMap } = require('../../shared/services/availability.service');
 const { normalizeText } = require('../../shared/services/vectorSearch.service');
-const { inferFacultyFromCategory } = require('../../shared/utils/academicTaxonomy');
+const { buildTaxonomy, resolveFaculty, resolveBookFields, inferFacultyFromCategory } = require('../../shared/utils/academicTaxonomy');
 const { logAudit, listAuditLogs } = require('../../shared/services/audit.service');
 const { renderWatermarkedPage, extractPageTextLayout } = require('./m3.pages.service');
 const {
@@ -203,55 +203,8 @@ function triggerM4IngestionAsync(documentId) {
   }
 }
 
-async function buildDigitalTaxonomy() {
-  const rows = await DigitalDocument.aggregate([
-    { $match: { isLatestVersion: { $ne: false }, isRevoked: { $ne: true }, isPrivate: { $ne: true } } },
-    {
-      $group: {
-        _id: {
-          faculty: { $ifNull: ['$faculty', 'Khoa Công nghệ Thông tin'] },
-          category: '$category',
-        },
-      },
-    },
-  ]);
-
-  const facultySet = new Set();
-  const categorySet = new Set();
-  const taxonomyMap = {};
-
-  for (const r of rows) {
-    const cat = String(r?._id?.category || '').trim();
-    if (!cat) continue;
-    const fac = String(r?._id?.faculty || '').trim() || inferFacultyFromCategory(cat);
-    facultySet.add(fac);
-    categorySet.add(cat);
-    if (!taxonomyMap[fac]) taxonomyMap[fac] = [];
-    if (!taxonomyMap[fac].includes(cat)) taxonomyMap[fac].push(cat);
-  }
-
-  for (const fac of Object.keys(taxonomyMap)) {
-    taxonomyMap[fac].sort((a, b) => a.localeCompare(b, 'vi'));
-  }
-
-  return {
-    faculties: Array.from(facultySet).sort((a, b) => a.localeCompare(b, 'vi')),
-    categories: Array.from(categorySet).sort((a, b) => a.localeCompare(b, 'vi')),
-    taxonomy: taxonomyMap,
-  };
-}
-
 async function listDigitalDocs(query = {}, user = null) {
   const filter = {};
-  if (query.docType) filter.docType = query.docType;
-  if (query.category) filter.category = new RegExp(`^${escapeRegex(query.category)}$`, 'i');
-  if (query.faculty && query.faculty !== 'ALL') {
-    filter.faculty = new RegExp(`^${escapeRegex(query.faculty)}$`, 'i');
-  }
-  if (query.category && query.category !== 'ALL') {
-    filter.category = new RegExp(`^${escapeRegex(query.category)}$`, 'i');
-  }
-  if (query.accessLevel) filter.accessLevel = query.accessLevel;
   if (query.linkedBookTitleId) filter.linkedBookTitleId = query.linkedBookTitleId;
   if (query.language) filter.language = new RegExp(`^${escapeRegex(query.language)}$`, 'i');
 
@@ -290,10 +243,19 @@ async function listDigitalDocs(query = {}, user = null) {
 
   let docs = await DigitalDocument.find(filter)
     .select('-embedding')
-    .sort({ createdAt: -1 })
+    .sort({ createdAt: -1, _id: 1 })
     .lean();
 
+  // Derive choices and results from the same visible documents, including
+  // older uploads whose faculty was never stored.
   docs = docs.filter(doc => canViewMetadata(doc, user));
+  for (const doc of docs) doc.faculty = resolveFaculty(doc);
+  const taxInfo = buildTaxonomy(docs);
+  for (const field of ['faculty', 'category', 'docType', 'accessLevel']) {
+    if (!query[field] || query[field] === 'ALL') continue;
+    const target = query[field].toLowerCase();
+    docs = docs.filter(doc => doc[field]?.toLowerCase() === target);
+  }
   if (query.search) {
     const rawSearch = query.search.trim().toLowerCase();
     const normSearch = normalizeText(query.search);
@@ -313,17 +275,16 @@ async function listDigitalDocs(query = {}, user = null) {
     .map((d) => d.linkedBookTitleId)
     .filter(Boolean);
 
-  const [availabilityMap, linkedBooks, taxInfo] = await Promise.all([
+  const [availabilityMap, linkedBooks] = await Promise.all([
     getBookAvailabilityMap(linkedIds),
     linkedIds.length > 0
       ? BookTitle.find({ _id: { $in: linkedIds } })
           .select('_id title authors isbn faculty category bookType coverUrl defaultShelfLocation totalCopies availableCopies')
           .lean()
       : [],
-    buildDigitalTaxonomy(),
   ]);
 
-  const bookMap = new Map(linkedBooks.map((b) => [String(b._id), b]));
+  const bookMap = new Map(linkedBooks.map(b => [String(b._id), { ...b, ...resolveBookFields(b) }]));
 
   const items = pagedDocs.map((doc) => {
     const linkedId = doc.linkedBookTitleId ? String(doc.linkedBookTitleId) : null;
@@ -359,11 +320,11 @@ async function getDigitalDocById(docId, user = null) {
     const [availMap, book] = await Promise.all([
       getBookAvailabilityMap([doc.linkedBookTitleId]),
       BookTitle.findById(doc.linkedBookTitleId)
-        .select('_id title authors isbn category coverUrl defaultShelfLocation totalCopies availableCopies')
+        .select('_id title authors isbn faculty category bookType coverUrl defaultShelfLocation totalCopies availableCopies')
         .lean(),
     ]);
     availabilitySummary = availMap.get(String(doc.linkedBookTitleId)) || null;
-    linkedBook = book || null;
+    linkedBook = book ? { ...book, ...resolveBookFields(book) } : null;
   }
 
   const isPreviewOnly = !user;
@@ -373,6 +334,7 @@ async function getDigitalDocById(docId, user = null) {
 
   return {
     ...doc,
+    faculty: resolveFaculty(doc),
     linkedBook,
     availabilitySummary,
     accessSummary: {
@@ -450,15 +412,11 @@ async function createDigitalDoc({ file, body, user, req = null }) {
         ? undefined
         : Number(validated.publishYear);
 
-    const resolvedFaculty =
-      String(validated.faculty || '').trim() ||
-      inferFacultyFromCategory(validated.category, validated.title);
-
     const created = await DigitalDocument.create({
       title: validated.title,
       authors,
       docType: validated.docType,
-      faculty: resolvedFaculty,
+      faculty: resolveFaculty(validated),
       category: validated.category,
       publishYear,
       description: validated.description || '',
@@ -892,20 +850,52 @@ async function getPageImagePayload(docId, pageNumberRaw, { user = null, isPrevie
   };
 }
 
-async function getPageTextPayload(docId, pageNumberRaw, { user = null, isPreviewQuery = false } = {}) {
+// Only send positions to the reader. Resolve both citation highlighting and
+// selection text here, after checking access to this specific page.
+function findQuoteRange(items, quote) {
+  const target = normalizeText(quote).split(' ').filter(Boolean);
+  if (!target.length) return null;
+  const words = items.flatMap(({ str }, index) =>
+    normalizeText(str).split(' ').filter(Boolean).map(word => ({ word, index })));
+  for (let i = 0; i <= words.length - target.length; i++) {
+    // A length-capped citation may end partway through its last word.
+    if (target.every((word, j) => word === words[i + j].word ||
+        (j > 0 && j === target.length - 1 && words[i + j].word.startsWith(word)))) {
+      return { start: words[i].index, end: words[i + target.length - 1].index };
+    }
+  }
+  return null;
+}
+
+async function getPageTextPayload(docId, pageNumberRaw, { user = null, isPreviewQuery = false, quote = '' } = {}) {
   const { doc, pageNumber, isPreviewOnly, previewLimit } = await resolvePageAccess(
     docId,
     pageNumberRaw,
     { user, isPreviewQuery }
   );
-  const layout = await extractPageTextLayout({ doc, pageNumber });
+  const { items, baseWidth, baseHeight } = await extractPageTextLayout({ doc, pageNumber });
   return {
-    ...layout,
+    baseWidth, baseHeight,
+    items: items.map(({ left, top, width, height, angle }) => ({ left, top, width, height, angle })),
+    highlight: quote ? findQuoteRange(items, quote) : null,
     docId: String(doc._id),
     pageNumber,
     isPreviewOnly,
     previewLimit,
   };
+}
+
+async function resolveSelectedWords(doc, pageNumber, { start, end }) {
+  const { items } = await extractPageTextLayout({ doc, pageNumber });
+  if (!Number.isInteger(start) || !Number.isInteger(end) ||
+      start < 0 || end < start || end >= items.length || end - start >= 80) {
+    throw new AppError('Hãy chọn tối đa 80 từ trong cùng một trang.', 400, 'INVALID_SELECTION_RANGE');
+  }
+  const text = items.slice(start, end + 1).map(item => item.str).join(' ');
+  if (text.length < 2 || text.length > 500) {
+    throw new AppError('Đoạn được chọn cần có từ 2 đến 500 ký tự.', 400, 'INVALID_SELECTION_LENGTH');
+  }
+  return text;
 }
 
 async function recordDocumentView(docId) {
@@ -991,6 +981,7 @@ async function getBookTitleOptions() {
 
 module.exports = {
   enforceDocumentAccess,
+  canViewMetadata,
   listDigitalDocs,
   getDigitalDocById,
   createDigitalDoc,
@@ -1000,6 +991,7 @@ module.exports = {
   getDocumentAccessLogs,
   getPageImagePayload,
   getPageTextPayload,
+  resolveSelectedWords,
   recordDocumentView,
   getReadingProgress,
   upsertReadingProgress,

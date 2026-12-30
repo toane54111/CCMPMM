@@ -1,12 +1,12 @@
 SMARTLIB AI    /    HƯỚNG DẪN TẬP DEMO
-Bản cập nhật kiểm tra thời điểm mượn   ·   55 cảnh   ·   30 phút   ·   Một lượt tập ngắn 10 phút
+64 câu phản biện và 12 mục thử lịch   ·   55 cảnh   ·   30 phút   ·   Một lượt tập ngắn 10 phút
 
 MUỐN GEMINI DỰNG VIDEO
 1. Giải nén gói. Đính kèm tệp 01-Dan-vao-Gemini.txt hoặc dán toàn bộ nội dung. Yêu cầu dựng phim đã ở đầu tệp. Tệp 02-Loi-thoai.srt là phụ đề dự kiến cho cả phim. Khi hình thực tế nhanh chậm khác, cần khớp lại mốc.
 Khi dựng C07 (12:39–13:15), gửi kèm bốn ảnh PNG trong Anh-C07. Ảnh 1 và 3 thuộc phiếu trả, 2 và 4 thuộc phiếu gia hạn. Đây là ảnh SmartLib chạy trên dữ liệu và thời gian giả lập.
 2. Khi Gemini chỉ nhận được đoạn ngắn, gửi từng tệp A đến G trong thư mục Tung-chuong. Có thể dùng nút Chép cảnh cho Gemini trên trang số 03 để tách nhỏ hơn nữa. Trong mỗi phần, mốc ghi theo phim gốc, bắt đầu phần xuất từ giây 0. Giữ đúng mã sách và người dùng từ phần trước.
 3. Cho Gemini dùng đoạn quay hoặc ảnh của ứng dụng đã che thông tin, nếu có. Trợ lý ở ngoài máy không tự đọc được dự án qua đường dẫn localhost. Khi chỉ có chữ, yêu cầu bản minh họa để tập lời, tránh dựa vào hình do mô hình tự vẽ để nhớ nút. Gói này chưa có video đã xuất.
-4. Dùng riêng tệp 05-Tap-phan-bien.txt nếu muốn Gemini đóng vai thầy hỏi hoặc làm phần bổ sung. Không cần gửi mã nguồn, tệp 04, khóa, cấu hình, dữ liệu thư viện hay cả kho dự án cho Gemini.
+4. Dùng riêng tệp 05-Tap-phan-bien.txt nếu muốn Gemini đóng vai thầy hỏi hoặc làm phần bổ sung. Chín ảnh giao diện mới nằm trong Anh-ngoai-le. Không cần gửi mã nguồn, tệp 04, tệp 06, khóa, cấu hình, dữ liệu thư viện hay cả kho dự án cho Gemini.
 
 MUỐN TẬP NGAY TRÊN MÁY
 Mở 03-Tap-demo.html bằng Chrome hoặc Edge. Nội dung đã nhúng trong trang, dùng được khi không có mạng. Chọn Trước buổi demo, sau đó Tập 10 phút. Mũi tên trái phải để chuyển mục. Phím R để rút câu hỏi, Enter để xem gợi ý. Nút Tiếp tục đưa bạn về đúng cảnh. Đồng hồ chỉ đo thời gian trình bày. Gợi ý 10 phút là một lượt độc lập, không làm liên tiếp cả hai luồng trên cùng phiếu.
@@ -19,12 +19,17 @@ Mở 03-Tap-demo.html bằng Chrome hoặc Edge. Nội dung đã nhúng trong tr
 23:57–27:27   F   Thử nguồn sai, bản scan, bản cũ và quyền đọc
 27:27–30:00   G   Quản trị, số liệu và kết thúc
 
+TRƯỚC KHI QUAY
+Kiểm tra 0001 và 0002 sau khi khởi động. Nếu đã chuyển mất sau 30 ngày trễ, dùng bản tập có đủ hai phiếu đang mượn hoặc mô tả chính xác tồn kho hiện tại. Không đổi giờ Windows. Ảnh và kết quả thử đã có sẵn trên trang ôn.
+
 CÂU DỄ BỊ HỎI NHẤT
 Nếu thầy nói “lùi lịch”, hỏi lại một câu ngắn “Dạ thầy muốn em thay ngày mượn ban đầu hay lùi giờ sau khi đã tạo phiếu ạ?”.
 • Thay lịch nghỉ trước khi mượn trên giao diện thì làm C02. Hạn qua ngày nghỉ phải dời sang ngày mở tiếp theo.
 • Đổi ngày giao dịch giả lập thì mở Thử lịch. Mục 1 và 2 minh họa hai thời điểm mượn khác nhau. Mục 5 cho thấy trả và gia hạn đều bị chặn khi giờ máy chủ sớm hơn lúc mượn. Xem bốn ảnh trong Anh-C07 để so trước và sau khi khôi phục giờ. Mục 6 cho thấy hệ thống cho lập phiếu ngày nghỉ. Không đổi ngày giờ thật của laptop.
 • Nếu chỉ cần xem kết quả thì đã có trong trang số 03 và cuối tệp 01. Muốn chạy lại phép thử, dùng thư mục On-tap-SmartLib trong demo của dự án đã cài thư viện backend, cần MongoDB cục bộ đang chạy trên 127.0.0.1 cổng 27017. Từ thư mục dự án, chạy
   node demo/On-tap-SmartLib/04-thu-lich.cjs
+  node demo/On-tap-SmartLib/06-thu-ngoai-le.cjs
+  Tệp 04 kiểm tra sáu nhóm cũ. Tệp 06 kiểm tra thêm 14 tình huống của báo cáo 18, bao gồm trường hợp hai thao tác diễn ra cùng lúc. Khi thành công, cuối bài hiện “Đạt 14/14 phép thử”. Đọc mục 7–12 trong Thử lịch hoặc câu 53–64 trong tệp 05 nếu không cần chạy lại.
   Bài gọi nghiệp vụ trực tiếp, chỉ giả lập thời gian trong tiến trình này, tạo cơ sở dữ liệu ngẫu nhiên và dọn khi hoàn tất. Không mở cổng web, không đổi giờ hệ điều hành. Đợi dòng đã dọn. Nếu tắt ngang, dữ liệu thử có thể vẫn còn. Bài thử kiểm tra dữ liệu trước và sau. Nếu một thao tác sai vẫn được chấp nhận, bài sẽ dừng và báo lỗi.
 
 DỮ LIỆU ĐI KÈM TRONG MAU

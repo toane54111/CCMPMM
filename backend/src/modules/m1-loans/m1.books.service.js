@@ -12,7 +12,7 @@ const { AppError } = require('../../shared/utils/apiResponse');
 const { formatShelfLocation } = require('../../shared/services/availability.service');
 const { embedText, generateStructuredJson } = require('../../shared/services/aiProvider.service');
 const { normalizeText, tokenize, hybridRankItems } = require('../../shared/services/vectorSearch.service');
-const { inferFacultyFromCategory, inferBookTypeFromTitle, VALID_BOOK_TYPES } = require('../../shared/utils/academicTaxonomy');
+const { buildTaxonomy, resolveBookFields, VALID_BOOK_TYPES } = require('../../shared/utils/academicTaxonomy');
 const { getPolicy } = require('../../shared/utils/datePolicy');
 const { loanTimeError, syncBookTitleCounts } = require('./m1.helpers');
 
@@ -56,40 +56,24 @@ function resolveBookSort(sort = 'popular') {
   }
 }
 
-async function buildBookTaxonomy() {
-  const rows = await BookTitle.aggregate([
-    {
-      $group: {
-        _id: {
-          faculty: { $ifNull: ['$faculty', 'Khoa Công nghệ Thông tin'] },
-          category: '$category',
-        },
-      },
-    },
+async function loadBookTaxonomy() {
+  // Current titles need only a distinct (faculty, category) pair. For old data
+  // resolve missing fields once, before counting and paginating the results.
+  const [groups, legacy] = await Promise.all([
+    BookTitle.aggregate([
+      { $match: { faculty: /\S/ } },
+      { $group: { _id: { faculty: '$faculty', category: '$category' } } },
+    ]),
+    BookTitle.find({ $or: [
+      { faculty: { $in: [null, '', /^\s|\s$/] } },
+      { bookType: { $nin: [...VALID_BOOK_TYPES] } },
+    ] })
+      .select('title category faculty bookType').lean(),
   ]);
-
-  const facultySet = new Set();
-  const categorySet = new Set();
-  const taxonomyMap = {};
-
-  for (const r of rows) {
-    const cat = String(r?._id?.category || '').trim();
-    if (!cat) continue;
-    const fac = String(r?._id?.faculty || '').trim() || inferFacultyFromCategory(cat);
-    facultySet.add(fac);
-    categorySet.add(cat);
-    if (!taxonomyMap[fac]) taxonomyMap[fac] = [];
-    if (!taxonomyMap[fac].includes(cat)) taxonomyMap[fac].push(cat);
-  }
-
-  for (const fac of Object.keys(taxonomyMap)) {
-    taxonomyMap[fac].sort((a, b) => a.localeCompare(b, 'vi'));
-  }
-
+  const resolved = legacy.map(book => ({ ...book, ...resolveBookFields(book) }));
   return {
-    faculties: Array.from(facultySet).sort((a, b) => a.localeCompare(b, 'vi')),
-    categories: Array.from(categorySet).sort((a, b) => a.localeCompare(b, 'vi')),
-    taxonomy: taxonomyMap,
+    taxInfo: buildTaxonomy([...groups.map(group => group._id), ...resolved]),
+    legacy: resolved,
   };
 }
 
@@ -106,15 +90,25 @@ async function listBooks(query = {}, currentUser = null) {
     limit = 24,
   } = query;
 
+  const { taxInfo, legacy } = await loadBookTaxonomy();
   const filter = {};
+  function matchField(field, value) {
+    const ids = legacy.filter(book => book[field] === value).map(book => book._id);
+    if (ids.length) {
+      filter.$and ??= [];
+      filter.$and.push({ $or: [{ [field]: value }, { _id: { $in: ids } }] });
+    } else {
+      filter[field] = value;
+    }
+  }
   if (faculty && faculty !== 'ALL') {
-    filter.faculty = faculty;
+    matchField('faculty', String(faculty).trim());
   }
   if (category && category !== 'ALL') {
     filter.category = category;
   }
   if (bookType && bookType !== 'ALL' && VALID_BOOK_TYPES.has(String(bookType).toUpperCase())) {
-    filter.bookType = String(bookType).toUpperCase();
+    matchField('bookType', String(bookType).toUpperCase());
   }
   if (String(availableOnly).toLowerCase() === 'true') {
     filter.availableCopies = { $gt: 0 };
@@ -152,15 +146,17 @@ async function listBooks(query = {}, currentUser = null) {
       { keywords: regex },
       { description: regex },
     ];
+    const ids = legacy.filter(book => regex.test(book.faculty)).map(book => book._id);
+    if (ids.length) filter.$or.push({ _id: { $in: ids } });
   }
 
   const pageNum = Math.max(1, Number(page) || 1);
   const limitNum = Math.min(100, Math.max(1, Number(limit) || 24));
   const skip = (pageNum - 1) * limitNum;
 
-  const sortSpec = resolveBookSort(sort);
+  const sortSpec = { ...resolveBookSort(sort), _id: 1 };
 
-  const [rawBooks, total, taxInfo] = await Promise.all([
+  const [rawBooks, total] = await Promise.all([
     BookTitle.find(filter)
       .select('-embedding')
       .sort(sortSpec)
@@ -168,13 +164,12 @@ async function listBooks(query = {}, currentUser = null) {
       .limit(limitNum)
       .lean(),
     BookTitle.countDocuments(filter),
-    buildBookTaxonomy(),
   ]);
 
   let items = rawBooks;
 
   // Fallback accent-insensitive match if regex missed Vietnamese diacriticless queries
-  if (trimmedSearch && items.length === 0) {
+  if (trimmedSearch && total === 0) {
     const normQ = normalizeText(trimmedSearch);
     if (normQ) {
       const baseFilter = { ...filter };
@@ -187,7 +182,7 @@ async function listBooks(query = {}, currentUser = null) {
 
       const matched = allCandidates.filter((b) => {
         const haystack = normalizeText(
-          `${b.title} ${(b.authors || []).join(' ')} ${b.isbn || ''} ${b.faculty || ''} ${b.category || ''} ${(b.keywords || []).join(' ')}`
+          `${b.title} ${(b.authors || []).join(' ')} ${b.isbn || ''} ${resolveBookFields(b).faculty} ${b.category || ''} ${(b.keywords || []).join(' ')}`
         );
         return haystack.includes(normQ);
       });
@@ -276,6 +271,7 @@ async function attachBookMeta(books = [], user = null) {
     const missingFields = computeMissingFields(b);
     return {
       ...b,
+      ...resolveBookFields(b),
       shelfLocationLabel: formatShelfLocation(b.defaultShelfLocation),
       linkedDigitalDocument: linkedDoc,
       earliestReturnDate: loanMap.get(key) || null,
@@ -330,6 +326,7 @@ async function getBookDetail(bookId, currentUser = null) {
   return {
     book: {
       ...book,
+      ...resolveBookFields(book),
       shelfLocationLabel: formatShelfLocation(book.defaultShelfLocation),
     },
     copies: copiesWithShelf,
@@ -340,19 +337,7 @@ async function getBookDetail(bookId, currentUser = null) {
 }
 
 async function createBook(payload) {
-  const cleanFaculty =
-    String(payload.faculty || '').trim() ||
-    inferFacultyFromCategory(payload.category, payload.title);
-  const rawType = String(payload.bookType || '').trim().toUpperCase();
-  const cleanBookType = VALID_BOOK_TYPES.has(rawType)
-    ? rawType
-    : inferBookTypeFromTitle(payload.title, 'TEXTBOOK');
-
-  const finalPayload = {
-    ...payload,
-    faculty: cleanFaculty,
-    bookType: cleanBookType,
-  };
+  const finalPayload = { ...payload, ...resolveBookFields(payload) };
 
   const embeddingText = buildBookEmbeddingInput(finalPayload);
   const embedding = embeddingText ? await embedText(embeddingText) : [];

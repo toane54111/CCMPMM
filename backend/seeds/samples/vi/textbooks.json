@@ -1,0 +1,382 @@
+[
+  {
+    "key": "os-architecture-standard.pdf",
+    "title": "Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn",
+    "authors": [
+      "PGS.TS. Nguyễn Văn An",
+      "TS. Trần Minh Khoa"
+    ],
+    "docType": "TEXTBOOK",
+    "category": "Công nghệ Thông tin",
+    "publishYear": 2025,
+    "accessLevel": "STREAM_ONLY",
+    "previewPageLimit": 10,
+    "keywords": [
+      "Hệ điều hành",
+      "Operating Systems",
+      "CPU Scheduling",
+      "Deadlock",
+      "Two-Phase Locking",
+      "Virtual Memory"
+    ],
+    "description": "Giáo trình chuẩn về Kiến trúc Hệ điều hành hiện đại: Quản lý tiến trình, Lập lịch CPU, Đồng bộ hóa, Deadlock, Two-Phase Locking (2PL) và Bộ nhớ ảo.",
+    "linkedBookIsbn": "9786040001016",
+    "shortTitle": "Hệ điều hành và kiến trúc máy tính",
+    "pages": [
+      {
+        "heading": "Hệ điều hành và kiến trúc máy tính",
+        "subheading": "Tài liệu chuẩn của Khoa Công nghệ Thông tin (2025)",
+        "paragraphs": [
+          "Tác giả gồm PGS.TS. Nguyễn Văn An và TS. Trần Minh Khoa.",
+          "Nhà xuất bản Đại học Quốc gia. Mã ISBN 9786040001016.",
+          "Giáo trình dành cho sinh viên đại học và học viên cao học ngành Công nghệ thông tin và Kỹ thuật phần mềm."
+        ],
+        "footerLabel": "i"
+      },
+      {
+        "heading": "Lời cảm ơn",
+        "paragraphs": [
+          "Nhóm tác giả xin trân trọng cảm ơn Hội đồng Khoa học Khoa Công nghệ Thông tin đã đóng góp nhiều ý kiến quý báu để hoàn thiện giáo trình này.",
+          "Chúng tôi cũng cảm ơn các thầy cô giảng dạy môn Hệ điều hành và Kiến trúc máy tính đã thử nghiệm bộ bài tập và các tình huống thực tế."
+        ],
+        "footerLabel": "ii"
+      },
+      {
+        "heading": "Tóm tắt nội dung",
+        "paragraphs": [
+          "Giáo trình trình bày các nguyên lý cốt lõi của hệ điều hành hiện đại. Chương đầu giới thiệu tiến trình, luồng và các thuật toán lập lịch CPU.",
+          "Chương tiếp theo trình bày bài toán đồng bộ hóa, cách phòng tránh bế tắc (Deadlock) và giao thức khóa hai pha (Two-Phase Locking, 2PL). Chương cuối tập trung vào quản lý bộ nhớ ảo.",
+          "Các trang đầu dùng chữ số La Mã (i đến vi). Nội dung chính bắt đầu từ trang in số 1, tương ứng với trang PDF thứ 7."
+        ],
+        "footerLabel": "iii"
+      },
+      {
+        "heading": "Mục lục",
+        "paragraphs": [
+          "Lời cảm ơn ........................................................ ii",
+          "Tóm tắt nội dung ............................................. iii",
+          "Chương 1. Quản lý tiến trình và lập lịch CPU ........ 1",
+          "Chương 2. Đồng bộ hóa, Deadlock và 2PL ............ 3",
+          "Chương 3. Bộ nhớ ảo và thay thế trang ............... 5"
+        ],
+        "footerLabel": "iv"
+      },
+      {
+        "heading": "Danh mục hình và bảng",
+        "paragraphs": [
+          "Hình 1.1. Vòng đời của tiến trình qua các trạng thái New, Ready, Running, Waiting và Terminated.",
+          "Hình 2.1. Đồ thị cấp phát tài nguyên (Resource Allocation Graph) dùng để phát hiện chu trình khi phân tích bế tắc.",
+          "Hình 2.2. Hai pha mở rộng (Growing) và thu hẹp (Shrinking) của giao thức khóa hai pha (2PL).",
+          "Hình 3.1. Cách ánh xạ địa chỉ ảo qua bảng trang (Page Table) và bộ nhớ đệm TLB."
+        ],
+        "footerLabel": "v"
+      },
+      {
+        "heading": "Ký hiệu và thuật ngữ",
+        "paragraphs": [
+          "PCB (Process Control Block) là khối kiểm soát tiến trình.",
+          "CPU Burst và I/O Burst lần lượt chỉ khoảng thời gian tính toán và khoảng thời gian thực hiện thao tác vào/ra.",
+          "2PL (Two-Phase Locking) là giao thức khóa hai pha đảm bảo tính tuần tự hóa xung đột (Conflict Serializability).",
+          "TLB (Translation Lookaside Buffer) là bộ nhớ đệm giúp tăng tốc quá trình dịch địa chỉ."
+        ],
+        "footerLabel": "vi"
+      },
+      {
+        "heading": "Chương 1. Quản lý tiến trình và lập lịch CPU",
+        "subheading": "1.1  Tiến trình, luồng và Process Control Block (PCB)",
+        "paragraphs": [
+          "Một tiến trình (Process) là một chương trình đang được thực thi trong hệ điều hành. Mỗi tiến trình có một khối PCB lưu trạng thái, bộ đếm chương trình (Program Counter), các thanh ghi CPU và thông tin quản lý bộ nhớ.",
+          "Luồng (Thread) là đơn vị thực thi cơ bản bên trong tiến trình. Các luồng cùng tiến trình chia sẻ không gian địa chỉ chứa mã lệnh và dữ liệu. Mỗi luồng có ngăn xếp (Stack) và thanh ghi riêng.",
+          "Khi chuyển ngữ cảnh (Context Switch) giữa các tiến trình, hệ điều hành lưu trạng thái của tiến trình hiện tại vào PCB rồi nạp trạng thái từ PCB của tiến trình kế tiếp. Hai thao tác này làm phát sinh chi phí thời gian (overhead)."
+        ],
+        "footerLabel": "1"
+      },
+      {
+        "heading": "1.2  Các thuật toán lập lịch CPU",
+        "paragraphs": [
+          "First-Come First-Served (FCFS) cấp CPU cho tiến trình vào hàng đợi Ready trước. Nếu một tiến trình dài chạy trước nhiều tiến trình ngắn, các tiến trình ngắn phải chờ lâu. Đây là hiệu ứng đoàn tàu (Convoy Effect).",
+          "Shortest Job First (SJF) ưu tiên tiến trình có thời gian CPU burst tiếp theo ngắn nhất, giúp giảm thời gian chờ trung bình (Average Waiting Time).",
+          "Round-Robin (RR) cấp cho mỗi tiến trình một khoảng thời gian sử dụng CPU cố định gọi là time quantum q, thường từ 10 đến 100 ms. Khi hết quantum mà tiến trình chưa hoàn tất, hệ thống ngắt tiến trình và đưa nó về cuối hàng đợi Ready để đảm bảo tính công bằng.",
+          "Multilevel Feedback Queue (MLFQ) cho phép tiến trình di chuyển giữa các hàng đợi có mức ưu tiên khác nhau dựa trên cách tiến trình sử dụng CPU và I/O."
+        ],
+        "footerLabel": "2"
+      },
+      {
+        "heading": "Chương 2. Đồng bộ hóa, Deadlock và Two-Phase Locking",
+        "subheading": "2.1  Giao thức khóa hai pha (2PL) trong đồng bộ giao dịch",
+        "paragraphs": [
+          "Two-Phase Locking (2PL) là giao thức kiểm soát đồng thời giúp đảm bảo tính tuần tự hóa xung đột (Conflict Serializability) khi nhiều giao dịch cùng truy cập tài nguyên dùng chung.",
+          "Giao thức chia vòng đời giữ khóa của một giao dịch thành hai pha tách biệt.",
+          "1. Pha mở rộng (Growing Phase). Giao dịch được phép xin thêm khóa chia sẻ (Shared Lock) hoặc khóa độc quyền (Exclusive Lock), nhưng không được phép giải phóng bất kỳ khóa nào.",
+          "2. Pha thu hẹp (Shrinking Phase). Giao dịch chỉ được phép giải phóng khóa và không được xin thêm khóa mới. Thời điểm giao dịch nhận khóa cuối cùng được gọi là điểm khóa (Lock Point).",
+          "Biến thể Strict 2PL giữ tất cả khóa độc quyền cho đến khi giao dịch hoàn tất (Commit) hoặc hủy bỏ (Abort) để ngăn đọc dữ liệu bẩn (Dirty Read) và hoàn tác dây chuyền (Cascading Rollback)."
+        ],
+        "footerLabel": "3"
+      },
+      {
+        "heading": "2.2  Bốn điều kiện Coffman và cách phòng tránh bế tắc",
+        "paragraphs": [
+          "Bế tắc (Deadlock) xảy ra khi các tiến trình chờ nhau vô thời hạn. Mỗi tiến trình giữ một tài nguyên và chờ tài nguyên khác do một tiến trình trong cùng nhóm nắm giữ.",
+          "Bốn điều kiện Coffman phải cùng tồn tại để xảy ra bế tắc gồm (1) Mutual Exclusion (loại trừ lẫn nhau), (2) Hold and Wait (giữ và chờ), (3) No Preemption (không thu hồi cưỡng chế) và (4) Circular Wait (chờ vòng tròn).",
+          "Thuật toán Banker (Banker’s Algorithm) của Dijkstra kiểm tra trạng thái an toàn (Safe State) trước khi cấp phát tài nguyên để tránh bế tắc. Hệ thống cũng có thể phát hiện chu trình trên đồ thị chờ (Wait-For Graph) và xử lý bằng cách thu hồi khóa."
+        ],
+        "footerLabel": "4"
+      },
+      {
+        "heading": "Chương 3. Quản lý bộ nhớ ảo và thay thế trang",
+        "subheading": "3.1  Phân trang và nạp trang theo yêu cầu",
+        "paragraphs": [
+          "Bộ nhớ ảo (Virtual Memory) tách không gian địa chỉ logic mà lập trình viên nhìn thấy khỏi bộ nhớ vật lý RAM, cho phép chạy các chương trình lớn hơn dung lượng RAM.",
+          "Cơ chế nạp trang theo yêu cầu (Demand Paging) chỉ nạp một trang (Page) vào khung trang (Frame) trong RAM khi chương trình thực sự truy cập trang đó. Nếu trang chưa có trong RAM, bộ quản lý bộ nhớ (MMU) phát sinh lỗi trang (Page Fault) để hệ điều hành đọc trang từ đĩa vào RAM.",
+          "Bộ nhớ đệm TLB (Translation Lookaside Buffer) là bộ nhớ đệm phần cứng tốc độ cao giúp giảm thời gian dịch địa chỉ ảo sang địa chỉ vật lý."
+        ],
+        "footerLabel": "5"
+      },
+      {
+        "heading": "3.2  Thay thế trang và hiện tượng Thrashing",
+        "paragraphs": [
+          "Khi xảy ra lỗi trang (Page Fault) mà RAM không còn khung trang trống, hệ điều hành phải chọn một khung trang để thay thế (Victim Frame).",
+          "FIFO (First-In First-Out) thay trang được nạp vào từ lâu nhất. Thuật toán có thể gặp nghịch lý Belady (Belady Anomaly), tức là khi tăng số khung trang, số lỗi trang lại tăng.",
+          "LRU (Least Recently Used) thay trang đã lâu nhất chưa được sử dụng. Nhờ nguyên lý cục bộ thời gian (Temporal Locality), LRU có thể xấp xỉ thuật toán tối ưu Optimal (OPT).",
+          "Thrashing xảy ra khi hệ thống dành quá nhiều thời gian để hoán đổi trang giữa RAM và đĩa thay vì thực thi lệnh CPU. Hiệu năng vì thế giảm mạnh. Mô hình Working Set giúp xác định số khung trang tối thiểu cần cấp cho mỗi tiến trình."
+        ],
+        "footerLabel": "6"
+      }
+    ]
+  },
+  {
+    "key": "modern-software-engineering.pdf",
+    "title": "Giáo trình Công nghệ Phần mềm Mới & Kiến trúc Microservices",
+    "authors": [
+      "PGS.TS. Lê Hoàng Nam",
+      "ThS. Phạm Quốc Bảo"
+    ],
+    "docType": "TEXTBOOK",
+    "category": "Kỹ thuật Phần mềm",
+    "publishYear": 2025,
+    "accessLevel": "STREAM_ONLY",
+    "previewPageLimit": 10,
+    "keywords": [
+      "Công nghệ phần mềm",
+      "Agile",
+      "Scrum",
+      "Microservices",
+      "Clean Architecture",
+      "CI/CD",
+      "Design Patterns"
+    ],
+    "description": "Giáo trình Công nghệ Phần mềm hiện đại: Quy trình Agile/Scrum, Clean Architecture, Domain-Driven Design, Microservices và Kiểm thử tự động.",
+    "linkedBookIsbn": "9786040002020",
+    "shortTitle": "Công nghệ phần mềm mới",
+    "pages": [
+      {
+        "heading": "Chương 1. Phát triển phần mềm với Agile và Scrum",
+        "paragraphs": [
+          "Agile đặt trọng tâm vào việc thích ứng nhanh khi yêu cầu thay đổi và chuyển giao sản phẩm theo từng phần nhỏ có giá trị. Trong Scrum, nhóm tổ chức công việc theo các Sprint ngắn, thường kéo dài từ 1 đến 4 tuần.",
+          "Product Owner quản lý Product Backlog và sắp xếp thứ tự ưu tiên của các yêu cầu.",
+          "Scrum Master hỗ trợ nhóm tháo gỡ trở ngại và thực hiện đúng quy trình Scrum.",
+          "Nhóm phát triển (Development Team) tự tổ chức công việc để thực hiện Sprint Backlog và đạt mục tiêu của Sprint."
+        ],
+        "footerLabel": "1"
+      },
+      {
+        "heading": "1.2  User Story, Definition of Done và Velocity",
+        "paragraphs": [
+          "Một User Story mô tả nhu cầu từ góc nhìn người dùng. Mẫu thường dùng là “Là [vai trò], tôi muốn [tính năng] để [đạt được giá trị]”. Mỗi câu chuyện cần có các tiêu chí chấp nhận (Acceptance Criteria) rõ ràng.",
+          "Definition of Done (DoD) xác định khi nào nhóm có thể coi công việc là hoàn tất. Ví dụ, mã nguồn đã qua đánh giá, các kiểm thử đơn vị và kiểm thử tích hợp đều đạt, đồng thời không còn lỗi nghiêm trọng trước khi tích hợp.",
+          "Velocity phản ánh lượng công việc nhóm hoàn thành trong một Sprint. Nhóm chỉ tính những công việc đạt Definition of Done."
+        ],
+        "footerLabel": "2"
+      },
+      {
+        "heading": "Chương 2. Clean Architecture và nguyên lý SOLID",
+        "paragraphs": [
+          "Năm nguyên lý SOLID gồm Single Responsibility (SRP), Open/Closed (OCP), Liskov Substitution (LSP), Interface Segregation (ISP) và Dependency Inversion (DIP).",
+          "Clean Architecture tổ chức hệ thống thành các vòng đồng tâm. Các thực thể (Entities) nằm ở trung tâm. Lớp Use Cases mô tả các quy tắc nghiệp vụ của ứng dụng (Application Business Rules).",
+          "Các bộ chuyển đổi giao diện (Interface Adapters) kết nối phần nghiệp vụ với bên ngoài. Các framework và trình điều khiển (Frameworks/Drivers) nằm ở vòng ngoài cùng."
+        ],
+        "footerLabel": "3"
+      },
+      {
+        "heading": "2.2  Domain-Driven Design và Bounded Context",
+        "paragraphs": [
+          "Trong thiết kế hướng miền (Domain-Driven Design, DDD), Bounded Context xác định phạm vi mà một mô hình nghiệp vụ và các thuật ngữ của nó có ý nghĩa nhất quán.",
+          "Chẳng hạn, phân hệ quản lý mượn trả theo dõi từng bản sách giấy, còn kho tài liệu số quản lý phiên bản của từng tệp PDF. Tách hai ngữ cảnh giúp tránh xung đột về ý nghĩa của từ “bản”.",
+          "Các phân hệ giao tiếp qua hợp đồng dịch vụ rõ ràng hoặc sự kiện miền (Domain Events) để giảm sự phụ thuộc chặt chẽ (Tight Coupling)."
+        ],
+        "footerLabel": "4"
+      },
+      {
+        "heading": "Chương 3. Microservices, API Gateway và CI/CD",
+        "paragraphs": [
+          "Kiến trúc Microservices chia ứng dụng thành các dịch vụ nhỏ có thể triển khai độc lập. Theo mô hình Database per Service, mỗi dịch vụ sở hữu và quản lý cơ sở dữ liệu riêng.",
+          "API Gateway là điểm vào chung của hệ thống. Thành phần này xử lý xác thực JWT, giới hạn tần suất truy cập (Rate Limiting) và định tuyến yêu cầu đến dịch vụ phù hợp.",
+          "Quy trình CI/CD giúp nhóm tự động hóa việc tích hợp, kiểm thử và chuyển giao các thay đổi của từng dịch vụ."
+        ],
+        "footerLabel": "5"
+      },
+      {
+        "heading": "3.2  Kiểm thử tự động và quan sát hệ thống",
+        "paragraphs": [
+          "Kim tự tháp kiểm thử (Testing Pyramid) ưu tiên nhiều kiểm thử đơn vị (Unit Test) chạy nhanh ở đáy, các kiểm thử tích hợp (Integration Test) ở giữa và một số kiểm thử toàn trình (End-to-End Test) ở đỉnh.",
+          "Khả năng quan sát hệ thống (Observability) dựa trên ba trụ cột. Nhật ký có cấu trúc (Structured Logging) ghi nhận sự kiện. Các chỉ số (Metrics) có thể được thu thập và hiển thị bằng Prometheus và Grafana.",
+          "Truy vết phân tán (Distributed Tracing) giúp theo dõi đường đi của một yêu cầu qua nhiều dịch vụ, chẳng hạn bằng OpenTelemetry."
+        ],
+        "footerLabel": "6"
+      }
+    ]
+  },
+  {
+    "key": "distributed-databases.pdf",
+    "title": "Cơ sở Dữ liệu Phân tán & Giao dịch ACID",
+    "authors": [
+      "TS. Đặng Minh Tuấn"
+    ],
+    "docType": "TEXTBOOK",
+    "category": "Cơ sở Dữ liệu",
+    "publishYear": 2024,
+    "accessLevel": "PUBLIC_PREVIEW",
+    "previewPageLimit": 4,
+    "keywords": [
+      "Cơ sở dữ liệu",
+      "Distributed Database",
+      "ACID",
+      "CAP Theorem",
+      "Replication",
+      "Sharding",
+      "MongoDB"
+    ],
+    "description": "Tài liệu chuyên sâu về Cơ sở dữ liệu phân tán: Định lý CAP, Phân mảnh Sharding, Nhân bản Replica Set, Giao dịch ACID và Tối ưu truy vấn.",
+    "linkedBookIsbn": "9786040003034",
+    "shortTitle": "Cơ sở dữ liệu phân tán",
+    "pages": [
+      {
+        "heading": "Chương 1. Cơ sở dữ liệu phân tán và định lý CAP",
+        "paragraphs": [
+          "Cơ sở dữ liệu phân tán lưu trữ dữ liệu trên nhiều nút mạng (nodes) nhằm tăng khả năng chịu lỗi (Fault Tolerance) và mở rộng theo chiều ngang (Horizontal Scaling).",
+          "Theo định lý CAP của Brewer, khi mạng bị phân vùng, hệ thống không thể đồng thời bảo đảm tính nhất quán mạnh (Consistency, C) và tính sẵn sàng (Availability, A).",
+          "Khả năng chịu phân vùng mạng (Partition Tolerance, P) cho phép hệ thống tiếp tục hoạt động ngay cả khi các nhóm nút không thể liên lạc với nhau."
+        ],
+        "footerLabel": "1"
+      },
+      {
+        "heading": "1.2  Mô hình nhất quán cuối cùng",
+        "paragraphs": [
+          "Với mô hình nhất quán cuối cùng (Eventual Consistency), các bản sao có thể tạm thời trả về dữ liệu khác nhau. Nếu không có cập nhật mới, các bản sao sẽ dần hội tụ về cùng một giá trị.",
+          "PACELC mở rộng định lý CAP. Khi mạng bị phân vùng, hệ thống phải cân nhắc giữa tính sẵn sàng và tính nhất quán.",
+          "Ngay cả khi mạng không bị chia cắt (Else), hệ thống vẫn phải đánh đổi giữa độ trễ (Latency) và tính nhất quán (Consistency)."
+        ],
+        "footerLabel": "2"
+      },
+      {
+        "heading": "Chương 2. Giao dịch ACID và kiểm soát đồng thời",
+        "paragraphs": [
+          "ACID đại diện cho bốn thuộc tính của giao dịch gồm Atomicity (tính nguyên tử), Consistency (tính nhất quán), Isolation (tính cô lập) và Durability (tính bền vững).",
+          "Khi không sử dụng giao dịch nhiều tài liệu (Multi-Document Transaction), ứng dụng có thể dùng thao tác so sánh và cập nhật nguyên tử (Atomic Compare-And-Set), chẳng hạn findOneAndUpdate kèm điều kiện.",
+          "Chỉ mục duy nhất có điều kiện (Unique Partial Index) giúp ngăn các bản ghi trùng nhau trong phạm vi được chỉ định. Cách làm này giúp hạn chế tranh chấp khi nhiều yêu cầu chạy đồng thời (Race Condition)."
+        ],
+        "footerLabel": "3"
+      },
+      {
+        "heading": "2.2  Two-Phase Commit và Saga Pattern",
+        "paragraphs": [
+          "Giao thức cam kết hai pha (Two-Phase Commit, 2PC) đồng bộ giao dịch trên nhiều nút. Ở pha chuẩn bị (Prepare), các nút báo khả năng thực hiện giao dịch. Ở pha cam kết (Commit), các nút áp dụng quyết định chung.",
+          "Nếu nút điều phối (Coordinator) gặp sự cố, các nút tham gia có thể phải chờ và giao dịch bị chặn.",
+          "Saga Pattern thay giao dịch phân tán bằng chuỗi giao dịch cục bộ. Khi một bước thất bại, hệ thống thực hiện các hành động bù trừ (Compensating Actions) cho những bước đã hoàn tất."
+        ],
+        "footerLabel": "4"
+      },
+      {
+        "heading": "Chương 3. Phân mảnh, lập chỉ mục và tối ưu truy vấn",
+        "paragraphs": [
+          "Phân mảnh (Sharding) chia dữ liệu của một bảng hoặc một tập hợp tài liệu (collection) theo khóa phân mảnh (Shard Key). Hai cách phân chia phổ biến là dựa trên giá trị băm (Hash-based) và dựa trên khoảng giá trị (Range-based).",
+          "Nếu chọn Shard Key không phù hợp, phần lớn yêu cầu có thể dồn vào một phân mảnh và tạo ra điểm nóng (Hotspot).",
+          "Chỉ mục một phần (Partial Index) chỉ lập chỉ mục cho các bản ghi thỏa mãn điều kiện lọc. Nhờ đó, hệ thống giảm dung lượng chỉ mục và hỗ trợ truy vấn theo trạng thái hiệu quả hơn."
+        ],
+        "footerLabel": "5"
+      },
+      {
+        "heading": "3.2  Replica Set và cơ chế bầu chọn Primary",
+        "paragraphs": [
+          "Trong một Replica Set, nút chính (Primary) tiếp nhận thao tác ghi. Các nút phụ (Secondary) sao chép và áp dụng nhật ký thao tác (Oplog) để đồng bộ dữ liệu.",
+          "Khi Primary gặp sự cố, các thành viên đủ điều kiện có thể tiến hành bầu chọn (Election) để chọn Primary mới. Quá trình chuyển đổi có thể mất vài giây.",
+          "Sau khi hoàn tất bầu chọn, Primary mới tiếp nhận các yêu cầu ghi."
+        ],
+        "footerLabel": "6"
+      }
+    ]
+  },
+  {
+    "key": "ai-rag-systems.pdf",
+    "title": "Trí tuệ Nhân tạo & Kiến trúc RAG Trích dẫn Trang",
+    "authors": [
+      "TS. Nguyễn Thị Mai Lan",
+      "ThS. Hoàng Anh Vũ"
+    ],
+    "docType": "LECTURE_NOTES",
+    "category": "Trí tuệ Nhân tạo",
+    "publishYear": 2026,
+    "accessLevel": "STREAM_ONLY",
+    "previewPageLimit": 10,
+    "keywords": [
+      "Trí tuệ nhân tạo",
+      "AI",
+      "RAG",
+      "Embedding",
+      "Vector Search",
+      "BM25",
+      "RRF",
+      "LLM"
+    ],
+    "description": "Bài giảng thực chiến về Large Language Models, Embedding Vector, Hybrid Search (Cosine + BM25 RRF) và chống ảo giác (Anti-Hallucination) trong RAG.",
+    "linkedBookIsbn": "9786040004048",
+    "shortTitle": "Trí tuệ nhân tạo và kiến trúc RAG",
+    "pages": [
+      {
+        "heading": "Chương 1. Nền tảng LLM và biểu diễn bằng vectơ",
+        "paragraphs": [
+          "Mô hình ngôn ngữ lớn (LLM) sử dụng kiến trúc Transformer với cơ chế Self-Attention để nhận biết mối liên hệ giữa các từ trong ngữ cảnh và sinh văn bản có cấu trúc.",
+          "Kỹ thuật Vector Embedding ánh xạ một đoạn văn thành một vectơ số thực nhiều chiều. Các văn bản gần nhau về ý nghĩa thường có độ tương đồng cosin (Cosine Similarity) cao.",
+          "Khi tìm kiếm theo ngữ nghĩa, hệ thống so sánh vectơ của câu hỏi với vectơ của các đoạn tài liệu để tìm nội dung liên quan."
+        ],
+        "footerLabel": "1"
+      },
+      {
+        "heading": "1.2  Hiện tượng ảo giác trong mô hình ngôn ngữ",
+        "paragraphs": [
+          "Mô hình ngôn ngữ lớn có thể bịa đặt thông tin hoặc trích dẫn sai số trang khi câu trả lời thiếu căn cứ từ tài liệu gốc. Hiện tượng này được gọi là ảo giác (Hallucination).",
+          "Retrieval-Augmented Generation (RAG) giúp giảm rủi ro này. Hệ thống tìm các đoạn liên quan trong tài liệu rồi cung cấp chúng cho mô hình làm căn cứ trả lời.",
+          "Người đọc có thể đối chiếu nội dung câu trả lời với đoạn trích và số trang mà hệ thống cung cấp."
+        ],
+        "footerLabel": "2"
+      },
+      {
+        "heading": "Chương 2. Tìm kiếm kết hợp và hợp nhất thứ hạng",
+        "paragraphs": [
+          "Tìm kiếm theo ngữ nghĩa (Dense Vector Cosine) nhận biết tốt các cách diễn đạt đồng nghĩa nhưng có thể bỏ sót thuật ngữ chính xác hoặc mã số. Tìm kiếm từ khóa bằng BM25 có thế mạnh khi cần khớp chính xác các từ trong câu hỏi.",
+          "Hybrid Search kết hợp hai cách truy xuất trên. Reciprocal Rank Fusion (RRF) tổng hợp thứ hạng của mỗi kết quả trong các danh sách.",
+          "Công thức tính điểm là score = sum(1 / (k + rank_i)), với k = 60. Trong đó, rank_i là thứ hạng của kết quả trong danh sách thứ i."
+        ],
+        "footerLabel": "3"
+      },
+      {
+        "heading": "2.2  Chia đoạn theo trang và xử lý lệch số trang PDF",
+        "paragraphs": [
+          "Tài liệu học thuật thường có trang bìa và mục lục đánh số La Mã (i, ii, iii…) trước trang in số 1. Vì vậy, số trang in có thể khác thứ tự trang trong tệp PDF.",
+          "Khi chia đoạn theo trang (Page-Aware Chunking), hệ thống gắn số trang PDF thực tế (pdfPageNumber), bắt đầu từ 1, cho từng đoạn văn bản (chunk).",
+          "Khi người đọc bấm vào trích dẫn, trình đọc dùng pdfPageNumber để mở đúng trang PDF chứa nội dung được dẫn."
+        ],
+        "footerLabel": "4"
+      },
+      {
+        "heading": "Chương 3. Kiểm soát chất lượng và hậu kiểm RAG",
+        "paragraphs": [
+          "Máy chủ thực hiện hậu kiểm (Post-Validation) đối với từng trích dẫn. Số trang pdfPageNumber mà mô hình trả về phải nằm trong tập các trang chứa những đoạn văn bản thực sự được truy xuất từ cơ sở dữ liệu.",
+          "Nếu câu hỏi nằm ngoài phạm vi giáo trình, hệ thống đặt isAnsweredInBook = false và lịch sự từ chối trả lời.",
+          "Cơ chế này giúp người đọc phân biệt câu trả lời có căn cứ trong tài liệu với câu hỏi chưa có đủ thông tin để giải đáp."
+        ],
+        "footerLabel": "5"
+      }
+    ]
+  }
+]

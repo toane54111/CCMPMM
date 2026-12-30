@@ -34,6 +34,8 @@ const loanItemSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    lastRenewedAt: { type: Date, default: null },
+    overdueCheckedAt: { type: Date, default: null },
     dueSoonReminderSentAt: {
       type: Date,
       default: null,
@@ -71,6 +73,8 @@ const loanItemSchema = new mongoose.Schema(
   },
   { timestamps: true }
 );
+
+loanItemSchema.index({ bookCopyId: 1, returnedAt: -1 });
 
 // Storage-engine guard 1: One physical copy cannot be actively lent to 2 tickets simultaneously
 loanItemSchema.index(

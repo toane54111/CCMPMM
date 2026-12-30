@@ -3,6 +3,20 @@ const { BookTitle, BookCopy, LoanItem, FineLedger, User } = require('../../model
 const { formatLocalDate } = require('../../shared/utils/datePolicy');
 const { AppError } = require('../../shared/utils/apiResponse');
 
+const { acquireResourceLock } = require('../../shared/utils/resourceLock');
+
+// Share the same lock with checkout, even on a standalone MongoDB server.
+async function lockBorrower(userId) {
+  return acquireResourceLock('checkout:' + userId, new AppError(
+    'Bạn đọc đang có giao dịch khác. Vui lòng kiểm tra lại.', 409, 'LOAN_BUSY'
+  ));
+}
+
+async function withBorrowerLock(userId, work) {
+  const release = await lockBorrower(userId);
+  try { return await work(); } finally { await release(); }
+}
+
 // Compare server timestamps, including the time of day. A same-instant action is valid.
 function loanTimeError(loanItem, now, action) {
   if (now < loanItem.borrowedAt) {
@@ -12,7 +26,33 @@ function loanTimeError(loanItem, now, action) {
       'LOAN_TIME_CONFLICT'
     );
   }
+  if (now < loanItem.lastRenewedAt) {
+    return new AppError('Không thể ' + action + ' trước lần gia hạn gần nhất. Hãy kiểm tra giờ máy chủ.', 409, 'LOAN_TIME_CONFLICT');
+  }
+  if (now < loanItem.overdueCheckedAt ||
+      (loanItem.status === 'OVERDUE' && now <= loanItem.dueDate)) {
+    return new AppError('Giờ máy chủ đang sớm hơn lần ghi nhận quá hạn. Hãy kiểm tra lại trước khi ' + action + '.', 409, 'LOAN_TIME_CONFLICT');
+  }
   return null;
+}
+
+function loanStatusFilter(status, now) {
+  if (status === 'OVERDUE') {
+    return { $or: [{ status: 'OVERDUE' }, { status: 'BORROWED', dueDate: { $lt: now } }] };
+  }
+  if (status === 'BORROWED') return { status, dueDate: { $gte: now } };
+  if (status === 'DAMAGED') return { conditionIn: status };
+  return status && status !== 'ALL' ? { status } : {};
+}
+
+function effectiveStatus(item, now) {
+  return item.status === 'BORROWED' && item.dueDate < now ? 'OVERDUE' : item.status;
+}
+
+// Elapsed time rounded up, distinct from open library days used for fines.
+function daysOverdue(item, now) {
+  if (effectiveStatus(item, now) !== 'OVERDUE') return 0;
+  return Math.max(0, Math.ceil((now - item.dueDate) / 86400000));
 }
 
 /**
@@ -85,9 +125,8 @@ async function evaluateUserLoanEligibility(user, policy, now = new Date()) {
   const maxUnpaidFineAllowed =
     policy?.maxUnpaidFineAllowed !== undefined ? Number(policy.maxUnpaidFineAllowed) : 50000;
 
-  const overdueItems = activeLoans.filter(
-    (item) => item.status === 'OVERDUE' || new Date(item.dueDate) < now
-  );
+  for (const item of activeLoans) item.status = effectiveStatus(item, now);
+  const overdueItems = activeLoans.filter(item => item.status === 'OVERDUE');
 
   const reasons = [];
 
@@ -141,17 +180,25 @@ async function evaluateUserLoanEligibility(user, policy, now = new Date()) {
 
 // Settle only the open overdue line. Other charges and payments are immutable here.
 async function syncOverdueCharge(item, overdueDays, amount, notes, processedById, session = null) {
-  const filter = { loanItemId: item._id, reason: 'OVERDUE', status: 'UNPAID' };
+  const key = { loanItemId: item._id, reason: 'OVERDUE' };
+  const filter = { ...key, status: 'UNPAID' };
   if (amount <= 0) {
     await FineLedger.deleteMany(filter, { session });
     return null;
   }
+  const existing = await FineLedger.findOne(key).select('status').session(session).lean();
+  if (existing && existing.status !== 'UNPAID') return null;
   const fields = { userId: item.borrowerId, overdueDays, amount, notes };
   if (processedById) fields.processedById = processedById;
-  return FineLedger.findOneAndUpdate(filter, { $set: fields }, { upsert: true, new: true, session });
+  return FineLedger.findOneAndUpdate(filter, { $set: fields }, { upsert: !existing, new: true, session });
 }
 
 module.exports = {
+  lockBorrower,
+  withBorrowerLock,
+  effectiveStatus,
+  loanStatusFilter,
+  daysOverdue,
   loanTimeError,
   syncOverdueCharge,
   syncBookTitleCounts,

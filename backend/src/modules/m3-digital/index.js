@@ -154,6 +154,15 @@ router.get(
   controller.getDocAccessLogs
 );
 
+// Citation text belongs in a POST body, not in request logs or browser history.
+router.post(
+  '/digital-docs/:id/pages/:page/text',
+  authenticate,
+  rateLimitPdfAccess,
+  validate(docPageParamSchema, 'params'),
+  controller.getDocPageText
+);
+
 router.get(
   '/digital-docs/:id/pages/:page/text',
   optionalAuthenticate,

@@ -79,7 +79,10 @@ npm run seed
 ```
 Lệnh sẽ tự động
 - Tạo 6 tài khoản demo, kho sách, phiếu mượn và sổ phạt mẫu. Reader 1 chưa có khoản mượn mở và có thể mượn ngay.
-- Dùng 4 PDF nguồn nếu có hoặc tự sinh giáo trình mẫu với thông tin tương ứng vào `backend/storage/pdfs/` và bóc tách sẵn `DocumentChunk` (`ingestionStatus: 'READY'`) để dùng ngay cho trình đọc PDF và AI RAG.
+- Mặc định dùng [4 giáo trình tiếng Việt có dấu](backend/seeds/samples/vi/) với 12, 6, 6 và 5 trang. Mục lục PDF giữ đúng 3 chương mỗi cuốn. Sách Hệ điều hành có 6 trang đầu đánh số La Mã nên trang in 1 là trang PDF 7. Ứng dụng chép PDF vào `backend/storage/pdfs/` rồi lập chỉ mục cho AI. Bộ mẫu khác trong `backend/seeds/samples/real/` chỉ được dùng khi đặt `SMARTLIB_SAMPLE_SET=real` lúc tạo DB mẫu riêng.
+- Khi sửa nội dung nguồn trong `textbooks.json`, chạy `python backend/seeds/samples/vi/render.py` từ thư mục gốc để tạo lại 4 PDF mẫu. Công cụ cần ReportLab và các phông chữ ghi trong tệp. Phông chữ được nhúng sẵn trong PDF nên máy chạy ứng dụng không cần Python. Việc tạo tệp mẫu không tự cập nhật tài liệu trong DB đang dùng.
+
+**Bôi đen để hỏi AI** — Kéo chọn tối đa 80 từ và 500 ký tự trong một trang, chọn **Giải thích AI** rồi chọn **Giải thích đoạn này với AI** ở mục Hỏi đáp. Máy chủ gửi ảnh có dấu nhận diện và vị trí từng từ. Máy chủ kiểm tra quyền đọc, xác định đoạn theo vị trí và kiểm chứng với nội dung đã lập chỉ mục. Trình đọc hạn chế sao chép, cắt, kéo, in và lưu. Người dùng vẫn có thể chụp màn hình hoặc nhận dạng chữ từ ảnh.
 
 ### Bước 5 — Khởi chạy hệ thống (mở 2 cửa sổ Terminal)
 - **Terminal 1 — Backend API + Socket.IO (cổng `5000`)**:
@@ -146,6 +149,19 @@ Lệnh này chạy các ca nghiệp vụ và AI trong `tests/business-logic.test
 
 - Các ca D1–D6 kiểm tra hạn mức đồng thời, thay đổi phiếu và mức phạt, gia hạn thẻ, tệp riêng, giới hạn đọc PDF, ảnh cục bộ và chuyển quyền cũ. Ca đối chiếu kiểm tra riêng cả câu kết luận và trích dẫn.
 - Nhóm AI kiểm tra phạm vi chương, trích dẫn, PDF thiếu chữ, quyền tài liệu, trắc nghiệm theo hội thoại, kiểm soát nộp bài, ISBN, lịch sử gợi ý, dự phòng model và lỗi đảo số liệu/phủ định.
+
+### Thử lịch và tập demo
+
+Mở [trang tập ngoại tuyến](demo/On-tap-SmartLib/03-Tap-demo.html) bằng trình duyệt. Phần **Thử lịch** có 12 mục kèm ảnh và kết quả mẫu. Phần phản biện có 64 câu. [Kịch bản gửi Gemini](demo/On-tap-SmartLib/01-Dan-vao-Gemini.txt) và [phụ đề](demo/On-tap-SmartLib/02-Loi-thoai.srt) dùng cùng mốc thời gian.
+
+Khi đã cài thư viện backend và MongoDB đang chạy ở `127.0.0.1:27017`, chạy hai lệnh từ thư mục gốc dự án.
+
+```powershell
+node demo/On-tap-SmartLib/04-thu-lich.cjs
+node demo/On-tap-SmartLib/06-thu-ngoai-le.cjs
+```
+
+Tệp 04 thử 6 nhóm cơ bản. Tệp 06 kiểm tra 14 tình huống, gồm giao dịch bị lùi giờ, tính phí đồng thời với nhận trả, tra cứu quá hạn, ngày nghỉ, quyền đọc và yêu cầu hỗ trợ. Mỗi lần chạy dùng cơ sở dữ liệu tạm riêng và dọn khi kết thúc. Giờ máy và dữ liệu demo được giữ nguyên.
 
 ### Thử Gemini trực tuyến
 

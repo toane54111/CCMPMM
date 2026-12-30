@@ -227,8 +227,8 @@ còn tem sách xác định cuốn sách.
 
 49
 00:05:48,198 --> 00:05:54,262
-Em thử một ảnh đã quá sáu mươi giây.
-Ảnh cũ không còn dùng được để lập phiếu.
+Quét trước lúc cấp hay sau khi hết hạn,
+quầy đều từ chối mã này.
 
 50
 00:05:57,898 --> 00:06:02,692
@@ -358,17 +358,17 @@ Em kiểm tra tên rồi mới quét lại sách.
 
 77
 00:09:15,450 --> 00:09:21,197
-Nếu thầy cho thư viện đóng cửa trước
-giờ mở thì hệ thống xử lý thế nào?
+Ngày hai mươi chín tháng hai năm 2027
+bị từ chối vì năm đó không nhuận.
 
 78
 00:09:24,048 --> 00:09:29,160
-Em thử lưu và tải lại để kiểm
-tra. Thư viện cũng phải có ít
+Giờ đóng phải sau giờ mở.
+Mỗi tuần cần ít nhất
 
 79
 00:09:29,260 --> 00:09:31,514
-nhất một ngày mở trong tuần.
+một ngày thư viện mở cửa.
 
 80
 00:09:34,365 --> 00:09:36,937
@@ -446,12 +446,12 @@ báo, lần sau không nhắc trùng.
 
 96
 00:11:13,983 --> 00:11:16,555
-Đúng năm giờ chiều, cuốn này vẫn
+Đúng năm giờ vẫn còn hạn.
 
 97
 00:11:16,655 --> 00:11:21,132
-trong hạn. Sau một phút, lần
-kiểm tra tiếp theo ghi quá hạn.
+Một phút sau, quét thẻ đã thấy
+đúng cuốn quá hạn ở quầy.
 
 98
 00:11:24,198 --> 00:11:27,087
@@ -473,8 +473,8 @@ Ba chỉ tính thứ Hai và thứ Ba.
 
 102
 00:11:48,297 --> 00:11:53,726
-Mỗi ngày năm nghìn, tổng là mười nghìn.
-Em chạy lại vẫn chỉ có một khoản.
+Tổng là mười nghìn.
+Lùi giờ cũng không xóa được khoản này.
 
 103
 00:11:57,788 --> 00:12:02,265
@@ -528,8 +528,8 @@ Cuốn này vẫn đang được mượn.
 
 114
 00:12:56,273 --> 00:13:02,019
-Phiếu thứ hai vẫn giữ hạn cũ
-và chưa mất lượt gia hạn nào.
+Phiếu thứ hai vẫn giữ hạn cũ.
+Không mất lượt gia hạn nào.
 
 115
 00:13:04,141 --> 00:13:07,349
@@ -668,12 +668,12 @@ thu và đối chiếu nợ tăng trở lại.
 
 144
 00:16:23,621 --> 00:16:28,733
-Khi thu đúng, số dư lại về một
-trăm nghìn. Lát nữa em mở nhật
+Không thể hoàn tác trước lúc thu.
+Em thu lại đúng giờ,
 
 145
 00:16:28,833 --> 00:16:31,722
-ký để truy vết các thao tác này.
+nợ còn một trăm nghìn.
 
 146
 00:16:36,450 --> 00:16:42,197
@@ -1036,12 +1036,12 @@ em thử lại chính đường dẫn cũ.
 
 223
 00:25:18,962 --> 00:25:24,074
-Em tiếp tục thử hết hạn và thu
-hồi, mỗi lần chỉ đổi một điều
+Khi tài liệu hết hạn, nút đọc biến mất.
+Ghi chú của em
 
 224
 00:25:24,174 --> 00:25:26,746
-kiện để biết vì sao bị chặn.
+vẫn còn trong tủ sách.
 
 225
 00:25:28,791 --> 00:25:31,998
@@ -1114,12 +1114,12 @@ bản rồi ghi câu trả lời cụ thể.
 
 240
 00:27:04,877 --> 00:27:08,084
-Khi đã xử lý, em xem lại chi tiết.
+Phiếu không thể xử lý xong
 
 241
 00:27:08,184 --> 00:27:12,343
-Bên bạn đọc cũng phải nhìn
-thấy phản hồi của thư viện.
+trước ngày tạo. Giờ đúng thì bạn đọc
+xem được phản hồi.
 
 242
 00:27:15,303 --> 00:27:18,193
@@ -1196,12 +1196,12 @@ toàn hệ thống có thể khác không.
 
 258
 00:28:55,788 --> 00:28:58,678
-Em xuất báo cáo, mở tệp và kiểm
+Em mở báo cáo quá hạn
 
 259
 00:28:58,778 --> 00:29:03,255
-tra dữ liệu bên trong thay vì
-chỉ nhìn thông báo tải xong.
+để đối chiếu số cuốn và mã bản sao
+với bảng điều hành.
 
 260
 00:29:06,450 --> 00:29:11,562

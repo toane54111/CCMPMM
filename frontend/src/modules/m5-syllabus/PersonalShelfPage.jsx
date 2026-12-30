@@ -219,6 +219,12 @@ export default function PersonalShelfPage() {
   const shelfQuery = useQuery({
     queryKey: ['shelf'],
     queryFn: getShelf,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: 'always',
+    refetchInterval: query => {
+      const delay = query.state.data?.refreshAfterMs;
+      return delay ? Math.min(delay + 100, 2147483647) : false;
+    },
   });
 
   const allItems = shelfQuery.data?.items || [];

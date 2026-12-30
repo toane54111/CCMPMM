@@ -160,337 +160,9 @@ async function generateStructuredPdf(filePath, spec) {
   };
 }
 
-function buildPdfSpecs() {
-  // Document 1: 6 front-matter pages (i..vi) + 6 printed pages (1..6) => Printed Page 1 = pdfPageNumber 7
-  const doc1 = {
-    key: 'os-architecture-standard.pdf',
-    title: 'Giáo trình Hệ Điều Hành & Kiến trúc Máy tính — Luận văn/Tài liệu Chuẩn',
-    authors: ['PGS.TS. Nguyễn Văn An', 'TS. Trần Minh Khoa'],
-    docType: 'TEXTBOOK',
-    category: 'Công nghệ Thông tin',
-    publishYear: 2025,
-    accessLevel: 'STREAM_ONLY',
-    previewPageLimit: 10,
-    keywords: ['Hệ điều hành', 'Operating Systems', 'CPU Scheduling', 'Deadlock', 'Two-Phase Locking', 'Virtual Memory'],
-    description:
-      'Giáo trình chuẩn về Kiến trúc Hệ điều hành hiện đại: Quản lý tiến trình, Lập lịch CPU, Đồng bộ hóa, Deadlock, Two-Phase Locking (2PL) và Bộ nhớ ảo.',
-    linkedBookIsbn: '9786040001016',
-    headerLabel: 'SmartLib Academic Textbook - Operating Systems & Architecture',
-    pages: [
-      {
-        footerLabel: 'Page i',
-        heading: 'GIAO TRINH HE DIEU HANH & KIEN TRUC MAY TINH',
-        subheading: 'Tai lieu Chuan - Khoa Cong nghe Thong tin (2025)',
-        paragraphs: [
-          'Tac gia: PGS.TS. Nguyen Van An, TS. Tran Minh Khoa.',
-          'Nha xuat ban Dai hoc Quoc gia. Ma ISBN: 9786040001016.',
-          'Tai lieu nay duoc bien soan cho sinh vien dai hoc va hoc vien cao hoc nganh Cong nghe Thong tin va Ky thuat Phan mem.',
-        ],
-      },
-      {
-        footerLabel: 'Page ii',
-        heading: 'Loi Cam On (Acknowledgments)',
-        paragraphs: [
-          'Nhom tac gia xin tran trong cam on Hoi dong Khoa hoc Khoa Cong nghe Thong tin da dong gop nhieu y kien quy bau de hoan thien giao trinh nay.',
-          'Chung toi cung cam on cac thay co giang day mon He dieu hanh va Kien truc may tinh da thu nghiem bo bai tap va tinh huong thuc te.',
-        ],
-      },
-      {
-        footerLabel: 'Page iii',
-        heading: 'Tom Tat Noi Dung (Abstract)',
-        paragraphs: [
-          'Giao trinh trinh bay co he thong cac nguyen ly cot loi cua he dieu hanh hien dai: mo hinh tien trinh va luong, thuat toan lap lich CPU, bai toan dong bo hoa va phong tranh Deadlock, giao thuc khoa hai pha Two-Phase Locking (2PL) va quan ly bo nho ao.',
-          'Chu y danh so trang: Cac trang dau su dung chu so La Ma (i - vi). Noi dung chinh bat dau tu Trang in so 1 (tuong ung trang PDF thu 7).',
-        ],
-      },
-      {
-        footerLabel: 'Page iv',
-        heading: 'Muc Luc (Table of Contents)',
-        paragraphs: [
-          'Loi cam on & Tom tat .................................................. ii',
-          'Chuong 1: Quan ly Tien trinh va Lap lich CPU ........................... 1',
-          'Chuong 2: Dong bo hoa, Deadlock va Two-Phase Locking ................... 3',
-          'Chuong 3: Quan ly Bo nho Ao va Thay the Trang .......................... 5',
-        ],
-      },
-      {
-        footerLabel: 'Page v',
-        heading: 'Danh Muc Hinh Ve & Bang Bieu',
-        paragraphs: [
-          'Hinh 1.1: Vong doi chuyen trang thai cua tien trinh (New, Ready, Running, Waiting, Terminated).',
-          'Hinh 2.1: Do thi cap phat tai nguyen (Resource Allocation Graph) phat hien chu trinh Deadlock.',
-          'Hinh 2.2: Hai pha mo rong (Growing) va thu hep (Shrinking) cua giao thuc Two-Phase Locking (2PL).',
-          'Hinh 3.1: Co che anh xa dia chi ao qua Bang trang (Page Table) va bo nho dem TLB.',
-        ],
-      },
-      {
-        footerLabel: 'Page vi',
-        heading: 'Ky Hieu va Thuat Ngu Chuyen Nganh',
-        paragraphs: [
-          'PCB: Process Control Block - Khoi kiem soat tien trinh.',
-          'CPU Burst & I/O Burst: Chu ky thuc thi tinh toan va vao/ra.',
-          '2PL: Two-Phase Locking - Giao thuc khoa hai pha dam bao tinh tuan tu hoa (Serializability).',
-          'TLB: Translation Lookaside Buffer - Bo nho cache tang toc dich dia chi.',
-        ],
-      },
-      // Printed Page 1 = PDF Page 7
-      {
-        footerLabel: 'Page 1',
-        heading: 'Chapter 1: Quan ly Tien trinh va Lap lich CPU (CPU Scheduling)',
-        subheading: '1.1 Tien trinh, Luong va Process Control Block (PCB)',
-        paragraphs: [
-          'Mot tien trinh (Process) la mot chuong trinh dang duoc thuc thi trong he dieu hanh. Moi tien trinh duoc dai dien boi mot khoi PCB luu trang thai, bo dem chuong trinh (Program Counter), thanh ghi CPU va thong tin quan ly bo nho.',
-          'Luong (Thread) la don vi thuc thi co ban nhe nhat ben trong tien trinh, chia se khong gian dia chi ma lenh va du lieu nhung co ngan xep (Stack) va thanh ghi rieng.',
-          'Viec chuyen ngu canh (Context Switch) giua cac tien trinh doi hoi luu trang thai PCB hien tai va nap trang thai PCB cua tien trinh ke tiep, tao ra chi phi thoi gian he thong (overhead).',
-        ],
-      },
-      // Printed Page 2 = PDF Page 8
-      {
-        footerLabel: 'Page 2',
-        heading: '1.2 Cac Thuat Toan Lap Lich CPU (CPU Scheduling Algorithms)',
-        paragraphs: [
-          'First-Come First-Served (FCFS): Tien trinh nao vao hang doi Ready truoc duoc cap CPU truoc. Thuat toan don gian nhung de gap hieu ung doan tau (Convoy Effect) khi tien trinh dai chay truoc tien trinh ngan.',
-          'Shortest Job First (SJF): Uu tien tien trinh co thoi gian CPU burst tiep theo nho nhat, giup toi thieu hoa thoi gian cho trung binh (Average Waiting Time).',
-          'Round-Robin (RR): Moi tien trinh nhan mot luong thoi gian co dinh goi la time quantum q (thuong 10-100ms). Het quantum, tien trinh bi ngat va dua ve cuoi hang doi Ready, dam bao tinh cong bang cho he thong tuong tac.',
-          'Multilevel Feedback Queue (MLFQ): Cho phep tien trinh di chuyen giua cac hang doi uu tien khac nhau dua tren hanh vi su dung CPU va I/O.',
-        ],
-      },
-      // Printed Page 3 = PDF Page 9
-      {
-        footerLabel: 'Page 3',
-        heading: 'Chapter 2: Dong bo hoa, Deadlock va Two-Phase Locking',
-        subheading: '2.1 Giao thuc Two-Phase Locking (2PL) trong Dong bo Giao dich',
-        paragraphs: [
-          'Two-Phase Locking (2PL) la giao thuc kiem soat dong thoi kinh dien nham dam bao tinh tuan tu hoa xung dot (Conflict Serializability) khi nhieu tien trinh hoac giao dich cung truy cap tai nguyen dung chung.',
-          'Giao thuc Two-Phase Locking chia vong doi giu khoa cua mot giao dich thanh dung 2 pha tach biet:',
-          '1) Pha Mo rong (Growing Phase): Giao dich duoc phep xin cap them khoa (Shared Lock hoac Exclusive Lock) nhung tuyet doi khong duoc phep giai phong bat ky khoa nao.',
-          '2) Pha Thu hep (Shrinking Phase): Giao dich chi duoc phep giai phong khoa va khong duoc phep xin cap bat ky khoa moi nao nua. Diem ket thuc pha mo rong duoc goi la Lock Point.',
-          'Bien the Strict 2PL giu tat ca cac khoa doc quyen (Exclusive Locks) cho den khi giao dich Commit hoac Abort nham ngan chan hien tuong doc du lieu ban (Dirty Read) va Cascading Rollback.',
-        ],
-      },
-      // Printed Page 4 = PDF Page 10
-      {
-        footerLabel: 'Page 4',
-        heading: '2.2 Deadlock: 4 Dieu kien Coffman va Phong tranh',
-        paragraphs: [
-          'Deadlock (be tac) xay ra khi mot tap hop cac tien trinh bi treo vinh vien vi moi tien trinh deu dang giu mot tai nguyen va cho doi tai nguyen khac dang bi tien trinh trong tap hop do giu.',
-          '4 dieu kien Coffman can va du de xay ra Deadlock gom: (1) Mutual Exclusion (Loai tru lan nhau), (2) Hold and Wait (Giu va cho doi), (3) No Preemption (Khong thu hoi cuong che), (4) Circular Wait (Cho doi vong tron).',
-          'Thuat toan Banker (Banker Algorithm) cua Dijkstra su dung kiem tra trang thai an toan (Safe State) truoc khi cap phat tai nguyen de tranh Deadlock. Ngoai ra, he thong co the phat hien chu trinh tren Wait-For Graph va thu hoi khoa.',
-        ],
-      },
-      // Printed Page 5 = PDF Page 11
-      {
-        footerLabel: 'Page 5',
-        heading: 'Chapter 3: Quan ly Bo nho Ao (Virtual Memory)',
-        subheading: '3.1 Co che Phan trang (Paging) va Demand Paging',
-        paragraphs: [
-          'Bo nho ao (Virtual Memory) tach biet khong gian dia chi logic ma lap trinh vien nhin thay khoi bo nho vat ly RAM thuc te, cho phep chay cac chuong trinh lon hon dung luong RAM.',
-          'Demand Paging chi nap mot trang (Page) vao khung trang (Frame) trong RAM khi chuong trinh thuc su truy cap toi trang do. Neu trang chua co trong RAM, MMU phat sinh ngat Page Fault de he dieu hanh doc trang tu dia vao RAM.',
-          'Bo nho dem TLB (Translation Lookaside Buffer) la cache phan cung toc do cao giup giam thoi gian dich dia chi ao sang dia chi vat ly.',
-        ],
-      },
-      // Printed Page 6 = PDF Page 12
-      {
-        footerLabel: 'Page 6',
-        heading: '3.2 Thuat toan Thay the Trang va Hien tuong Thrashing',
-        paragraphs: [
-          'Khi xay ra Page Fault ma RAM khong con khung trang trong, he dieu hanh phai chon mot Victim Frame de thay the:',
-          '- FIFO (First-In First-Out): Thay trang duoc nap vao lau nhat. Nhuoc diem la co the gap nghich ly Belady Anomaly (tang so khung trang nhung lai tang so Page Fault).',
-          '- LRU (Least Recently Used): Thay trang it duoc su dung gan day nhat, xap xi tot thuat toan toi uu Optimal (OPT) nho nguyen ly cuc bo thoi gian (Temporal Locality).',
-          'Thrashing xay ra khi he thong danh qua nhieu thoi gian de hoan doi trang (paging) giua RAM va dia hon la thuc thi lenh CPU, khien hieu nang giam manh. Mo hinh Working-Set giup xac dinh so khung trang toi thieu can cap cho moi tien trinh.',
-        ],
-      },
-    ],
-  };
-
-  const doc2 = {
-    key: 'modern-software-engineering.pdf',
-    title: 'Giáo trình Công nghệ Phần mềm Mới & Kiến trúc Microservices',
-    authors: ['PGS.TS. Lê Hoàng Nam', 'ThS. Phạm Quốc Bảo'],
-    docType: 'TEXTBOOK',
-    category: 'Kỹ thuật Phần mềm',
-    publishYear: 2025,
-    accessLevel: 'STREAM_ONLY',
-    previewPageLimit: 10,
-    keywords: ['Công nghệ phần mềm', 'Agile', 'Scrum', 'Microservices', 'Clean Architecture', 'CI/CD', 'Design Patterns'],
-    description:
-      'Giáo trình Công nghệ Phần mềm hiện đại: Quy trình Agile/Scrum, Clean Architecture, Domain-Driven Design, Microservices và Kiểm thử tự động.',
-    linkedBookIsbn: '9786040002020',
-    headerLabel: 'SmartLib Software Engineering - Modern Architecture & Agile',
-    pages: [
-      {
-        footerLabel: 'Page 1',
-        heading: 'Chapter 1: Quy trinh Phat trien Phan mem Agile & Scrum',
-        paragraphs: [
-          'Agile dat trong tam vao su thich ung nhanh voi thay doi yeu cau, giao san pham theo tung phan gia tri nho qua cac Sprint ngan tu 1 den 4 tuan.',
-          'Trong Scrum, ba vai tro cot loi gom Product Owner (quan ly Product Backlog), Scrum Master (go bo tro ngai va dam bao quy trinh), va Development Team (tu to chuc thuc hien Sprint Backlog).',
-        ],
-      },
-      {
-        footerLabel: 'Page 2',
-        heading: '1.2 User Story, Definition of Done va Velocity',
-        paragraphs: [
-          'User Story thuong viet theo mau: "La [vai tro], toi muon [tinh nang], de dat duoc [gia tri]" kem theo Acceptance Criteria ro rang.',
-          'Definition of Done (DoD) bao gom ma nguon da duoc review, pass unit test, integration test va khong con loi nghiem trong truoc khi tich hop.',
-        ],
-      },
-      {
-        footerLabel: 'Page 3',
-        heading: 'Chapter 2: Clean Architecture & Nguyen ly SOLID',
-        paragraphs: [
-          '5 nguyen ly SOLID gom: Single Responsibility (SRP), Open/Closed (OCP), Liskov Substitution (LSP), Interface Segregation (ISP), va Dependency Inversion (DIP).',
-          'Clean Architecture to chuc he thong thanh cac vong dong tam: Entities o trung tam, Use Cases (Application Business Rules), Interface Adapters va Frameworks/Drivers o ngoai cung.',
-        ],
-      },
-      {
-        footerLabel: 'Page 4',
-        heading: '2.2 Domain-Driven Design (DDD) va Bounded Context',
-        paragraphs: [
-          'Bounded Context giup tach biet mo hinh mien cua tung phan he doc lap (vi du: Quan ly Muon tra, Dat cho Khong gian, Kho Tai lieu so) tranh xung dot ngu nghia.',
-          'Moi phan he giao tiep voi nhau qua hop dong Service ro rang hoac Domain Events, giam su phu thuoc chat (Tight Coupling).',
-        ],
-      },
-      {
-        footerLabel: 'Page 5',
-        heading: 'Chapter 3: Kien truc Microservices, API Gateway & CI/CD',
-        paragraphs: [
-          'Kien truc Microservices chia ung dung thanh cac dich vu nho doc lap trien khai, moi dich vu so huu co so du lieu rieng (Database per Service).',
-          'API Gateway dong vai tro diem vao duy nhat xu ly xac thuc JWT, Rate Limiting va dinh tuyen yeu cau.',
-        ],
-      },
-      {
-        footerLabel: 'Page 6',
-        heading: '3.2 Kiem thu Tu dong & Quan sat He thong (Observability)',
-        paragraphs: [
-          'Kim tu thap kiem thu (Testing Pyramid) uu tien Unit Test nhanh o day, Integration Test o giua va End-to-End Test o dinh.',
-          'Observability gom 3 tru cot: Structured Logging, Metrics (Prometheus/Grafana) va Distributed Tracing (OpenTelemetry).',
-        ],
-      },
-    ],
-  };
-
-  const doc3 = {
-    key: 'distributed-databases.pdf',
-    title: 'Cơ sở Dữ liệu Phân tán & Giao dịch ACID',
-    authors: ['TS. Đặng Minh Tuấn'],
-    docType: 'TEXTBOOK',
-    category: 'Cơ sở Dữ liệu',
-    publishYear: 2024,
-    accessLevel: 'PUBLIC_PREVIEW',
-    previewPageLimit: 4,
-    keywords: ['Cơ sở dữ liệu', 'Distributed Database', 'ACID', 'CAP Theorem', 'Replication', 'Sharding', 'MongoDB'],
-    description:
-      'Tài liệu chuyên sâu về Cơ sở dữ liệu phân tán: Định lý CAP, Phân mảnh Sharding, Nhân bản Replica Set, Giao dịch ACID và Tối ưu truy vấn.',
-    linkedBookIsbn: '9786040003034',
-    headerLabel: 'SmartLib Distributed Systems - Databases & ACID',
-    pages: [
-      {
-        footerLabel: 'Page 1',
-        heading: 'Chapter 1: Tong quan Co so Du lieu Phan tan & Dinh ly CAP',
-        paragraphs: [
-          'Co so du lieu phan tan luu tru du lieu tren nhieu nut mang (nodes) nham tang kha nang chiu loi (Fault Tolerance) va mo rong ngang (Horizontal Scaling).',
-          'Dinh ly CAP (Brewer) khang dinh khi xay ra phan vung mang (Partition Tolerance - P), he thong chi co the dam bao hoac Nhat quan manh (Consistency - C) hoac San sang cao (Availability - A).',
-        ],
-      },
-      {
-        footerLabel: 'Page 2',
-        heading: '1.2 Mo hinh Nhat quan Cuoi cung (Eventual Consistency)',
-        paragraphs: [
-          'PACELC mo rong dinh ly CAP: Ngay ca khi mang khong bi chia cat (Else), he thong van phai danh doi giua Do tre (Latency) va Tinh nhat quan (Consistency).',
-        ],
-      },
-      {
-        footerLabel: 'Page 3',
-        heading: 'Chapter 2: Giao dich ACID & Kiem soat Dong thoi',
-        paragraphs: [
-          'ACID dai dien cho 4 thuoc tinh: Atomicity (Nguyen tu), Consistency (Nhat quan), Isolation (Co lap), va Durability (Ben vung).',
-          'Khi khong su dung Multi-Document Transaction, ky thuat Atomic Compare-And-Set (findOneAndUpdate kem dieu kien) va Unique Partial Index giup ngan chan Race Condition ngay tai tang Storage Engine.',
-        ],
-      },
-      {
-        footerLabel: 'Page 4',
-        heading: '2.2 Two-Phase Commit (2PC) va Saga Pattern',
-        paragraphs: [
-          'Two-Phase Commit gom pha Prepare va pha Commit nham dong bo giao dich tren nhieu nut, nhung co the bi block neu Coordinator gap su co.',
-          'Saga Pattern thay the 2PC bang chuoi giao dich cuc bo kem hanh dong bu tru (Compensating Actions) khi co buoc that bai.',
-        ],
-      },
-      {
-        footerLabel: 'Page 5',
-        heading: 'Chapter 3: Sharding, Indexing & Toi uu Truy van',
-        paragraphs: [
-          'Sharding phan chia bang/collection theo Shard Key (Hash-based hoac Range-based). Chon Shard Key khong tot se gay hien tuong Hotspot.',
-          'Partial Index chi danh chi muc tren tap con ban ghi thoa man dieu kien filter, giup giam dung luong chi muc va khoa trang thai hieu qua.',
-        ],
-      },
-      {
-        footerLabel: 'Page 6',
-        heading: '3.2 Replica Set va Co che Bau chon Primary (Raft/Election)',
-        paragraphs: [
-          'Trong Replica Set, nut Primary nhan thao tac ghi va dong bo Oplog sang cac nut Secondary. Neu Primary sap, cac nut Secondary bau chon Primary moi trong vai giay.',
-        ],
-      },
-    ],
-  };
-
-  const doc4 = {
-    key: 'ai-rag-systems.pdf',
-    title: 'Trí tuệ Nhân tạo & Kiến trúc RAG Trích dẫn Trang',
-    authors: ['TS. Nguyễn Thị Mai Lan', 'ThS. Hoàng Anh Vũ'],
-    docType: 'LECTURE_NOTES',
-    category: 'Trí tuệ Nhân tạo',
-    publishYear: 2026,
-    accessLevel: 'STREAM_ONLY',
-    previewPageLimit: 10,
-    keywords: ['Trí tuệ nhân tạo', 'AI', 'RAG', 'Embedding', 'Vector Search', 'BM25', 'RRF', 'LLM'],
-    description:
-      'Bài giảng thực chiến về Large Language Models, Embedding Vector, Hybrid Search (Cosine + BM25 RRF) và chống ảo giác (Anti-Hallucination) trong RAG.',
-    linkedBookIsbn: '9786040004048',
-    headerLabel: 'SmartLib AI Series - Retrieval-Augmented Generation (RAG)',
-    pages: [
-      {
-        footerLabel: 'Page 1',
-        heading: 'Chapter 1: Nen tang LLM & Vector Embedding',
-        paragraphs: [
-          'Mo hinh ngon ngu lon (LLM) su dung kien truc Transformer voi co che Self-Attention de hieu ngu canh dai va sinh van ban co cau truc.',
-          'Vector Embedding anh xa doan van ban thanh vector so thuc nhieu chieu sao cho cac van ban co ngu nghia gan nhau se co Cosine Similarity cao.',
-        ],
-      },
-      {
-        footerLabel: 'Page 2',
-        heading: '1.2 Thach thuc Ao giac (Hallucination) trong LLM',
-        paragraphs: [
-          'LLM thuan tuy co xu huong bia dat thong tin hoac trich dan sai so trang khi khong duoc neo vao nguon tai lieu goc. Retrieval-Augmented Generation (RAG) giai quyet van de nay.',
-        ],
-      },
-      {
-        footerLabel: 'Page 3',
-        heading: 'Chapter 2: Hybrid Search (Cosine + BM25) & Reciprocal Rank Fusion',
-        paragraphs: [
-          'Tim kiem ngu nghia (Dense Vector Cosine) manh ve dong nghia nhung co the bo sot thuat ngu chinh xac hoac ma so. Nguoc lai, BM25 / Keyword manh ve khop tu khoa chinh xac.',
-          'Reciprocal Rank Fusion (RRF) ket hop thu hang tu hai bo truy xuat theo cong thuc score = sum(1 / (k + rank_i)) voi k = 60, cho ket qua truy xuat on dinh vuot tro.',
-        ],
-      },
-      {
-        footerLabel: 'Page 4',
-        heading: '2.2 Page-Aware Chunking va Xu ly Lechsotrang PDF',
-        paragraphs: [
-          'Tai lieu hoc thuat thuong co cac trang bia va muc luc danh so La Ma (i, ii, iii...) truoc trang in so 1. Pipeline bocsach can gan cung pdfPageNumber vat ly 1-based cho moi Chunk de nguoi doc nhay dung trang PDF.',
-        ],
-      },
-      {
-        footerLabel: 'Page 5',
-        heading: 'Chapter 3: Kiem soat Chat luong & Post-Validation RAG',
-        paragraphs: [
-          'Backend bat buoc chay Post-Validation: kiem tra moi trich dan pdfPageNumber ma LLM tra ve phai nam trong tap trang cac chunks thuc te da truy xuat duoc tu Database.',
-          'Neu cau hoi nam ngoai pham vi giao trinh, he thong buoc isAnsweredInBook = false va tu choi tra loi lich su.',
-        ],
-      },
-    ],
-  };
-
-  return [doc1, doc2, doc3, doc4];
-}
+// The Vietnamese editions include embedded fonts, printed labels and a PDF outline.
+// Keep these source files separate from the editable runtime library.
+const vietnameseTextbooks = require('../../seeds/samples/vi/textbooks.json');
 
 function buildBookCatalogSeed() {
   // 36 realistic university titles across 6 categories
@@ -1772,39 +1444,27 @@ const REAL_SAMPLE_DOCS = {
   },
 };
 
-async function seedDigitalDocuments(userMap, bookByIsbn) {
+async function seedDigitalDocuments(userMap, bookByIsbn, sampleSet = process.env.SMARTLIB_SAMPLE_SET) {
   await fs.promises.mkdir(env.storagePdfsDir, { recursive: true });
   const uploader = userMap.get('librarian@smartlib.edu.vn') || userMap.get('admin@smartlib.edu.vn');
-  const specs = buildPdfSpecs();
-
-  for (const baseSpec of specs) {
-    const realSample = REAL_SAMPLE_DOCS[baseSpec.key];
-    let spec = baseSpec;
-    const filePath = path.join(env.storagePdfsDir, spec.key);
-    let meta;
-    let usedRealSample = false;
-    if (realSample) {
-      const samplePath = path.join(__dirname, 'samples', 'real', realSample.sampleFile);
-      try {
-        const pdfBytes = await fs.promises.readFile(samplePath);
-        await fs.promises.writeFile(filePath, pdfBytes);
-        const pdfDoc = await PDFDocument.load(pdfBytes);
-        meta = {
-          fileHashSha256: crypto.createHash('sha256').update(pdfBytes).digest('hex'),
-          fileSizeBytes: pdfBytes.length,
-          pageCount: pdfDoc.getPageCount(),
-        };
-        spec = { ...baseSpec, ...realSample };
-        usedRealSample = true;
-      } catch (err) {
-        console.warn(
-          `[Seed] Real sample ${realSample.sampleFile} not found, generating structured PDF for ${spec.key}`
-        );
-      }
+  const sampleDir = path.resolve(__dirname, '../../seeds/samples');
+  for (const baseSpec of vietnameseTextbooks) {
+    const realSample = sampleSet === 'real' && REAL_SAMPLE_DOCS[baseSpec.key];
+    const spec = realSample ? { ...baseSpec, ...realSample } : baseSpec;
+    const samplePath = realSample
+      ? path.join(sampleDir, 'real', realSample.sampleFile)
+      : path.join(sampleDir, 'vi', spec.key);
+    const pdfBytes = await fs.promises.readFile(samplePath);
+    const pdfDoc = await PDFDocument.load(pdfBytes);
+    if (!realSample && pdfDoc.getPageCount() !== spec.pages.length) {
+      throw new Error('Số trang PDF mẫu không khớp với giáo trình ' + spec.key);
     }
-    if (!usedRealSample) {
-      meta = await generateStructuredPdf(filePath, spec);
-    }
+    const meta = {
+      fileHashSha256: crypto.createHash('sha256').update(pdfBytes).digest('hex'),
+      fileSizeBytes: pdfBytes.length,
+      pageCount: pdfDoc.getPageCount(),
+    };
+    await fs.promises.writeFile(path.join(env.storagePdfsDir, spec.key), pdfBytes);
     const linkedBook = spec.linkedBookIsbn ? bookByIsbn.get(spec.linkedBookIsbn) : null;
     const embText = [spec.title, spec.authors.join(' '), spec.category, spec.keywords.join(' '), spec.description].join(' ');
     const embedding = await embedText(embText);
@@ -2916,4 +2576,5 @@ if (require.main === module) {
 
 module.exports = {
   runSeed,
+  seedDigitalDocuments,
 };

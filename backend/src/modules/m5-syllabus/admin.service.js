@@ -11,6 +11,7 @@ const {
   SyllabusAnalysis,
   AuditLog,
 } = require('../../models');
+const { loanStatusFilter, effectiveStatus, daysOverdue } = require('../m1-loans/m1.helpers');
 const { AppError } = require('../../shared/utils/apiResponse');
 const { getPolicy, formatLocalDate } = require('../../shared/utils/datePolicy');
 const { notifyUser } = require('../../shared/services/notification.service');
@@ -499,7 +500,7 @@ async function getStaffUserProfile(userId) {
       .lean(),
   ]);
 
-  const now = Date.now();
+  const now = new Date();
   return {
     user: {
       _id: user._id,
@@ -523,14 +524,9 @@ async function getStaffUserProfile(userId) {
       borrowedAt: item.borrowedAt,
       dueDate: item.dueDate,
       returnedAt: item.returnedAt || null,
-      status: item.status,
+      status: effectiveStatus(item, now),
       conditionIn: item.conditionIn || null,
-      daysOverdue:
-        ['BORROWED', 'OVERDUE'].includes(item.status) &&
-        item.dueDate &&
-        new Date(item.dueDate).getTime() < now
-          ? Math.max(0, Math.floor((now - new Date(item.dueDate).getTime()) / 86400000))
-          : 0,
+      daysOverdue: daysOverdue(item, now),
     })),
     fines: finesRaw.map((fine) => ({
       _id: fine._id,
@@ -592,7 +588,7 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     BookCopy.countDocuments({ status: 'AVAILABLE' }),
     BookCopy.countDocuments({ status: 'BORROWED' }),
     LoanItem.countDocuments({ status: { $in: ['BORROWED', 'OVERDUE'] } }),
-    LoanItem.countDocuments({ status: 'OVERDUE' }),
+    LoanItem.countDocuments(loanStatusFilter('OVERDUE', now)),
     DigitalDocument.countDocuments({}),
     DigitalDocument.countDocuments({ ingestionStatus: 'READY' }),
     LoanTicket.find(isAllTime ? {} : { borrowedAt: { $gte: rangeStart } }).select('borrowedAt totalItems').lean(),
@@ -964,8 +960,11 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
   } else if (resolvedIntent === 'OVERDUE_AND_FINES') {
     interpretedQuery = 'Thống kê sách đang quá hạn và tình hình phí phạt chưa thu';
 
-    const [overdueItems, fineStatusAgg, unpaidFines] = await Promise.all([
-      LoanItem.find({ status: 'OVERDUE' })
+    const now = new Date();
+    const filter = loanStatusFilter('OVERDUE', now);
+    const [overdueTotal, overdueItems, fineStatusAgg, unpaidFines] = await Promise.all([
+      LoanItem.countDocuments(filter),
+      LoanItem.find(filter)
         .populate('borrowerId', 'fullName studentCode email')
         .populate('bookTitleId', 'title isbn')
         .populate('bookCopyId', 'copyCode')
@@ -1002,9 +1001,8 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
       }
     }
 
-    const nowMs = Date.now();
     if (overdueItems.length > 0) {
-      totalMatched = overdueItems.length;
+      totalMatched = overdueTotal;
       columns = [
         { key: 'studentCode', label: 'Mã SV' },
         { key: 'borrowerName', label: 'Người mượn' },
@@ -1014,9 +1012,7 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
         { key: 'overdueDays', label: 'Ngày quá hạn' },
       ];
       rows = overdueItems.map((item) => {
-        const diffDays = item.dueDate
-          ? Math.max(1, Math.floor((nowMs - new Date(item.dueDate).getTime()) / (24 * 60 * 60 * 1000)))
-          : 0;
+        const diffDays = daysOverdue(item, now);
         return {
           _id: String(item._id),
           studentCode: item.borrowerId?.studentCode || '-',
@@ -1028,7 +1024,7 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
         };
       });
     } else if (unpaidFines.length > 0) {
-      totalMatched = unpaidFines.length;
+      totalMatched = unpaidCount;
       columns = [
         { key: 'studentCode', label: 'Mã SV' },
         { key: 'fullName', label: 'Người mượn' },
@@ -1060,7 +1056,8 @@ async function runNaturalLanguageAnalyticsQuery({ query, user = null, req = null
 
     answerMarkdown = [
       `Tổng quan công nợ & quá hạn hiện tại:`,
-      `- **Sách đang quá hạn**: **${overdueItems.length}** bản sao.`,
+      `- **Sách đang quá hạn**: **${overdueTotal}** bản sao.`,
+      ...(overdueTotal > overdueItems.length ? [`Bảng hiển thị ${overdueItems.length} trong ${overdueTotal} bản quá hạn.`] : []),
       `- **Phí phạt chưa thu (UNPAID)**: **${unpaidAmount.toLocaleString('vi-VN')} VNĐ** (${unpaidCount} khoản).`,
       `- **Phí phạt đã thu (PAID)**: **${paidAmount.toLocaleString('vi-VN')} VNĐ** (${paidCount} khoản).`,
     ].join('\n');
@@ -1363,12 +1360,7 @@ async function exportAnalyticsCsv({ type = 'restock', format = 'csv' } = {}) {
     ]);
   } else if (normalizedType === 'overdue') {
     const now = new Date();
-    const overdueItems = await LoanItem.find({
-      $or: [
-        { status: 'OVERDUE' },
-        { status: 'BORROWED', dueDate: { $lt: now } },
-      ],
-    })
+    const overdueItems = await LoanItem.find(loanStatusFilter('OVERDUE', now))
       .populate('borrowerId', 'fullName studentCode email')
       .populate('bookTitleId', 'title isbn')
       .populate('bookCopyId', 'copyCode')
@@ -1387,7 +1379,7 @@ async function exportAnalyticsCsv({ type = 'restock', format = 'csv' } = {}) {
     ];
     dataRows = overdueItems.map((item) => {
       const due = item.dueDate ? new Date(item.dueDate) : null;
-      const daysLate = due ? Math.max(1, Math.ceil((now.getTime() - due.getTime()) / 86400000)) : 0;
+      const daysLate = daysOverdue(item, now);
       return [
         String(item.borrowerId?.studentCode || ''),
         item.borrowerId?.fullName || '',

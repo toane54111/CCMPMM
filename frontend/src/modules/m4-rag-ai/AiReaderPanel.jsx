@@ -84,6 +84,10 @@ function normalizeSelectedSnippet(selectedSnippet, activePdfPage) {
     return { text, pageNumber: Number(activePdfPage) || 1 };
   }
   if (typeof selectedSnippet === 'object') {
+    if (selectedSnippet.wordRange) {
+      const { start, end } = selectedSnippet.wordRange;
+      return { ...selectedSnippet, text: `Đã chọn ${end - start + 1} từ` };
+    }
     const text = String(selectedSnippet.text || '').trim();
     if (!text) return null;
     return {
@@ -380,9 +384,13 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   }, [statusInfo.chapters, propChapters, doc?.chapters]);
 
   const normalizedSnippet = useMemo(
-    () => normalizeSelectedSnippet(selectedSnippet, activePdfPage),
-    [selectedSnippet, activePdfPage]
+    () => selectedSnippet?.docId && selectedSnippet.docId !== docId
+      ? null : normalizeSelectedSnippet(selectedSnippet, activePdfPage),
+    [selectedSnippet, activePdfPage, docId]
   );
+  useEffect(() => {
+    if (selectedSnippet?.wordRange) setActiveTab('qa');
+  }, [selectedSnippet]);
 
   const canReindex = user?.role === 'LIBRARIAN';
   const needsOcr = statusInfo.ingestionStatus === 'NO_TEXT' || statusInfo.qualityDiagnostics?.requiresOcr;
@@ -598,7 +606,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
 
   const handleExplainSelection = async () => {
     if (!normalizedSnippet || !docId) return;
-    const { text, pageNumber } = normalizedSnippet;
+    const { text, pageNumber, wordRange } = normalizedSnippet;
     setActiveTab('qa');
     setExplaining(true);
 
@@ -607,14 +615,14 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       {
         role: 'USER',
         mode: 'EXPLAIN_SELECTION',
-        content: `Giải thích đoạn tại Trang PDF ${pageNumber}: "${text.slice(0, 160)}${text.length > 160 ? '...' : ''}"`,
+        content: wordRange ? `Giải thích đoạn đã chọn ở trang PDF ${pageNumber}` : text.slice(0, 160),
         createdAt: new Date().toISOString(),
       },
     ]);
 
     try {
       const res = await axiosClient.post(`/ai-reader/${docId}/explain-selection`, {
-        selectedText: text,
+        ...(wordRange ? { wordRange } : { selectedText: text }),
         pdfPageNumber: pageNumber,
         level: explanationLevel,
       });
@@ -626,7 +634,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
           mode: 'EXPLAIN_SELECTION',
           content: data?.answerMarkdown || '',
           isAnsweredInBook: data?.isAnsweredInBook ?? true,
-          citations: data?.citations || [{ pdfPageNumber: pageNumber, quoteSnippet: text.slice(0, 180) }],
+          citations: data?.citations || [{ pdfPageNumber: pageNumber, quoteSnippet: wordRange ? '' : text.slice(0, 180) }],
           suggestedFollowUps: data?.suggestedFollowUps || [],
           messageId: data?.messageId || null,
           explanationLevel: data?.explanationLevel || explanationLevel,
@@ -1021,7 +1029,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             />
           </div>
           <Text className="text-xs text-slate-700 dark:text-slate-200 block line-clamp-2 italic mb-2">
-            &ldquo;{normalizedSnippet.text}&rdquo;
+            {normalizedSnippet.text}
           </Text>
           <Button
             type="primary"

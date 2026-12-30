@@ -9,6 +9,8 @@ const MAX_OPEN_PDFS = 4;
 const TARGET_PAGE_WIDTH = 1100;
 const PAGE_JPEG_QUALITY = 84;
 const WATERMARK_JPEG_QUALITY = 82;
+// Ignore older JPEGs rendered without the standard PDF font outlines.
+const PAGE_RENDER_VERSION = 'v2';
 
 let canvasLib = null;
 let pdfjsModulePromise = null;
@@ -57,8 +59,9 @@ function getPageDir(docId) {
   return path.join(path.resolve(env.storagePagesDir), String(docId));
 }
 
-function getPageFilePath(docId, pageNumber) {
-  return path.join(getPageDir(docId), `page-${String(pageNumber).padStart(4, '0')}.jpg`);
+function getPageFilePath(docId, pageNumber, fileHash = '') {
+  const revision = fileHash ? '-' + fileHash.slice(0, 16) : '';
+  return path.join(getPageDir(docId), `${PAGE_RENDER_VERSION}${revision}-page-${String(pageNumber).padStart(4, '0')}.jpg`);
 }
 
 function evictOldestPdf(keepKey) {
@@ -80,7 +83,7 @@ function evictOldestPdf(keepKey) {
 }
 
 async function openPdf(doc) {
-  const key = String(doc._id);
+  const key = `${doc._id}:${doc.fileHashSha256 || ''}`;
   const existing = pdfCache.get(key);
   if (existing) {
     existing.lastUsed = Date.now();
@@ -103,7 +106,9 @@ async function openPdf(doc) {
       cMapUrl: `${path.join(pdfjsRoot, 'cmaps')}${path.sep}`,
       cMapPacked: true,
       standardFontDataUrl: `${path.join(pdfjsRoot, 'standard_fonts')}${path.sep}`,
-      useSystemFonts: true,
+      // Node renders glyph outlines with disableFontFace. Load the bundled
+      // standard fonts even when a PDF references Helvetica without embedding it.
+      useSystemFonts: false,
       disableFontFace: true,
       isEvalSupported: false,
       verbosity: 0,
@@ -135,13 +140,13 @@ function computeRenderScale(baseViewport) {
 }
 
 async function ensureBasePageImage(doc, pageNumber) {
-  const filePath = getPageFilePath(doc._id, pageNumber);
+  const filePath = getPageFilePath(doc._id, pageNumber, doc.fileHashSha256);
   if (fs.existsSync(filePath)) {
     const stat = await fsp.stat(filePath);
     if (stat.size > 0) return filePath;
   }
 
-  const cacheKey = `${doc._id}:${pageNumber}`;
+  const cacheKey = `${doc._id}:${doc.fileHashSha256}:${pageNumber}`;
   if (pageRenderPromises.has(cacheKey)) {
     return pageRenderPromises.get(cacheKey);
   }
@@ -190,11 +195,11 @@ function buildWatermarkContent(user, isPreviewOnly) {
   const timeText = formatWatermarkTime();
   if (!user) {
     return {
-      primary: 'SmartLib AI - Xem truoc',
+      primary: 'SmartLib AI - Xem trước',
       secondary: timeText,
     };
   }
-  const identity = [user.fullName || 'Ban doc', user.studentCode || user.email || '']
+  const identity = [user.fullName || 'Bạn đọc', user.studentCode || user.email || '']
     .filter(Boolean)
     .join(' - ');
   return {
@@ -204,6 +209,20 @@ function buildWatermarkContent(user, isPreviewOnly) {
 }
 
 function drawWatermark(ctx, width, height, { primary, secondary }) {
+  ctx.save();
+  ctx.fillStyle = '#385372';
+  ctx.globalAlpha = 0.09;
+  ctx.font = `600 ${Math.max(13, Math.round(width / 43))}px "Segoe UI", Arial, sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  for (const y of [0.2, 0.5, 0.8]) {
+    ctx.save();
+    ctx.translate(width * 0.5, height * y);
+    ctx.rotate(-Math.PI / 10);
+    ctx.fillText(primary, 0, 0, width * 0.84);
+    ctx.restore();
+  }
+  ctx.restore();
   ctx.save();
   ctx.globalAlpha = 0.35;
   ctx.fillStyle = '#475569';
@@ -231,20 +250,33 @@ async function extractPageTextLayout({ doc, pageNumber }) {
   };
 
   const items = [];
+  // PDF.js generally returns complete lines. Approximate word bounds using
+  // font metrics scaled to the real width of each PDF text run.
+  const metrics = getCanvasLib().createCanvas(1, 1).getContext('2d');
+  metrics.font = '24px Calibri, Arial, sans-serif';
   for (const item of textContent?.items || []) {
     const str = typeof item?.str === 'string' ? item.str : '';
     if (!str.trim()) continue;
     const tx = pdfjs.Util.transform(viewport.transform, item.transform);
     const fontHeight = Math.hypot(tx[2], tx[3]) || 10;
     const angle = Math.atan2(tx[1], tx[0]);
-    items.push({
-      str,
-      left: round(tx[4]),
-      top: round(tx[5] - fontHeight),
-      width: round(Math.max(1, (item.width || 0) * scale)),
-      height: round(fontHeight),
-      fontSize: round(fontHeight),
-      angle: round(angle, 4),
+    const parts = str.match(/\S+|\s+/gu);
+    const widths = parts.map(part => metrics.measureText(part).width);
+    const ratio = Math.max(1, item.width * scale) / Math.max(1, widths.reduce((a, b) => a + b, 0));
+    let offset = 0;
+    parts.forEach((part, i) => {
+      const width = widths[i] * ratio;
+      if (part.trim()) {
+        items.push({
+          str: part,
+          left: round(tx[4] + offset * Math.cos(angle)),
+          top: round(tx[5] - fontHeight * 0.83 + offset * Math.sin(angle)),
+          width: round(Math.max(1, width)),
+          height: round(fontHeight),
+          angle: round(angle, 4),
+        });
+      }
+      offset += width;
     });
   }
   if (typeof page.cleanup === 'function') page.cleanup();
@@ -273,9 +305,9 @@ async function renderWatermarkedPage({ doc, pageNumber, user, isPreviewOnly = fa
 async function clearDocumentPageCache(docId) {
   const dir = getPageDir(docId);
   await fsp.rm(dir, { recursive: true, force: true }).catch(() => {});
-  const entry = pdfCache.get(String(docId));
-  if (entry) {
-    pdfCache.delete(String(docId));
+  for (const [key, entry] of pdfCache) {
+    if (!key.startsWith(`${docId}:`)) continue;
+    pdfCache.delete(key);
     if (entry.task && typeof entry.task.destroy === 'function') {
       Promise.resolve(entry.task.destroy()).catch(() => {});
     }

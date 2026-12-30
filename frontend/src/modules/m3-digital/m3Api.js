@@ -82,10 +82,12 @@ export async function fetchDocPageImage(docId, pageNumber, { preview = false } =
   return blob;
 }
 
-export async function fetchDocPageTextLayout(docId, pageNumber, { preview = false } = {}) {
-  const res = await axiosClient.get(`/digital-docs/${docId}/pages/${pageNumber}/text`, {
+export async function fetchDocPageTextLayout(docId, pageNumber, { preview = false, quote = '' } = {}) {
+  const url = `/digital-docs/${docId}/pages/${pageNumber}/text`;
+  const config = {
     params: preview ? { preview: '1' } : undefined,
     timeout: 30000,
-  });
+  };
+  const res = quote ? await axiosClient.post(url, { quote }, config) : await axiosClient.get(url, config);
   return res?.data || null;
 }

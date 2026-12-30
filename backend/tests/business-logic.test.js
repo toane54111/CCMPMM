@@ -641,6 +641,19 @@ test('[T10] Digital Document serves watermarked page images only (no PDF stream/
   assert.equal(previewPage1.body[0], 0xff);
   assert.equal(previewPage1.body[1], 0xd8);
 
+  // A blank page with a footer watermark is still a valid JPEG. Check the
+  // actual Helvetica line drawn near the top by createSamplePdfBytes.
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const cover = await loadImage(previewPage1.body);
+  const context = createCanvas(cover.width, cover.height).getContext('2d');
+  context.drawImage(cover, 0, 0);
+  const pixels = context.getImageData(0, 0, cover.width, Math.floor(cover.height / 5)).data;
+  let ink = 0;
+  for (let i = 0; i < pixels.length; i += 4) {
+    if (pixels[i] < 150 && pixels[i + 1] < 150 && pixels[i + 2] < 150) ink++;
+  }
+  assert.ok(ink > 100, 'Missing visible PDF text above the watermark');
+
   // Guest is limited to cover page 1 only
   const guestPage2 = await request(app).get(
     `/api/v1/digital-docs/${uploadedDocId}/pages/2`
@@ -2215,4 +2228,160 @@ test('[Clock] A one-millisecond rollback is blocked, equality is allowed for ret
   const returned = await LoanItem.findById(loan.id);
   assert.equal(returned.status, 'RETURNED');
   assert.equal(+returned.returnedAt, +loan.borrowedAt);
+});
+
+test('[Catalog] Legacy books use the same faculty and type in filters, counts, search and details', async () => {
+  const it = 'Khoa Công nghệ Thông tin';
+  const economics = 'Khoa Kinh tế';
+  const category = 'Công nghệ Thông tin - CL01';
+  // Bypass Mongoose defaults to reproduce titles saved before the new fields existed.
+  const rows = [
+    { title: 'CL01 Kiến trúc máy tính', category, availableCopies: 1 },
+    { title: 'CL01 Quản trị hệ thống', category, faculty: null, bookType: '', availableCopies: 0 },
+    { title: 'CL01 Luận văn', category, faculty: ' ', availableCopies: 1 },
+    { title: 'CL01 Sách liên ngành', category, faculty: economics, bookType: 'REFERENCE' },
+    { title: 'CL01 Kinh doanh', category: 'Kinh tế & Quản trị - CL01' },
+  ];
+  await BookTitle.collection.insertMany(rows);
+  const list = async query => (await request(app).get('/api/v1/books')
+    .query({ search: 'CL01', ...query }).expect(200)).body.data;
+  const first = await list({ faculty: it, limit: 2 });
+  assert.ok(first.taxonomy[it].includes(category));
+  assert.ok(first.taxonomy[economics].includes('Kinh tế & Quản trị - CL01'));
+  assert.equal(first.pagination.total, 3);
+  assert.equal(first.pagination.totalPages, 2);
+  const second = await list({ faculty: it, limit: 2, page: 2 });
+  const all = first.items.concat(second.items);
+  assert.equal(new Set(all.map(b => b._id)).size, 3);
+  assert.ok(all.every(b => b.faculty === it));
+  const filtered = await list({ faculty: it, category, bookType: 'TEXTBOOK', availableOnly: true });
+  assert.deepEqual(filtered.items.map(b => b.title), [rows[0].title]);
+  assert.equal((await list({ faculty: economics })).pagination.total, 2);
+  assert.equal((await list({ faculty: economics, category, search: 'Khoa Kinh tế' })).pagination.total, 1);
+  const thesis = await list({ faculty: it, category, bookType: 'THESIS', missingMetadata: true });
+  assert.equal(thesis.pagination.total, 1);
+  const detail = (await request(app).get('/api/v1/books/' + thesis.items[0]._id).expect(200)).body.data.book;
+  assert.equal(detail.faculty, it);
+  assert.equal(detail.bookType, 'THESIS');
+  assert.equal((await BookTitle.collection.findOne({ title: rows[0].title })).faculty, undefined);
+});
+
+test('[Catalog] Digital filters infer the faculty before pagination and respect document visibility', async () => {
+  const faculty = 'Khoa Cơ khí Chế tạo máy';
+  const category = 'Cơ điện tử & Robot - CL02';
+  const rows = [
+    { title: 'CL02 Robot', category },
+    { title: 'CL02 PLC', category, faculty: '' },
+    { title: 'CL02 Restricted', category, faculty: 'Khoa hạn chế CL02', allowedRoles: ['ADMIN'] },
+    { title: 'CL02 Private', category, faculty: 'Khoa riêng CL02', isPrivate: true, uploadedById: ctx.users.sv2._id },
+  ].map(doc => ({ ...doc, fileHashSha256: crypto.randomUUID(), accessLevel: 'STREAM_ONLY' }));
+  await DigitalDocument.collection.insertMany(rows);
+  const list = async query => (await request(app).get('/api/v1/digital-docs')
+    .set('Authorization', 'Bearer ' + ctx.tokens.sv1)
+    .query({ search: 'CL02', ...query }).expect(200)).body.data;
+  const result = await list({ faculty, category, limit: 1, page: 2 });
+  assert.equal(result.total, 2);
+  assert.equal(result.items.length, 1);
+  assert.equal(result.items[0].faculty, faculty);
+  assert.ok(result.taxonomy[faculty].includes(category));
+  assert.ok(!result.faculties.some(name => name.includes('CL02')));
+  assert.equal((await list({ faculty: 'ALL', category: 'ALL' })).total, 2);
+  assert.equal((await list({ faculty: 'Khoa riêng CL02' })).total, 0);
+});
+
+test('[Reader] All 29 Vietnamese sample pages retain searchable text, chapter starts and printed numbering', async () => {
+  const specs = require('../seeds/samples/vi/textbooks.json');
+  const { extractPdfPagesAndOutline } = require('../src/modules/m4-rag-ai/pdfParser.service');
+  const { renderWatermarkedPage } = require('../src/modules/m3-digital/m3.pages.service');
+  const { createCanvas, loadImage } = require('@napi-rs/canvas');
+  const compact = str => str.normalize('NFC').replace(/[^\p{L}\d]/gu, '');
+  assert.deepEqual(specs.map(s => s.pages.length), [12, 6, 6, 5]);
+  for (const [i, spec] of specs.entries()) {
+    const pdf = path.join(__dirname, '../seeds/samples/vi', spec.key);
+    const { pages, outlineChapters } = await extractPdfPagesAndOutline(pdf);
+    assert.equal(pages.length, spec.pages.length);
+    assert.deepEqual(outlineChapters.map(c => c.pdfPageStart), i === 0 ? [7, 9, 11] : [1, 3, 5]);
+    assert.ok(outlineChapters.every(c => c.title.startsWith('Chương ')));
+    fs.copyFileSync(pdf, path.join(env.storagePdfsDir, spec.key));
+    const doc = { _id: new mongoose.Types.ObjectId(), fileStorageKey: spec.key };
+    for (const [n, page] of pages.entries()) {
+      const source = spec.pages[n];
+      assert.equal(page.printedPageLabel, source.footerLabel);
+      assert.match(page.text, /[\u1ea0-\u1ef9]/u);
+      for (const paragraph of source.paragraphs) {
+        assert.ok(compact(page.text).includes(compact(paragraph)), spec.key + ' page ' + (n + 1));
+      }
+      const buffer = await renderWatermarkedPage({ doc, pageNumber: n + 1, user: ctx.users.sv1 });
+      const img = await loadImage(buffer);
+      const context = createCanvas(img.width, img.height).getContext('2d');
+      context.drawImage(img, 0, 0);
+      const pixels = context.getImageData(0, 165, img.width, img.height - 310).data;
+      let ink = 0;
+      for (let p = 0; p < pixels.length; p += 4) if (pixels[p + 2] < 140) ink++;
+      assert.ok(ink > 3000, 'Blank body in ' + spec.key + ' page ' + (n + 1));
+    }
+  }
+});
+
+test('[Reader] Word boxes hide text, highlight citations and resolve a selection only for an authorized reader', async () => {
+  const doc = ctx.docs.osDoc;
+  const pageUrl = '/digital-docs/' + doc._id + '/pages/7/text';
+  const askUrl = '/ai-reader/' + doc._id + '/explain-selection';
+  const quote = 'Process Control Block (PCB)';
+  const layout = (await demoRequest('sv1', 'get', pageUrl).expect(200)).body.data;
+  assert.ok(layout.items.length > 4);
+  for (const item of layout.items) {
+    assert.deepEqual(Object.keys(item).sort(), ['angle', 'height', 'left', 'top', 'width']);
+    assert.ok(Object.values(item).every(Number.isFinite));
+  }
+  const highlighted = (await demoRequest('sv1', 'post', pageUrl).send({ quote }).expect(200)).body.data;
+  assert.ok(!JSON.stringify(highlighted).includes('Process'));
+  const wordRange = highlighted.highlight;
+  assert.equal(wordRange.end - wordRange.start, 3);
+  const ask = body => demoRequest('sv1', 'post', askUrl).send({ pdfPageNumber: 7, ...body });
+  const result = await ask({ wordRange }).expect(200);
+  assert.equal(result.body.data.citations[0].pdfPageNumber, 7);
+  assert.ok(result.body.data.answerMarkdown);
+  for (const range of [{ start: -1, end: 2 }, { start: 4, end: 2 }, { start: 0, end: 80 },
+    { start: layout.items.length, end: layout.items.length }]) {
+    await ask({ wordRange: range }).expect(400);
+  }
+  await ask({ wordRange, selectedText: quote }).expect(400);
+  await ask({ selectedText: 'a'.repeat(501) }).expect(400);
+  await ask({ selectedText: 'abc '.repeat(81) }).expect(400);
+  await request(app).post('/api/v1' + askUrl).send({ pdfPageNumber: 7, wordRange }).expect(401);
+  await request(app).post('/api/v1' + pageUrl).send({ quote }).expect(401);
+  const { insertedId } = await DigitalDocument.collection.insertOne({
+    title: 'Private selection', fileHashSha256: crypto.randomUUID(), isPrivate: true,
+    uploadedById: ctx.users.sv2._id, pageCount: 1,
+  });
+  await demoRequest('sv1', 'post', '/ai-reader/' + insertedId + '/explain-selection')
+    .send({ pdfPageNumber: 1, wordRange }).expect(403);
+});
+
+test('[Reader] Fresh sample data keeps four Vietnamese files and resolves PCB on PDF 7, printed 1', async () => {
+  const { seedDigitalDocuments } = require('../src/seeds/seed');
+  const specs = require('../seeds/samples/vi/textbooks.json');
+  await seedDigitalDocuments(new Map([['librarian@smartlib.edu.vn', ctx.users.librarian]]), new Map(), 'vi');
+  for (const spec of specs) {
+    const doc = await DigitalDocument.findOne({ fileStorageKey: spec.key }).lean();
+    assert.equal(doc.ingestionStatus, 'READY');
+    assert.equal(doc.pageCount, spec.pages.length);
+    assert.equal(doc.chapters.length, 3);
+    const bytes = fs.readFileSync(path.join(env.storagePdfsDir, spec.key));
+    assert.equal(doc.fileHashSha256, crypto.createHash('sha256').update(bytes).digest('hex'));
+    assert.equal(await models.DocumentChunk.countDocuments({ documentId: doc._id }), spec.pages.length);
+    if (doc.pageCount !== 12) continue;
+    const quote = 'Mỗi tiến trình có một khối PCB lưu trạng thái';
+    const layout = await demoRequest('sv1', 'post', '/digital-docs/' + doc._id + '/pages/7/text')
+      .send({ quote }).expect(200);
+    const wordRange = layout.body.data.highlight;
+    assert.ok(wordRange);
+    const response = await demoRequest('sv1', 'post', '/ai-reader/' + doc._id + '/explain-selection')
+      .send({ pdfPageNumber: 7, wordRange }).expect(200);
+    const [citation] = response.body.data.citations;
+    assert.equal(citation.pdfPageNumber, 7);
+    assert.equal(citation.printedPageLabel, '1');
+    assert.ok(citation.quoteSnippet.includes(quote));
+  }
 });

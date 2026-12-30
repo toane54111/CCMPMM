@@ -1,4 +1,4 @@
-PHẦN TẬP PHẢN BIỆN SMARTLIB AI   /   BẢN CẬP NHẬT KIỂM TRA THỜI ĐIỂM MƯỢN
+PHẦN TẬP PHẢN BIỆN SMARTLIB AI   /   64 CÂU VỀ NGHIỆP VỤ
 Tài liệu này dành riêng cho phần thầy hỏi. Video chính đã có đầy đủ kịch bản trong tệp 01.
 
 YÊU CẦU KHI DÙNG VỚI GEMINI
@@ -33,8 +33,8 @@ Làm    Gia hạn riêng 0003. So với 0006, mở ảnh chính sách hiện dù
 Nói     Gia hạn cộng từ hạn cũ, sau đó dời qua ngày nghỉ. Hạn cuốn còn lại không đổi.
 
 04:20–05:20  ·  Nếu thầy yêu cầu lùi lịch   /   C03 C04 C07 C08
-Làm    Mở Thử lịch, mục 1, 2 và 5. Hai cuốn thử đều mượn 08/01 lúc 09:00. So cảnh báo ở 07/01 với kết quả lúc 09:01 ngày 08/01. Chỉ rõ hai phiếu khác nhau.
-Nói     Nếu giờ máy chủ sớm hơn lúc mượn, quầy không thể nhận trả và bạn đọc không mất lượt gia hạn. Khi giờ đúng trở lại, em kiểm tra lại phiếu rồi mới thao tác.
+Làm    Mở Thử lịch 5. So cảnh báo ngày 07/01 với kết quả lúc 09:01 ngày 08/01. Chọn thêm mục 7 hoặc 9 theo yêu cầu của thầy.
+Nói     Lùi về trước lúc mượn thì không trả hay gia hạn được. Em thử thêm lúc đã tính phạt. Hệ thống vẫn giữ nguyên mười nghìn đồng khi giờ bị lùi.
 
 05:20–06:30  ·  Trả, thử trả trùng và đối soát   /   D01 D03 D05
 Làm    Nhận 0003 tốt, tra lại không còn phiếu. Nhận 0006 hỏng trên bản tập, giá 240.000 đ, 50% = 120.000 đ nếu đúng mẫu. Thu tiền mặt đúng dòng mới, A làm mới.
@@ -56,7 +56,7 @@ Nói     Khi trả lời sai, người học biết cần trở về phần nào
 Làm    Sổ phạt và nhật ký khoản vừa thu, nhắc đề xuất mua, quay về ảnh tổng hạn và dư nợ. Dừng để thầy hỏi.
 Nói     Thư viện truy lại được giao dịch, bạn đọc tự kiểm tra nguồn. Hệ thống cũng giữ nguyên phiếu nếu giờ máy chủ bị lùi về trước thời điểm mượn.
 
-52 CÂU KIỂM TRA
+64 CÂU KIỂM TRA
 Mã trong ngoặc dùng để nhảy về cảnh tương ứng trong tệp 01 hoặc trang ôn số 03. Các thử nghiệm thay đổi dữ liệu chỉ dùng trên bản tập, không tự sửa ngày máy hoặc dữ liệu thật.
 
 Câu 1   ·   Lùi ngày trước khi mượn, hạn trả có đổi theo không?   [C03 · 10:30–11:03]
@@ -318,3 +318,66 @@ Câu 52   ·   Trông số dư đã về 0, còn xem ai sửa được không?  
 Thử       Lọc Thu phạt tiền mặt và Hoàn tác thu phạt, so với giờ thao tác.
 Đáp       Số dư biểu thị tình trạng hiện tại, còn nhật ký cho biết các thao tác đã xảy ra. Tổng nợ toàn thư viện còn gồm các người đọc khác.
 Tiếp      Phóng đúng dòng và che định danh trước khi quay.
+
+THỬ THÊM SAU KHI ĐÃ MƯỢN, GIA HẠN HOẶC THU PHẠT
+Mở Thử lịch 7–12 trên trang ôn. Các ảnh thuộc những bộ dữ liệu thử riêng.
+
+Câu 53   ·   A trả lúc 11 giờ. B có thể mượn đúng bản ấy lúc 10 giờ không?   [C07 · 12:39–13:15]
+Thử       Mở Thử lịch 7, xem ảnh A1. Dùng QR mới của B để tách lỗi thời gian khỏi lỗi thẻ.
+Đáp       Dạ không. Giờ 10 vẫn nằm trong lượt của A. Quầy từ chối, chưa tạo phiếu cho B. Khi đồng hồ trở về đúng 11 giờ, B đủ điều kiện thì mượn được.
+Tiếp      Đối chiếu lịch sử theo mã bản sao, tránh nhầm với cuốn khác cùng tên.
+
+Câu 54   ·   Trả sau lúc mượn nhưng trước lần gia hạn gần nhất thì sao?   [B09 · 08:24–08:54]
+Thử       Xem ảnh A2. Mượn 08/01, gia hạn 11/01 rồi đưa giờ thử về 10 giờ ngày 08/01.
+Đáp       Quầy giữ nguyên phiếu. Bạn đọc cũng không thể gia hạn thêm ở mốc đó. Hạn vẫn là 12/01 lúc 17 giờ và đã dùng một lượt.
+Tiếp      Kiểm tra lại khi đồng hồ hợp lệ. Không lấy giờ gửi nhắc hạn làm giờ gia hạn.
+
+Câu 55   ·   Có thể đóng phạt trước ngày làm hỏng sách hoặc hoàn tác trước lần thu không?   [D05 · 16:00–16:36]
+Thử       Xem Thử lịch 8. Trả hỏng ngày 08, thử thu ngày 07 qua cả hai cách. Sau đó thu hợp lệ và thử hoàn tác về trước lần thu.
+Đáp       Cả tiền mặt lẫn VietQR mô phỏng đều bị chặn khi thời điểm thu sớm hơn lúc chốt. Hoàn tác sớm cũng bị chặn. Mỗi lần từ chối đều giữ nguyên nợ.
+Tiếp      Khi giờ đã đúng, bấm làm mới và đối chiếu đúng khoản trước khi thử lại.
+
+Câu 56   ·   Quá hạn rồi lùi về trước hạn để trả có xóa được nợ không?   [C05 · 11:36–12:09]
+Thử       Thử lịch 9, ảnh A4. Nợ 10.000 đồng hôm 12/01. Lùi về 10 giờ ngày 08/01, thử nhận trả.
+Đáp       Dạ không. Giờ máy chủ sớm hơn lần ghi nhận quá hạn nên quầy dừng nhận trả. Phiếu vẫn mở và 10.000 đồng còn nguyên.
+Tiếp      Khôi phục giờ hợp lệ rồi kiểm tra phiếu lại. Thay đổi chính sách tính phí là trường hợp khác.
+
+Câu 57   ·   Nếu máy đang tính trễ mà quầy vừa thu xong thì sao?   [D05 · 16:00–16:36]
+Thử       Mở kết quả A5 trong Thử lịch 9. Tác vụ đã lấy danh sách, quầy nhận trả và thu, tác vụ mới tiếp tục.
+Đáp       Máy kiểm tra lại phiếu trước khi ghi. Sau cả hai lượt thử chỉ có một khoản đã thu 10.000 đồng trên mỗi phiếu và dư nợ bằng 0.
+Tiếp      Phân biệt với bấm thu hai lần ở D05. Đây là hai thao tác khác nhau cùng tác động đến một khoản.
+
+Câu 58   ·   Quét thẻ quá hạn ngay sau giờ hẹn thì có tìm được cuốn sách không?   [C04 · 11:03–11:36]
+Thử       Mở Thử lịch 10, ảnh B1. Quét thẻ rồi bấm Xem sách quá hạn lúc 17 giờ 01, trước lần cập nhật định kỳ.
+Đáp       Thẻ báo một cuốn, mở ra thấy đúng một dòng. Quá giờ mới một phút chưa sang ngày mở tiếp theo nên tiền trễ vẫn bằng 0.
+Tiếp      Đối chiếu cùng mã ở hồ sơ và file xuất. Số ngày quá hạn làm tròn lên, tiền chỉ tính theo ngày mở cửa sau ngày hẹn.
+
+Câu 59   ·   Có 31 cuốn quá hạn, vì sao kết quả tra cứu chỉ có 30 dòng?   [G03 · 28:36–29:06]
+Thử       Xem Thử lịch 10, đối chiếu tổng ở bảng điều hành với phép thử hỏi thống kê B2.
+Đáp       Tổng là 31. Phần liệt kê chỉ hiển thị trước 30 bản. Tổng được đếm riêng, không lấy bằng số dòng đang xem.
+Tiếp      Dùng kết quả kiểm thử đính kèm. Không tìm ô hỏi trên trang quản trị hiện tại.
+
+Câu 60   ·   Mã QR phát hôm nay có dùng lúc đồng hồ máy chủ chỉ hôm qua không?   [B04 · 05:39–06:09]
+Thử       Thử lịch 11, ảnh B3. Dùng cùng mã vào thời điểm cấp, sau 61 giây rồi lùi về hôm trước.
+Đáp       Mã được nhận lúc cấp. Sau 61 giây mã hết hạn. Trước thời điểm cấp, quầy báo mã chưa có hiệu lực.
+Tiếp      Kiểm tra giờ máy chủ rồi lấy QR mới. Không gửi ảnh thẻ thật ra ngoài.
+
+Câu 61   ·   Em thử cho nghỉ ngày 29 tháng 2 năm 2027 xem.   [C01 · 09:15–09:45]
+Thử       Trong Chính sách Hệ thống, thêm ngày lễ 2027-02-29 và tên. Thử lưu. Đổi sang 2028-02-29 trên bản tập.
+Đáp       Năm 2027 không có ngày đó. Giao diện báo lỗi và dữ liệu cũ còn nguyên. Năm 2028 là năm nhuận nên lưu được.
+Tiếp      Bỏ dòng vừa thử, lưu và tải lại trước khi chuyển qua C02.
+
+Câu 62   ·   Tài liệu trong kệ hết hạn, em có mất ghi chú không?   [F03 · 25:09–25:48]
+Thử       Lưu Beta và ghi chú trước khi hết hạn. Đến hạn, tải lại kệ, kiểm tra nút đọc, ghi chú và đường dẫn cũ.
+Đáp       Kệ giữ ghi chú, hiện Không còn khả dụng và ẩn nút đọc. Mở trực tiếp hoặc yêu cầu AI mới cũng bị từ chối.
+Tiếp      Gỡ hạn rồi kiểm tra đọc lại được trước khi thử thu hồi.
+
+Câu 63   ·   Có thể xử lý xong phiếu hỗ trợ hôm qua trong khi hôm nay bạn đọc mới gửi không?   [F06 · 26:54–27:27]
+Thử       Thử lịch 12, ảnh B6. Tạo phiếu lúc 11 giờ ngày 08/01. Giả lập xử lý hôm 07/01.
+Đáp       Hệ thống từ chối, phiếu vẫn ở trạng thái mới. Khi giờ đúng, thủ thư cập nhật được và bạn đọc xem được phản hồi.
+Tiếp      Kiểm tra cả trường hợp giờ xử lý sớm hơn lần cập nhật trước.
+
+Câu 64   ·   Nếu thư viện nghỉ hơn 90 ngày, hạn có rơi trúng ngày đóng cửa không?   [C02 · 09:45–10:30]
+Thử       Thử lịch 11. Chỉ mở thứ Hai, cho nghỉ thêm 13 thứ Hai liên tiếp từ 11/01 đến 05/04. Mượn một ngày từ 08/01.
+Đáp       Hạn được dời đến 17 giờ thứ Hai ngày 12/04/2027. Thứ Sáu 09/04 vẫn đóng cửa nên không được chọn.
+Tiếp      Đây là dữ liệu riêng của phép thử. Không cần nhập 13 ngày lên máy trình bày.
