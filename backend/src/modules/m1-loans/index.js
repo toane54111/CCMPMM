@@ -163,7 +163,7 @@ router.post(
   '/fines/:id/revert-unpaid',
   authenticate,
   authorize('LIBRARIAN'),
-  validate(validator.finePaymentSchema),
+  validate(validator.revertPaymentSchema),
   controller.revertFineUnpaid
 );
 

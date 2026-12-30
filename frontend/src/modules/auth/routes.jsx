@@ -1,6 +1,6 @@
 import React from 'react';
 import LoginPage from './LoginPage';
-import RegisterPage from './RegisterPage';
+import { Navigate } from 'react-router-dom';
 import ProfilePage from './ProfilePage';
 
 export const routes = [
@@ -12,7 +12,7 @@ export const routes = [
   },
   {
     path: '/register',
-    element: <RegisterPage />,
+    element: <Navigate to="/login" replace />,
     isPublic: true,
     guestOnly: true,
   },

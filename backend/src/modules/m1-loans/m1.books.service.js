@@ -250,7 +250,7 @@ async function attachBookMeta(books = [], user = null) {
       {
         $match: {
           bookTitleId: { $in: bookIds },
-          status: { $in: ['BORROWED', 'OVERDUE'] },
+          status: 'BORROWED', dueDate: { $gte: new Date() },
         },
       },
       {
@@ -296,7 +296,7 @@ async function getBookDetail(bookId, currentUser = null) {
     getLinkedDocuments([book._id], currentUser).then(docs => docs.at(-1)),
     LoanItem.findOne({
       bookTitleId: book._id,
-      status: { $in: ['BORROWED', 'OVERDUE'] },
+      status: 'BORROWED', dueDate: { $gte: new Date() },
     })
       .sort({ dueDate: 1 })
       .select('dueDate')
@@ -470,7 +470,8 @@ async function updateBookCopy(copyId, payload) {
   }
 
   if (
-    payload.status && payload.status !== copy.status
+    (payload.status && payload.status !== copy.status) ||
+    (payload.borrowType && payload.borrowType !== copy.borrowType)
   ) {
     const activeLoan = await LoanItem.findOne({
       bookCopyId: copy._id,
@@ -478,7 +479,7 @@ async function updateBookCopy(copyId, payload) {
     }).lean();
     if (activeLoan) {
       throw new AppError(
-        'Bản sao đang được mượn, vui lòng thực hiện trả sách tại quầy mượn trả trước khi đổi trạng thái',
+        'Bản sao đang được mượn, vui lòng thực hiện trả sách tại quầy mượn trả trước khi đổi trạng thái hoặc loại cho mượn',
         409,
         'COPY_CURRENTLY_BORROWED'
       );

@@ -11,7 +11,7 @@ const {
 const { AppError } = require('../../shared/utils/apiResponse');
 const { logAudit } = require('../../shared/services/audit.service');
 
-const { canViewMetadata } = require('../m3-digital/m3.service');
+const { canViewMetadata, enforceDocumentAccess } = require('../m3-digital/m3.service');
 
 const SHELF_BOOK_FIELDS =
   'title authors category coverUrl publishYear totalCopies availableCopies';
@@ -29,7 +29,7 @@ function buildTargetKey(itemType, targetId) {
   return `${itemType}:${String(targetId)}`;
 }
 
-async function resolveTarget(itemType, targetId) {
+async function resolveTarget(itemType, targetId, userId) {
   if (!['BOOK', 'DOCUMENT'].includes(itemType)) {
     throw new AppError('Loại tài liệu không hợp lệ', 400, 'INVALID_ITEM_TYPE');
   }
@@ -44,11 +44,12 @@ async function resolveTarget(itemType, targetId) {
   }
 
   const doc = await DigitalDocument.findById(targetId)
-    .select('_id title isArchived isRevoked')
+    .select(SHELF_DOC_FIELDS)
     .lean();
   if (!doc || doc.isArchived || doc.isRevoked) {
     throw new AppError('Tài liệu số không còn khả dụng', 404, 'TARGET_NOT_FOUND');
   }
+  enforceDocumentAccess(doc, userId ? await User.findById(userId).lean() : null);
   return { itemType, item: doc };
 }
 
@@ -167,7 +168,7 @@ async function getShelfItemByTarget(userId, { itemType, targetId }) {
 }
 
 async function addToShelf(userId, { itemType, targetId }) {
-  await resolveTarget(itemType, targetId);
+  await resolveTarget(itemType, targetId, userId);
   const targetKey = buildTargetKey(itemType, targetId);
   const existing = await ShelfItem.findOne({ userId, targetKey });
   if (existing) {
@@ -241,7 +242,7 @@ function formatPublicReview(raw) {
 }
 
 async function listReviews({ itemType, targetId, page = 1, limit = 10, currentUserId = null }) {
-  await resolveTarget(itemType, targetId);
+  await resolveTarget(itemType, targetId, currentUserId);
   const targetKey = buildTargetKey(itemType, targetId);
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.min(50, Math.max(1, Number(limit) || 10));
@@ -293,7 +294,7 @@ async function listReviews({ itemType, targetId, page = 1, limit = 10, currentUs
 }
 
 async function upsertReview(userId, { itemType, targetId, rating, comment = '' }) {
-  await resolveTarget(itemType, targetId);
+  await resolveTarget(itemType, targetId, userId);
   const targetKey = buildTargetKey(itemType, targetId);
   const cleanComment = String(comment || '').trim();
 
@@ -515,7 +516,7 @@ async function createTicket(userId, payload, req = null) {
   }
 
   if (itemType && targetId) {
-    const resolved = await resolveTarget(itemType, targetId);
+    const resolved = await resolveTarget(itemType, targetId, userId);
     resolvedItemType = itemType;
     if (itemType === 'BOOK') {
       bookTitleId = resolved.item._id;
@@ -658,7 +659,8 @@ async function updateTicketStatus(ticketId, { status, resolutionNote = '' }, act
     targetId: ticket._id,
     metadata: {
       ticketCode: ticket.ticketCode,
-      status: ticket.status,
+      previousStatus: ticket.status,
+      status,
       type: ticket.type,
     },
     req,

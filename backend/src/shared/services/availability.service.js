@@ -31,7 +31,7 @@ async function getBookAvailabilitySummary(bookTitleIds = []) {
       {
         $match: {
           bookTitleId: { $in: ids },
-          status: { $in: ['BORROWED', 'OVERDUE'] },
+          status: 'BORROWED', dueDate: { $gte: new Date() },
         },
       },
       {
@@ -60,8 +60,7 @@ async function getBookAvailabilitySummary(bookTitleIds = []) {
       totalCopies: book ? book.totalCopies : 0,
       availableCopies: book ? book.availableCopies : 0,
       shelfLocationLabel: book ? formatShelfLocation(book.defaultShelfLocation) : '',
-      earliestReturnDate:
-        book && book.availableCopies === 0 ? loanMap.get(key) || null : loanMap.get(key) || null,
+      earliestReturnDate: loanMap.get(key) || null,
       linkedDigitalDocId: linkedDoc ? linkedDoc._id : null,
     };
   });

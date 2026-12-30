@@ -12,14 +12,25 @@ if (fs.existsSync(rootEnvPath)) {
   dotenv.config({ path: rootEnvPath, override: false });
 }
 
+// Never sign sessions with the shared values from a sample configuration.
+function signingSecret(name) {
+  const value = (process.env[name] || '').trim();
+  if (value && !value.endsWith('_change_in_prod')) return value;
+  if (process.env.NODE_ENV === 'production') throw new Error('Cần đặt khóa riêng cho ' + name);
+  return require('node:crypto').randomBytes(48).toString('hex');
+}
+
 const env = {
   port: Number(process.env.PORT) || 5000,
   nodeEnv: process.env.NODE_ENV || 'development',
   clientOrigin: process.env.CLIENT_ORIGIN || 'http://localhost:5173',
   mongoUri: process.env.MONGO_URI || 'mongodb://127.0.0.1:27017/smartlib_ck',
-  jwtSecret: process.env.JWT_SECRET || 'smartlib_ck_jwt_secret_change_in_prod',
+  jwtSecret: signingSecret('JWT_SECRET'),
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
-  qrHmacSecret: process.env.QR_HMAC_SECRET || 'smartlib_ck_qr_hmac_secret_change_in_prod',
+  googleClientId: (process.env.GOOGLE_CLIENT_ID || '').trim(),
+  googleHostedDomain: (process.env.GOOGLE_HOSTED_DOMAIN || 'student.hcmute.edu.vn').trim().toLowerCase(),
+  localDemo: process.env.SMARTLIB_LOCAL_DEMO === 'true' && (process.env.NODE_ENV || 'development') === 'development',
+  qrHmacSecret: signingSecret('QR_HMAC_SECRET'),
   qrTokenTtlSeconds: Number(process.env.QR_TOKEN_TTL_SECONDS) || 60,
   geminiApiKey: (process.env.GEMINI_API_KEY || '').trim(),
   geminiChatModel: process.env.GEMINI_CHAT_MODEL || 'gemini-3.5-flash-lite',

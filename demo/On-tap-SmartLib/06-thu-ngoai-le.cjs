@@ -116,6 +116,19 @@ async function run() {
 
     const first = await lend(1, issue);
     await first.close(returned);
+    // Lùi giờ và đổi sang bản khác cùng đầu, dùng QR mới ở mỗi thời điểm.
+    const alternate = await BookCopy.create({ bookTitleId: book._id, copyCode: 'LAB-2027-ALT', status: 'AVAILABLE',
+      borrowType: 'CIRCULATING', condition: 'GOOD', price: 100000 });
+    const lendOther = date => at(date, () => checkoutLoans(librarian, {
+      studentQrToken: generateStudentQrToken(first.reader), copyCodes: [alternate.copyCode]
+    }));
+    const rejected = await tryAction(() => lendOther(earlier));
+    assert.equal(rejected, 'LOAN_TIME_CONFLICT');
+    assert.equal(await LoanItem.countDocuments({ borrowerId: first.reader._id }), 1);
+    assert.equal((await BookCopy.findById(alternate._id)).status, 'AVAILABLE');
+    await lendOther(instant('01-08', '11:01'));
+    await at(instant('01-08', '11:02'), () => returnCopy(librarian, {copyCode: alternate.copyCode, conditionIn:'GOOD'}));
+    report('NV2. Lùi giờ, đổi bản cùng đầu', false, rejected + ', mượn lại sau khi trả thành công');
     const next = await person(2);
     const reissue = await tryAction(() => at(earlier, () => checkoutLoans(librarian, {
       studentQrToken: generateStudentQrToken(next), copyCodes: [first.code]
@@ -180,6 +193,17 @@ async function run() {
         assert.equal((await loan.fees())[0].status, 'PAID');
         report('A3. Hoàn tác trước khi thu', (await loan.fees())[0].status === 'UNPAID',
           'thu 11h30, hoàn tác 10h, ' + undo);
+        const oldRevision = (await loan.fees())[0].paymentRevision;
+        await at(instant('01-08','11:31'), () => revertFineToUnpaid(String(fine._id), librarian, '', oldRevision));
+        await at(instant('01-08','11:32'), () => settleFine(String(fine._id), loan.reader, 'VIETQR_MOCK'));
+        await assert.rejects(at(instant('01-08','11:33'), () =>
+          revertFineToUnpaid(String(fine._id), librarian, '', oldRevision)), { errorCode: 'FINE_CONFLICT' });
+        const paidAgain = (await loan.fees())[0];
+        assert.equal(paidAgain.paymentRevision, oldRevision + 1);
+        assert.equal(paidAgain.status, 'PAID');
+        assert.equal(paidAgain.paymentMethod, 'VIETQR_MOCK');
+        assert.equal((await User.findById(loan.reader.id)).unpaidFineTotal, 0);
+        report('NV3. Quầy cũ hoàn tác nhầm lần thu mới', false, 'Giữ giao dịch VietQR và dư nợ 0đ');
       }
     }
 
@@ -356,7 +380,7 @@ async function run() {
     report('B7. Hạn trả rơi vào ngày đóng cửa sau kỳ nghỉ dài',
       Boolean(due && !calendar.isLibraryOpenDay(due, policy)), due ? format(due) : outcome);
     say('Đạt ' + (checks - reproduced) + '/' + checks + ' phép thử. Còn ' + reproduced + ' tình huống tái hiện lỗi.');
-    assert.equal(checks, 14);
+    assert.equal(checks, 16);
     assert.equal(reproduced, 0);
   } finally {
     global.Date = NativeDate;

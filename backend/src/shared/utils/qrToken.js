@@ -116,7 +116,7 @@ function verifyStudentQrToken(rawToken) {
     if (nowSec < expSec - Math.round(env.qrTokenTtlSeconds)) {
       throw new AppError('Mã QR chưa đến thời điểm cấp. Hãy kiểm tra giờ máy chủ.', 400, 'QR_NOT_YET_VALID');
     }
-    if (!Number.isFinite(expSec) || nowSec > expSec) {
+    if (!Number.isFinite(expSec) || nowSec >= expSec) {
       throw new AppError(
         'Mã QR sinh viên đã hết hạn (quá 60 giây) hoặc không hợp lệ. Vui lòng làm mới thẻ QR.',
         400,

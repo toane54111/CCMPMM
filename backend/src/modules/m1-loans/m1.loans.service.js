@@ -76,6 +76,7 @@ async function previewStudentQr(studentQrToken) {
 
   return {
     user,
+    expiresAt: new Date(decoded.exp * 1000),
     eligibility: {
       eligible: eligibility.eligible,
       reasons: eligibility.reasons,
@@ -226,11 +227,15 @@ async function checkoutForBorrower(librarianUser, borrowerId, copyCodes, notes) 
   // Validate the entire basket before creating a ticket, including past closed loans.
   const checkTimeline = async (session = null) => {
     const conflict = await LoanItem.findOne({
-      bookCopyId: { $in: orderedCopies.map(copy => copy._id) }, returnedAt: { $gt: now },
+      returnedAt: { $gt: now },
+      $or: [
+        { bookCopyId: { $in: orderedCopies.map(copy => copy._id) } },
+        { borrowerId, bookTitleId: { $in: [...basketTitleIds] } },
+      ],
     }).select('bookCopyId').session(session).lean();
     if (conflict) {
       const copy = orderedCopies.find(c => c._id.equals(conflict.bookCopyId));
-      throw new AppError('Không thể cho mượn ' + copy.copyCode +
+      throw new AppError('Không thể cho mượn ' + (copy?.copyCode || 'đầu sách này') +
         ' trước lần trả gần nhất. Hãy kiểm tra giờ máy chủ.', 409, 'LOAN_TIME_CONFLICT');
     }
   };
@@ -743,7 +748,6 @@ async function getAllFines(query = {}) {
       ],
     })
     .sort({ createdAt: -1 })
-    .limit(200)
     .lean();
 
   if (search && String(search).trim()) {
@@ -817,6 +821,7 @@ async function settleLocked(existing, currentUser, method, notes) {
       {
         $set: {
           status: 'PAID',
+          paymentRevision: (existing.paymentRevision || 0) + 1,
           paymentMethod: method,
           paidAt: now,
           processedById: currentUser._id,
@@ -862,11 +867,11 @@ async function settleLocked(existing, currentUser, method, notes) {
   return result;
 }
 
-async function revertFineToUnpaid(fineId, currentUser, notes = '') {
-  return withFineLock(fineId, fine => revertLocked(fine, currentUser, notes));
+async function revertFineToUnpaid(fineId, currentUser, notes = '', expectedRevision) {
+  return withFineLock(fineId, fine => revertLocked(fine, currentUser, notes, expectedRevision));
 }
 
-async function revertLocked(existing, currentUser, notes) {
+async function revertLocked(existing, currentUser, notes, expectedRevision) {
   if (existing.status !== 'PAID') {
     throw new AppError('Khoản phạt này chưa được đánh dấu đã thu', 400, 'FINE_NOT_PAID');
   }
@@ -875,9 +880,12 @@ async function revertLocked(existing, currentUser, notes) {
   if (now < existing.paidAt || now < existing.createdAt) {
     throw new AppError('Không thể hoàn tác trước thời điểm thu tiền. Hãy kiểm tra giờ máy chủ.', 409, 'FINE_TIME_CONFLICT');
   }
+  if ((existing.paymentRevision || 0) !== expectedRevision) {
+    throw new AppError('Lần thu đã thay đổi. Hãy kiểm tra lại trước khi hoàn tác.', 409, 'FINE_CONFLICT');
+  }
   const result = await withSafeTransaction(async (session) => {
     const updated = await FineLedger.findOneAndUpdate(
-      { _id: existing._id, status: 'PAID' },
+      { _id: existing._id, status: 'PAID', paymentRevision: expectedRevision || { $in: [null, 0] } },
       {
         $set: {
           status: 'UNPAID',

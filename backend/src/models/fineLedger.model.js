@@ -35,6 +35,7 @@ const fineLedgerSchema = new mongoose.Schema(
       default: 'UNPAID',
       index: true,
     },
+    paymentRevision: { type: Number, default: 0 },
     paymentMethod: {
       type: String,
       enum: ['CASH', 'VIETQR_MOCK', 'WAIVED', null],

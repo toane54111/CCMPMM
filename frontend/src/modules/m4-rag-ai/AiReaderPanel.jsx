@@ -859,7 +859,9 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
       setIsCardFlipped(false);
       setShowHint(false);
       setCardStatuses({});
-      if (cards.length > 0) {
+      if (cards.length > 0 && cards.length < flashcardCount) {
+        message.info('Chỉ có đủ nội dung cho ' + cards.length + '/' + flashcardCount + ' thẻ trong phạm vi đã chọn.');
+      } else if (cards.length > 0) {
         message.success(`Đã tạo ${cards.length} thẻ ghi nhớ ôn tập!`);
       } else {
         message.info('Chưa đủ dữ liệu để tạo thẻ ghi nhớ cho phạm vi đã chọn');

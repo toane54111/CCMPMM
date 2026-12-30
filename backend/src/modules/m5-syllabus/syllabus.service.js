@@ -90,6 +90,10 @@ function stitchSyllabusLines(lines = []) {
     }
 
     const prev = result[result.length - 1];
+    if (/^ISBN(?:-1[03])?\s*:?\s*[\d-]/i.test(line) && !/ISBN|:\s*$/i.test(prev)) {
+      result[result.length - 1] += ' ' + line;
+      continue;
+    }
     const startsNewBlock = newItemRe.test(line) || labelRe.test(line);
     const prevEndsLabel = /:\s*$/.test(prev);
     const looksLikeContinuation =
@@ -295,6 +299,7 @@ function isNonAcademicTopic(topicTitle = '') {
 
 function heuristicParseSyllabus(rawText, hints = {}) {
   const lines = String(rawText)
+    .replace(/([^:\r\n])\r?\n\s*(?=ISBN(?:-1[03])?\s*:?\s*[\d-])/gi, '$1 ')
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
@@ -304,7 +309,7 @@ function heuristicParseSyllabus(rawText, hints = {}) {
 
   if (!courseCode) {
     for (const line of lines.slice(0, 60)) {
-      const m = line.match(/(?:Mã\s*(?:môn|học\s*phần|số)|Course\s*Code)\s*[:\-–]\s*([A-Z0-9_-]{3,16})/i);
+      const m = line.match(/(?:Mã\s*(?:môn(?:\s*học)?|học\s*phần|số)|Course\s*Code)\s*[:\-–]\s*([A-Z0-9_-]{3,16})/i);
       if (m) {
         courseCode = m[1].toUpperCase();
         break;
@@ -320,7 +325,7 @@ function heuristicParseSyllabus(rawText, hints = {}) {
     for (let i = 0; i < Math.min(lines.length, 80); i += 1) {
       const line = lines[i];
       const m = line.match(
-        /(?:Tên\s*(?:môn(?:\s*học)?|học\s*phần)(?:\s*\(tiếng\s*Việt\))?|Học\s*phần|Môn\s*học|Course\s*(?:Name|Title))\s*[:\-–]\s*(.+)/i
+        /^(?:\d+[.)]\s*)?(?:Tên\s*(?:môn(?:\s*học)?|học\s*phần)(?:\s*\(tiếng\s*Việt\))?|Học\s*phần|Môn\s*học|Course\s*(?:Name|Title))\s*[:\-–]\s*(.+)/i
       );
       if (m && m[1].trim().length >= 3 && !isBoilerplateCourseLine(m[1])) {
         courseName = m[1].trim();
@@ -329,7 +334,7 @@ function heuristicParseSyllabus(rawText, hints = {}) {
       // Check line immediately after "ĐỀ CƯƠNG CHI TIẾT HỌC PHẦN"
       if (/^de cuong chi tiet(\s+(hoc phan|mon hoc))?$/i.test(normalizeText(line)) && lines[i + 1]) {
         const nextLine = lines[i + 1].replace(/^(?:Môn|Học phần)\s*[:\-–]\s*/i, '').trim();
-        if (nextLine.length >= 4 && !isBoilerplateCourseLine(nextLine)) {
+        if (nextLine.length >= 4 && !/^(ma |ten |course )/.test(normalizeText(nextLine)) && !isBoilerplateCourseLine(nextLine)) {
           courseName = nextLine;
           break;
         }
@@ -353,11 +358,8 @@ function heuristicParseSyllabus(rawText, hints = {}) {
   for (const line of lines) {
     const norm = normalizeText(line);
 
-    if (
-      /^(tai lieu tham khao|giao trinh|tai lieu hoc tap|references|textbooks|bibliography)/.test(norm) ||
-      norm.includes('tai lieu tham khao') ||
-      norm.includes('giao trinh chinh')
-    ) {
+    const heading = normalizeText(line.split(/[:：]/, 1)[0]).replace(/^(?:\d+|[ivx]+)\s+/, '');
+    if (/^(?:tai lieu tham khao|giao trinh|tai lieu hoc tap|references|textbooks|bibliography)(?: chinh| bat buoc| tham khao| khuyen nghi)?$/.test(heading)) {
       inRefsSection = true;
       inTopicsSection = false;
       const separator = line.search(/[:：]/);
@@ -399,7 +401,7 @@ function heuristicParseSyllabus(rawText, hints = {}) {
     }
 
     const hasIsbn = /ISBN/i.test(line) || /\b97[89][\d-]{9,14}\b/.test(line);
-    if (inRefsSection || hasIsbn) {
+    if (inRefsSection || hasIsbn || /^giao trinh /.test(norm)) {
       const ref = parseReferenceLine(line);
       if (ref) {
         extractedReferences.push(ref);
@@ -503,7 +505,7 @@ async function parseSyllabusStructure(rawText, hints = {}) {
   const courseCode = String(hints.courseCode || parsed?.courseCode || fallback.courseCode || '').trim();
   const rawParsedCourseName = String(parsed?.courseName || '').trim();
   const safeParsedCourseName =
-    rawParsedCourseName && !isBoilerplateCourseLine(rawParsedCourseName) ? rawParsedCourseName : '';
+    rawParsedCourseName && rawParsedCourseName !== courseCode && !/^(ma mon|ma hoc phan|course code)\b/.test(normalizeText(rawParsedCourseName)) && !isBoilerplateCourseLine(rawParsedCourseName) ? rawParsedCourseName : '';
   const courseName = String(
     hints.courseName || safeParsedCourseName || fallback.courseName || 'Đề cương môn học'
   ).trim();

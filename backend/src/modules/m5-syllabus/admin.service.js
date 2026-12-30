@@ -435,6 +435,7 @@ async function updateAdminUserStatus(userId, { status, reason = '', cardExpiryDa
     if (next.getUTCMonth() !== month) next.setUTCDate(0); // 29 February
     cardExpiryDate = next;
   }
+  if (status === 'SUSPENDED' && user.status !== status) user.sessionVersion += 1;
   if (status) user.status = status;
   if (cardExpiryDate !== undefined) {
     user.cardExpiryDate = cardExpiryDate ? new Date(cardExpiryDate) : null;
@@ -600,7 +601,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
       .lean(),
     BookTitle.find({ availableCopies: 0 })
       .sort({ borrowCount: -1, totalCopies: -1 })
-      .limit(50)
       .select('title authors category coverUrl borrowCount totalCopies availableCopies isbn')
       .lean(),
     FineLedger.aggregate([
@@ -632,7 +632,6 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
         ],
       })
       .sort({ createdAt: -1 })
-      .limit(200)
       .lean(),
     computePurchaseRecommendations({ limit: 50 }),
     computeAiQualityStats(),
@@ -676,10 +675,9 @@ async function getAnalyticsDashboard({ days = 14 } = {}) {
     }
     trendStart = new Date(earliest);
     trendStart.setHours(0, 0, 0, 0);
-    trendDays = Math.min(
-      366,
-      Math.max(1, Math.ceil((now.getTime() - trendStart.getTime()) / 86400000) + 1)
-    );
+    const today = new Date(now);
+    today.setHours(0, 0, 0, 0);
+    trendDays = Math.max(1, Math.round((today - trendStart) / 86400000) + 1);
   }
   const trendMap = new Map();
   for (let i = 0; i < trendDays; i += 1) {

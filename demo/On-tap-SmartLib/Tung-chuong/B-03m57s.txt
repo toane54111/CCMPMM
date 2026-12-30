@@ -2,7 +2,7 @@ LƯỢT DỰNG RIÊNG   /   B    TỪ KHO SÁCH ĐẾN PHIẾU MƯỢN
 
 Chỉ xuất chương B theo kịch bản bên dưới. Đây là phần 03:57–09:15 của phim tổng. Tính giây 0 tại đầu chương. Nếu chỉ tạo được từng đoạn ngắn, chia theo các dòng “Nói”, giữ mạch nối và cùng giao diện. Không dựng thêm mở đầu hoặc kết thúc.
 
-A còn đủ quyền, chưa giữ cuốn nào. B đã đăng ký. Tạo mã ở B03, giữ phiếu 0003 và 0006 đến chương C.
+A còn đủ quyền, chưa giữ cuốn nào. B đã đăng nhập. Tạo mã ở B03, giữ phiếu 0003 và 0006 đến chương C.
 
 HÃY DỰNG VIDEO TẬP BẢO VỆ SMARTLIB AI THEO KỊCH BẢN DƯỚI ĐÂY
 Môn Công nghệ phần mềm mới · Dành cho nhóm sinh viên luyện thao tác và đối đáp với giảng viên
@@ -19,7 +19,7 @@ CÁCH DỰNG
 • Bản quay phục vụ luyện tập. Chỉ dùng tài khoản và dữ liệu giả trên môi trường tập riêng, không tự thao tác hệ thống đang dùng, không đổi đồng hồ máy, không chỉnh mã nguồn. Che mặt người, thông tin đăng nhập, email, IP và mã QR còn hạn. Không đưa tệp cấu hình, khóa API, lịch sử thật hay dữ liệu người dùng vào video.
 
 CHUẨN BỊ TRƯỚC KHI BẤM QUAY
-1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Tài khoản Dùng thử cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng ký ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.
+1. Dùng bản SmartLib AI có kiểm tra thời điểm mượn khi trả và gia hạn. Mở các cửa sổ độc lập từ trang đăng nhập của ứng dụng, thường ở http://localhost:5173. Dùng nút Bản demo cho A = Bạn đọc 23110001, Thủ thư và Quản trị viên. B là tài khoản bạn đọc phụ đăng nhập ở A03. Mở riêng cửa sổ Khách. Không dùng tab nhân bản đang đăng nhập nếu bị lẫn phiên.
 2. Ở bản tập, kiểm tra A hoạt động, thẻ còn hạn, không mượn, không nợ. Nếu khác thì dùng một bạn đọc thử sạch và thay tên gọi A trong toàn bộ video. Bộ số chuẩn để tập là 5 cuốn, 14 ngày, 2 lần gia hạn, mở 07:30, đóng 20:30, nghỉ Chủ nhật, 5.000 đ mỗi ngày mở trễ, trần trễ 100% giá bìa, hỏng 50%, mất 100%, trần dư nợ 50.000 đ. Chụp ảnh cấu hình gốc trước khi thay. Mục C03–C08 dùng chính sách tạm khác ghi trên hình.
 3. Tìm mã đầy đủ trong kho trước khi quay. Bốn số cuối trong kịch bản là cách gọi tắt. Không nhập riêng phần đuôi vào ô lập phiếu. Nếu bản mẫu đã đổi, thay bằng cuốn tương đương và giữ đúng quan hệ cùng đầu hay khác đầu.
    • BC-2026-0001 và 0002 thuộc giáo trình Hệ Điều Hành, ISBN 9786040001016, đang được mượn hết. Bản PDF mẫu 12 trang. Kiểm tra lại sau khi khởi động vì phiếu trễ đủ 30 ngày có thể đã chuyển mất. Nếu trạng thái đã thay đổi, dùng bản tập có hai phiếu đang mượn hoặc nêu trạng thái thực thấy trên màn hình.
@@ -45,7 +45,7 @@ Tài liệu tham khảo
 TỪ KHO SÁCH ĐẾN PHIẾU MƯỢN  /  B
 
 B01  ·  03:57–04:27  ·  Quản trị viên  /  Đọc quy định trước khi thử
-Hình    Tài khoản Dùng thử → Quản trị viên → Chính sách Hệ thống. Chụp lại các thông số kể cả giờ mở, đóng, thứ nghỉ và ngày lễ. Dùng bộ mặc định đã nêu cho bản ghi thử. Lúc này chưa chỉnh lịch. Chuyển sang cửa sổ Thủ thư.
+Hình    Bản demo → Quản trị viên → Chính sách Hệ thống. Chụp lại các thông số kể cả giờ mở, đóng, thứ nghỉ và ngày lễ. Dùng bộ mặc định đã nêu cho bản ghi thử. Lúc này chưa chỉnh lịch. Chuyển sang cửa sổ Thủ thư.
 Kiểm    Ghim các con số đang áp dụng, đặc biệt trần nợ, tiền phạt và số lần gia hạn. Nếu lệch, điều chỉnh lời đọc theo chính sách của bản tập. Đọc đúng đơn vị ngày, đồng và phần trăm.
 Nói     Em xin chốt trước các quy định để thầy có thể kiểm tra kết quả từng bước.
 Nói     Trong lần tập này, bạn đọc được mượn tối đa năm cuốn, mỗi kỳ mười bốn ngày, gia hạn hai lần.
@@ -66,7 +66,7 @@ Nói     Em cố tạo lại mã cũ rồi kiểm tra số bản có tăng nhầ
 Nói     Em chuyển một cuốn sang đọc tại chỗ và xem lại số bản có thể mượn. Tem dùng để nhận đúng cuốn.
 
 B04  ·  05:39–06:09  ·  Bạn đọc A → Thủ thư  /  Thẻ động và trường hợp hết hạn
-Hình    A → Thẻ QR → Tải ảnh QR. Giữ ảnh quá thời hạn hiển thị cộng vài giây, rút gọn đoạn đợi trên phim. Thủ thư → Quầy Mượn / Trả → Cho mượn → Quét QR Sinh viên → Tải ảnh QR / Dán mã. Thử ảnh cũ, rồi A bấm Làm mới → Sao chép mã và dán mã mới → Xác nhận. Khi thầy hỏi về giờ cấp, chiếu ảnh B3 của bộ thử riêng trước khi quét lại thẻ thật.
+Hình    A → Thẻ QR → Tải ảnh QR. Giữ ảnh quá thời hạn hiển thị cộng vài giây, rút gọn đoạn đợi trên phim. Thủ thư → Quầy Mượn / Trả → Cho mượn → Quét QR Bạn đọc → Tải ảnh QR / Dán mã. Thử ảnh cũ, rồi A bấm Làm mới → Sao chép mã và dán mã mới → Xác nhận. Khi thầy hỏi về giờ cấp, chiếu ảnh B3 của bộ thử riêng trước khi quét lại thẻ thật.
 Kiểm    Ảnh cũ phải bị từ chối. Đợi tên A, mã, số đang mượn, nợ và hạn mức hiện xong. Có thể dùng Camera trực tiếp với điện thoại khác hoặc tải PNG còn hạn. Đừng quay rõ mã động. Nếu mã hết lúc chốt phải quét mới, kiểm tra lại giỏ. Thử QR lúc cấp, sau 61 giây và trước khi cấp. Chỉ lần đầu trong ba mốc này được nhận.
 Nói     Thẻ động dùng để xác định người mượn, còn tem sách xác định cuốn sách.
 Nói     Quét trước lúc cấp hay sau khi hết hạn, quầy đều từ chối mã này.

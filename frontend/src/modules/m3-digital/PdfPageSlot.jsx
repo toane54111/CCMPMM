@@ -16,6 +16,7 @@ export default function PdfPageSlot({
   onExplainSelection,
   onPageDimensions,
   registerSlotRef,
+  onAccessDenied,
 }) {
   const [pageUrl, setPageUrl] = useState(null);
   const [layout, setLayout] = useState(null);
@@ -44,7 +45,8 @@ export default function PdfPageSlot({
       .catch((err) => {
         if (!cancelled) {
           setPageUrl(null);
-          if (err.statusCode === 429) {
+          if ([401, 403].includes(err.statusCode)) onAccessDenied();
+          else if (err.statusCode === 429) {
             const seconds = Number(err.response?.headers?.['retry-after']) || 60;
             setLoadError('limit');
             timer = setTimeout(() => setRetry(n => n + 1), (seconds + 1) * 1000);
@@ -64,7 +66,7 @@ export default function PdfPageSlot({
       cancelled = true;
       clearTimeout(timer);
     };
-  }, [docId, pageNumber, previewOnly, shouldRender, retry]);
+  }, [docId, pageNumber, previewOnly, shouldRender, retry, onAccessDenied]);
 
   const showPopupOnThisPage =
     selectionPopup && Number(selectionPopup.pageNumber) === Number(pageNumber);

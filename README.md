@@ -107,20 +107,19 @@ Lệnh sẽ tự động
 >
 > Khi chưa cấu hình ImageKit, ảnh đại diện và ảnh bìa được lưu tại `backend/uploads/public-images/`. Nếu truy cập từ máy khác, đặt `PUBLIC_BACKEND_URL` thành địa chỉ backend mà trình duyệt mở được.
 
-| Vai trò | Email / Mã số | Mật khẩu |
-| :--- | :--- | :--- |
-| Admin | `admin@smartlib.edu.vn` | `Admin@123` |
-| Thủ thư | `librarian@smartlib.edu.vn` | `Lib@12345` |
-| Reader 4 | `user4@smartlib.edu.vn` (`23110004`) | `User@123` |
-| Reader 1 | `sv1@smartlib.edu.vn` (`23110001`) | `User@123` |
-| Reader 2 | `sv2@smartlib.edu.vn` (`23110002`) | `User@123` |
-| Reader 3 | `sv3@smartlib.edu.vn` (`23110003`) | `User@123` |
+### Đăng nhập và cấp thẻ
+
+- Sinh viên mở [Đăng nhập](http://localhost:5173/login) và chọn Google trường dạng `MSSV@student.hcmute.edu.vn`. Hệ thống tạo thẻ bạn đọc có hạn một năm ngay lần đầu, không cần đăng ký, OTP của thư viện hay duyệt thủ công. Đăng nhập lại giữ nguyên hồ sơ và hạn thẻ.
+- Hệ thống tự điền khoa theo bảng mã K23. Nếu ngành có nhiều khoa, mặc định chọn khoa quản lý chương trình chuẩn. Ví dụ, ngành `110` được gán khoa `18` (Công nghệ Thông tin). Quản trị viên có thể sửa tại **Quản lý Người dùng → Cập nhật khoa**. Lần đăng nhập sau giữ nguyên chỉnh sửa.
+- Trong `backend/.env`, đặt `GOOGLE_CLIENT_ID` cho ứng dụng web đã khai báo nguồn `http://localhost` và `http://localhost:5173`. Đặt `GOOGLE_HOSTED_DOMAIN` theo miền Workspace đã xác minh. Dùng hai khóa riêng cho `JWT_SECRET` và `QR_HMAC_SECRET`. Khi chạy thử mà để trống, mỗi lần khởi động lại máy chủ sẽ tạo khóa tạm mới.
+- Khi dùng dữ liệu mẫu trên máy cá nhân, bật `SMARTLIB_LOCAL_DEMO=true` cùng `NODE_ENV=development` rồi mở [Bản demo](http://localhost:5173/login?demo=1) trong các tab độc lập. Chọn **Bạn đọc** (23110001), **Bạn đọc phụ** (GV001 hoặc 23110004 tùy kho mẫu), **Thủ thư** hoặc **Quản trị viên**. Tắt bản demo khi dùng hồ sơ thật. Nhân viên chính thức dùng tài khoản được cấp riêng.
+- Xem [hướng dẫn đăng nhập và kịch bản ngắn](docs/22-DANG-NHAP-VA-KIEM-THU.md).
 
 ### Checklist test nhanh giao diện Web
 1. **Auth & M1 — Kho sách, Gợi ý Cá nhân hóa & Quầy POS QR 60s**:
-   - Chuyển đổi giao diện **Light / Dark Mode** (`ThemeContext`) trên thanh Header; vào **Hồ sơ cá nhân** thử **Đổi mật khẩu** (`PATCH /auth/change-password`) và mở **Thẻ QR 60s** để copy *Demo Token*.
+   - Chuyển đổi giao diện **Light / Dark Mode** (`ThemeContext`) trên thanh Header; dùng tài khoản nhân viên vào **Hồ sơ cá nhân** thử **Đổi mật khẩu** (`PATCH /auth/change-password`) và mở **Thẻ QR 60s** để copy *Demo Token*.
    - Đăng nhập **Reader 1** → xem dải **Gợi ý học liệu cá nhân hóa** (`GET /books/recommendations`) tại trang *Kho sách*, xem vị trí kệ và mang Thẻ QR 60s tới quầy để mượn (hệ thống có cron tự động nhắc hạn trả trước 24h `LOAN_DUE_SOON`).
-   - Đăng nhập **Thủ thư** → vào **Quản lý Kho sách** thử bộ lọc **Thiếu Metadata** (`?missingMetadata=true`) và nút **AI Gợi ý Phân loại & Từ khóa** (`POST /books/ai-autofill`); vào **Quầy POS Mượn/Trả** chọn **Quét QR Sinh viên → Tải ảnh QR / Dán mã** để dùng mã còn hiệu lực và xuất phiếu mượn, trả lẻ từng cuốn và kiểm tra `FineLedger`.
+   - Đăng nhập **Thủ thư** → vào **Quản lý Kho sách** thử bộ lọc **Thiếu Metadata** (`?missingMetadata=true`) và nút **AI Gợi ý Phân loại & Từ khóa** (`POST /books/ai-autofill`); vào **Quầy POS Mượn/Trả** chọn **Quét QR Bạn đọc → Tải ảnh QR / Dán mã** để dùng mã còn hiệu lực và xuất phiếu mượn, trả lẻ từng cuốn và kiểm tra `FineLedger`.
 2. **M3 & M4 — Quản trị Tài liệu số, Watermark & Trợ lý AI Đọc hiểu Thích ứng**:
    - Tại **Tài liệu số & AI Đọc hiểu** (vai trò **Thủ thư**), kiểm tra Metadata mở rộng (`ISBN`, `NXB`, `Ngôn ngữ`), cảnh báo PDF bản scan ít chữ (`qualityDiagnostics`), tải lên **Phiên bản mới (`v+1`)** không làm mất tiến độ đọc cũ, thiết lập phân quyền vai trò/khoa/thời hạn hoặc **Thu hồi tức thì (`isRevoked`)**, xem **Nhật ký truy cập (`AuditLog`)**, và mở Modal **Đối chiếu Đa tài liệu bằng AI** (`POST /ai-reader/compare`).
    - Mở cuốn *Giáo trình Hệ Điều Hành & Kiến trúc Máy tính* → kiểm tra watermark động chéo trang; ở panel **Trợ lý AI Đọc hiểu**, chọn trình độ giải thích (`Cơ bản / Trung cấp / Chuyên sâu`) rồi hỏi: `"Process Control Block (PCB) và Context Switch hoạt động như thế nào?"` → kiểm tra nhãn **Độ tin cậy trích dẫn** (`confidenceLevel` / `confidenceScore`), gửi phản hồi 👍/👎 (`POST /ai-reader/:docId/feedback`), và bấm chip **Trang PDF 7** để nhảy tới đúng trang.

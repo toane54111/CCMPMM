@@ -179,7 +179,7 @@ export default function MainLayout({ children }) {
           {
             key: '/login',
             icon: <LoginOutlined />,
-            label: <Link to="/login">Đăng nhập / Đăng ký</Link>,
+            label: <Link to="/login">Đăng nhập</Link>,
           },
         ]
       : isAdmin

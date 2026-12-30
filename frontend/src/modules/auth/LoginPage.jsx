@@ -1,206 +1,106 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { Button, Card, Divider, Form, Input, Space, Tag, Typography, message } from 'antd';
-import { LockOutlined, LoginOutlined, MailOutlined, EyeOutlined, ThunderboltOutlined } from '@ant-design/icons';
+import { Alert, Button, Card, Form, Input, Typography } from 'antd';
+import { BookOutlined, ArrowLeftOutlined } from '@ant-design/icons';
 import { useAuth } from '../../shared/context/AuthContext';
 import { getHomeRouteByRole, isPathAllowedForRole } from '../../shared/utils/roleHome';
+import axiosClient from '../../shared/api/axiosClient';
 
-const { Title, Text, Paragraph } = Typography;
+let identity;
+function loadGoogle() {
+  if (!identity) identity = new Promise((resolve, reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.onload = () => resolve(window.google.accounts.id);
+    script.onerror = () => { identity = null; reject(new Error('Không tải được Google. Kiểm tra kết nối rồi tải lại trang.')); };
+    document.head.appendChild(script);
+  });
+  return identity;
+}
 
-const DEMO_ACCOUNTS = [
-  {
-    label: 'Quản trị viên',
-    code: 'ADM001',
-    email: 'admin@smartlib.edu.vn',
-    password: 'Admin@123',
-    color: 'red',
-  },
-  {
-    label: 'Thủ thư',
-    code: 'LIB01',
-    email: 'librarian@smartlib.edu.vn',
-    password: 'Lib@12345',
-    color: 'cyan',
-  },
-  {
-    label: 'Bạn đọc',
-    code: '23110001',
-    email: 'sv1@smartlib.edu.vn',
-    password: 'User@123',
-    color: 'green',
-  },
-];
+const demoRoles = { reader: 'Bạn đọc', second: 'Bạn đọc phụ', staff: 'Thủ thư', admin: 'Quản trị viên' };
 
 export default function LoginPage() {
-  const { login } = useAuth();
+  const { login, enter } = useAuth();
   const navigate = useNavigate();
   const location = useLocation();
-  const [submitting, setSubmitting] = useState(false);
-
-  const fromPath = location.state?.from?.pathname || '';
-  const resolveLanding = (loggedInUser) => {
-    const role = loggedInUser?.role || 'READER';
-    return isPathAllowedForRole(fromPath, role) ? fromPath : getHomeRouteByRole(role);
-  };
-
-  const handleSubmit = async (values) => {
-    setSubmitting(true);
+  const [options, setOptions] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [staff, setStaff] = useState(false);
+  const demo = options?.demo && location.search === '?demo=1';
+  const mount = useRef(null);
+  const submit = useRef();
+  submit.current = async (method, values) => {
+    if (busy) return;
+    setBusy(true);
+    setError('');
     try {
-      const user = await login({
-        emailOrCode: values.emailOrCode,
-        password: values.password,
-      });
-      message.success(`Xin chào, ${user?.fullName || 'bạn'}!`);
-      navigate(resolveLanding(user), { replace: true });
-    } catch (err) {
-      message.error(err.message || 'Đăng nhập thất bại');
+      const user = await (method === 'login' ? login(values) : enter(method, values));
+      const from = location.state?.from?.pathname || '';
+      navigate(isPathAllowedForRole(from, user.role) ? from : getHomeRouteByRole(user.role), { replace: true });
+    } catch (e) {
+      setError(e.message || 'Vui lòng thử lại.');
     } finally {
-      setSubmitting(false);
+      setBusy(false);
     }
   };
 
-  const handleDemoLogin = async (account) => {
-    setSubmitting(true);
-    try {
-      const user = await login({
-        emailOrCode: account.email,
-        password: account.password,
-      });
-      message.success(`Đăng nhập nhanh vai trò ${account.label}: ${user?.fullName}`);
-      navigate(resolveLanding(user), { replace: true });
-    } catch (err) {
-      message.error(err.message || 'Tài khoản dùng thử chưa được khởi tạo hoặc sai mật khẩu');
-    } finally {
-      setSubmitting(false);
-    }
-  };
+  useEffect(() => {
+    axiosClient.get('/auth/options').then(r => setOptions(r.data)).catch(() => setError('Chưa kết nối được máy chủ thư viện.'));
+  }, []);
+
+  useEffect(() => {
+    if (!options?.clientId || demo || staff) return;
+    let active = true;
+    loadGoogle().then(id => {
+      if (!active) return;
+      id.initialize({ client_id: options.clientId, auto_select: false,
+        callback: ({ credential }) => active && submit.current('google', { credential }) });
+      id.renderButton(mount.current, { size: 'large', theme: 'outline', width: 270, locale: 'vi' });
+    }).catch(e => active && setError(e.message));
+    return () => { active = false; };
+  }, [options, demo, staff]);
 
   return (
-    <div className="min-h-screen bg-gradient-to-br from-slate-100 via-indigo-50 to-sky-100 flex items-center justify-center p-4">
-      <div className="w-full max-w-4xl grid grid-cols-1 md:grid-cols-2 gap-6 items-stretch">
-        <Card
-          className="rounded-2xl shadow-md border-indigo-100! bg-indigo-50/80!"
-          styles={{
-            body: {
-              height: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-            },
-          }}
-        >
-          <div className="space-y-4 p-2">
-            <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100 border border-indigo-200 text-indigo-700 text-xs font-medium">
-              SmartLib AI • Thư viện Thông minh
-            </div>
-            <Title level={2} className="text-slate-900! m-0!">
-              SmartLib AI
-            </Title>
-            <Divider className="border-indigo-200/70!" />
-
-            <div>
-              <Space className="mb-2">
-                <ThunderboltOutlined className="text-amber-500" />
-                <Text strong className="text-slate-800! text-sm">
-                  Tài khoản Dùng thử
-                </Text>
-              </Space>
-              <div className="grid grid-cols-2 gap-2">
-                {DEMO_ACCOUNTS.map((acc) => (
-                  <Button
-                    key={acc.email}
-                    size="small"
-                    disabled={submitting}
-                    onClick={() => handleDemoLogin(acc)}
-                    className="flex items-center justify-between text-left h-auto! py-1.5! px-2.5! bg-white! border-slate-200! text-slate-800! hover:border-indigo-400!"
-                  >
-                    <span className="truncate font-medium text-xs">{acc.label}</span>
-                    <Tag color={acc.color} className="m-0! text-[10px]!">
-                      {acc.code}
-                    </Tag>
-                  </Button>
-                ))}
-                <Button
-                  size="small"
-                  disabled={submitting}
-                  onClick={() => navigate('/catalog')}
-                  className="flex items-center justify-between text-left h-auto! py-1.5! px-2.5! bg-white! border-slate-200! text-slate-800! hover:border-indigo-400!"
-                >
-                  <span className="truncate font-medium text-xs inline-flex items-center gap-1">
-                    <EyeOutlined /> Khách
-                  </span>
-                  <Tag className="m-0! text-[10px]!">Không đăng nhập</Tag>
-                </Button>
-              </div>
-            </div>
+    <main className="min-h-screen flex items-center justify-center p-5 bg-gradient-to-br from-indigo-50 via-slate-50 to-sky-100">
+      <Card className="w-full max-w-md shadow-lg rounded-2xl!" styles={{ body: { padding: 32 } }}>
+        <Link to="/catalog" className="inline-flex items-center gap-2 text-indigo-600! font-bold text-lg mb-6">
+          <BookOutlined /> SmartLib AI
+        </Link>
+        <Typography.Title level={3}>{demo ? 'Dùng thử trên máy này' : staff ? 'Đăng nhập nhân viên' : 'Đăng nhập sinh viên'}</Typography.Title>
+        {demo ? (
+          <div className="grid grid-cols-2 gap-3 my-5">
+            {Object.entries(demoRoles).map(([account, label]) =>
+              <Button key={account} size="large" disabled={busy} onClick={() => submit.current('demo', { account })}>{label}</Button>)}
           </div>
-        </Card>
-
-        <Card
-          className="rounded-2xl shadow-md border-slate-200"
-          styles={{
-            body: {
-              height: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'center',
-            },
-          }}
-        >
-          <div className="p-2">
-            <Title level={3} className="mb-1!">
-              Đăng nhập
-            </Title>
-            <Text type="secondary" className="block mb-6">
-              Sử dụng Email trường hoặc Mã thư viện
-            </Text>
-
-            <Form layout="vertical" onFinish={handleSubmit} requiredMark={false}>
-              <Form.Item
-                name="emailOrCode"
-                label="Email hoặc Mã thư viện"
-                rules={[{ required: true, message: 'Vui lòng nhập email hoặc mã số' }]}
-              >
-                <Input
-                  size="large"
-                  prefix={<MailOutlined className="text-slate-400" />}
-                  placeholder="sv1@smartlib.edu.vn hoặc 23110001"
-                />
-              </Form.Item>
-
-              <Form.Item
-                name="password"
-                label="Mật khẩu"
-                rules={[{ required: true, message: 'Vui lòng nhập mật khẩu' }]}
-              >
-                <Input.Password
-                  size="large"
-                  prefix={<LockOutlined className="text-slate-400" />}
-                  placeholder="Nhập mật khẩu"
-                />
-              </Form.Item>
-
-              <Button
-                type="primary"
-                htmlType="submit"
-                size="large"
-                block
-                loading={submitting}
-                icon={<LoginOutlined />}
-              >
-                Đăng nhập
-              </Button>
-            </Form>
-
-            <div className="mt-5 text-center text-sm text-slate-600">
-              Chưa có tài khoản?{' '}
-              <Link to="/register" className="text-indigo-600 font-medium hover:underline">
-                Đăng ký ngay
-              </Link>
-            </div>
+        ) : staff ? (
+          <Form layout="vertical" onFinish={v => submit.current('login', v)}>
+            <Form.Item name="emailOrCode" label="Email hoặc mã nhân viên" rules={[{ required: true }]}><Input size="large" /></Form.Item>
+            <Form.Item name="password" label="Mật khẩu" rules={[{ required: true }]}><Input.Password size="large" /></Form.Item>
+            <Button type="primary" block size="large" htmlType="submit" loading={busy}>Đăng nhập</Button>
+          </Form>
+        ) : (
+          <>
+            <Typography.Paragraph>Sử dụng tài khoản Google do trường cấp<br /><strong>MSSV@student.hcmute.edu.vn</strong></Typography.Paragraph>
+            <div ref={mount} className="flex justify-center my-6" />
+            {options && !options.clientId && <Alert type="warning" message="Thư viện chưa cấu hình đăng nhập Google." />}
+            <Typography.Paragraph type="secondary">SmartLib tự tạo thẻ bạn đọc khi bạn đăng nhập lần đầu. Bạn có thể đọc sách, hỏi AI và dùng thẻ QR ngay.</Typography.Paragraph>
+          </>
+        )}
+        {busy && !staff && <p>Đang xác minh…</p>}
+        {error && <Alert className="mt-4" showIcon type="info" message={error} />}
+        <div className="border-t border-slate-200 pt-4 mt-6 flex flex-col gap-2">
+          <Button block onClick={() => { setError('');setStaff(!staff && !demo); if (demo) navigate('/login'); }}>
+            {staff || demo ? 'Đăng nhập sinh viên' : 'Thủ thư và quản trị viên'}
+          </Button>
+          <div className="flex justify-between pt-2">
+            <Link to="/catalog"><ArrowLeftOutlined /> Xem kho sách</Link>
+            {options?.demo && !demo && <Link to="/login?demo=1" onClick={() => { setError(''); setStaff(false); }}>Bản demo</Link>}
           </div>
-        </Card>
-      </div>
-    </div>
+        </div>
+      </Card>
+    </main>
   );
 }

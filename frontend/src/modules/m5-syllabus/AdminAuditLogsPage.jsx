@@ -29,6 +29,10 @@ const ACTION_META = {
   BOOK_UPDATE: { label: 'Chỉnh sửa đầu sách', color: 'geekblue' },
   REVIEW_HIDE: { label: 'Ẩn đánh giá tài liệu', color: 'orange' },
   REVIEW_UNHIDE: { label: 'Hiển thị lại đánh giá', color: 'lime' },
+  SCHOOL_JOIN: { label: 'Cấp thẻ tự động qua Google', color: 'green' },
+  SCHOOL_LINK: { label: 'Liên kết hồ sơ với Google', color: 'blue' },
+  SCHOOL_FACULTY: { label: 'Cập nhật khoa sinh viên', color: 'blue' },
+  SCHOOL_APPROVE: { label: 'Duyệt thẻ sinh viên', color: 'green' },
   TICKET_STATUS_UPDATE: { label: 'Xử lý yêu cầu hỗ trợ', color: 'gold' },
   DOC_UPLOAD: { label: 'Tải lên tài liệu số', color: 'cyan' },
   DOC_CREATE: { label: 'Tải lên tài liệu số', color: 'cyan' },
@@ -96,7 +100,10 @@ function summarizeMetadata(meta) {
   if (meta.fileName) parts.push(`Tệp: ${meta.fileName}`);
   if (meta.borrowerCode) parts.push(`Mã bạn đọc: ${meta.borrowerCode}`);
   if (meta.totalItems !== undefined) parts.push(`${meta.totalItems} cuốn`);
-  if (meta.status) {
+  if (meta.previousStatus) {
+    const labels = { NEW: 'Mới', IN_PROGRESS: 'Đang xử lý', RESOLVED: 'Đã xử lý' };
+    parts.push(labels[meta.previousStatus] + ' → ' + labels[meta.status]);
+  } else if (meta.status) {
     const statusVi =
       meta.status === 'ACTIVE'
         ? 'Hoạt động'

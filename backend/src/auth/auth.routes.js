@@ -23,7 +23,14 @@ const uploadAvatarMiddleware = multer({
 });
 
 router.post('/login', validate(authController.loginSchema), authController.login);
-router.post('/register', validate(authController.registerSchema), authController.register);
+const school = require('./school');
+const { authorize } = require('../shared/middlewares/rbac.middleware');
+const { z } = require('zod');
+router.get('/options', authController.options);
+router.post('/demo', authController.demo);
+router.post('/google', validate(z.object({ credential: z.string().min(1).max(8192) })), authController.googleLogin);
+router.get('/memberships', authenticate, authorize('ADMIN'), school.list);
+router.patch('/memberships', authenticate, authorize('ADMIN'), validate(school.facultySchema), school.updateFaculty);
 router.get('/me', authenticate, authController.getMe);
 router.patch('/me', authenticate, validate(authController.updateProfileSchema), authController.updateMe);
 router.patch(
@@ -38,6 +45,6 @@ router.post(
   uploadAvatarMiddleware.single('avatar'),
   authController.uploadAvatar
 );
-router.get('/qr-token', authenticate, authController.getQrToken);
+router.get('/qr-token', authenticate, authorize('READER'), authController.getQrToken);
 
 module.exports = router;

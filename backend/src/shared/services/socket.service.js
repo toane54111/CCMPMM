@@ -15,14 +15,17 @@ function initSocket(httpServer) {
     },
   });
 
-  ioInstance.use((socket, next) => {
+  ioInstance.use(async (socket, next) => {
     try {
       const token =
         socket.handshake.auth?.token ||
         (typeof socket.handshake.query?.token === 'string' ? socket.handshake.query.token : '');
       if (token) {
         const decoded = jwt.verify(token, env.jwtSecret);
-        socket.userId = String(decoded.sub || decoded.id);
+        const user = await require('../../models').User.findById(decoded.sub || decoded.id);
+        if (user?.status === 'ACTIVE' && require('../middlewares/auth.middleware').sessionValid(user, decoded)) {
+          socket.userId = String(user._id);
+        }
       }
     } catch (err) {
       // Allow anonymous socket connections for public map/kiosk views
@@ -36,7 +39,7 @@ function initSocket(httpServer) {
     }
 
     socket.on('join:user', (userId) => {
-      if (userId) {
+      if (userId && String(userId) === socket.userId) {
         socket.join(`user:${String(userId)}`);
       }
     });

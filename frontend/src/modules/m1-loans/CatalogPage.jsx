@@ -498,11 +498,11 @@ export default function CatalogPage() {
                             }`}
                           >
                             <ClockCircleOutlined />
-                            <span>Có lại: {dayjs(book.earliestReturnDate).format('DD/MM')}</span>
+                            <span>Dự kiến {dayjs(book.earliestReturnDate).format('DD/MM')}</span>
                           </span>
                         ) : (
                           <span className="text-xs text-slate-500">
-                            {book.borrowCount || 0} lượt mượn
+                            {hasStock ? (book.borrowCount || 0) + ' lượt mượn' : 'Chưa rõ ngày trả'}
                           </span>
                         )}
 

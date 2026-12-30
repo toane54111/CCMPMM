@@ -1,3 +1,6 @@
+CẬP NHẬT ĐĂNG NHẬP
+Dùng http://localhost:5173/login?demo=1 ở các cửa sổ độc lập. Cảnh A03 mới trong tệp 01 và 03 thay cho đoạn đăng ký cũ trong video và phụ đề. Xem docs/22-DANG-NHAP-VA-KIEM-THU.md.
+
 SMARTLIB AI    /    HƯỚNG DẪN TẬP DEMO
 64 câu phản biện và 12 mục thử lịch   ·   55 cảnh   ·   30 phút   ·   Một lượt tập ngắn 10 phút
 
@@ -29,7 +32,7 @@ Nếu thầy nói “lùi lịch”, hỏi lại một câu ngắn “Dạ thầ
 • Nếu chỉ cần xem kết quả thì đã có trong trang số 03 và cuối tệp 01. Muốn chạy lại phép thử, dùng thư mục On-tap-SmartLib trong demo của dự án đã cài thư viện backend, cần MongoDB cục bộ đang chạy trên 127.0.0.1 cổng 27017. Từ thư mục dự án, chạy
   node demo/On-tap-SmartLib/04-thu-lich.cjs
   node demo/On-tap-SmartLib/06-thu-ngoai-le.cjs
-  Tệp 04 kiểm tra sáu nhóm cũ. Tệp 06 kiểm tra thêm 14 tình huống của báo cáo 18, bao gồm trường hợp hai thao tác diễn ra cùng lúc. Khi thành công, cuối bài hiện “Đạt 14/14 phép thử”. Đọc mục 7–12 trong Thử lịch hoặc câu 53–64 trong tệp 05 nếu không cần chạy lại.
+  Tệp 04 kiểm tra sáu nhóm cũ. Tệp 06 kiểm tra thêm 16 tình huống, gồm 14 ca cũ và hai ca lùi giờ đổi bản cùng đầu, hoàn tác lần thu cũ, bao gồm trường hợp hai thao tác diễn ra cùng lúc. Khi thành công, cuối bài hiện “Đạt 16/16 phép thử”. Đọc mục 7–12 trong Thử lịch hoặc câu 53–64 trong tệp 05 nếu không cần chạy lại.
   Bài gọi nghiệp vụ trực tiếp, chỉ giả lập thời gian trong tiến trình này, tạo cơ sở dữ liệu ngẫu nhiên và dọn khi hoàn tất. Không mở cổng web, không đổi giờ hệ điều hành. Đợi dòng đã dọn. Nếu tắt ngang, dữ liệu thử có thể vẫn còn. Bài thử kiểm tra dữ liệu trước và sau. Nếu một thao tác sai vẫn được chấp nhận, bài sẽ dừng và báo lỗi.
 
 DỮ LIỆU ĐI KÈM TRONG MAU

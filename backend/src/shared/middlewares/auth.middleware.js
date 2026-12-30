@@ -3,6 +3,13 @@ const env = require('../../config/env');
 const { User } = require('../../models');
 const { AppError } = require('../utils/apiResponse');
 
+function sessionValid(user, decoded) {
+  if (!user || (decoded.version || 0) !== (user.sessionVersion || 0)) return false;
+  if (decoded.demo) return env.localDemo && user.authProvider !== 'GOOGLE';
+  if (user.authProvider === 'GOOGLE') return user.role === 'READER' && user.cardExpiryDate > new Date();
+  return user.role !== 'READER' && !/@smartlib\.edu\.vn$/i.test(user.email);
+}
+
 function extractBearerOrQueryToken(req) {
   const authHeader = req.headers.authorization || '';
   if (authHeader.startsWith('Bearer ')) {
@@ -32,8 +39,11 @@ async function authenticate(req, res, next) {
     }
 
     const user = await User.findById(decoded.sub || decoded.id).select('-passwordHash');
-    if (!user) {
-      return next(new AppError('Tài khoản không tồn tại', 401, 'UNAUTHORIZED'));
+    if (!sessionValid(user, decoded)) {
+      if (user?.authProvider === 'GOOGLE' && !(user.cardExpiryDate > new Date())) {
+        return next(new AppError('Thẻ đã hết hạn. Vui lòng liên hệ thư viện để gia hạn.', 401, 'CARD_EXPIRED'));
+      }
+      return next(new AppError('Phiên đăng nhập đã kết thúc. Vui lòng đăng nhập lại.', 401, 'UNAUTHORIZED'));
     }
     if (user.status === 'SUSPENDED') {
       return next(new AppError('Tài khoản của bạn đang bị tạm khóa', 403, 'ACCOUNT_SUSPENDED'));
@@ -59,7 +69,7 @@ async function optionalAuthenticate(req, res, next) {
 
     const decoded = jwt.verify(token, env.jwtSecret);
     const user = await User.findById(decoded.sub || decoded.id).select('-passwordHash');
-    if (user && user.status !== 'SUSPENDED') {
+    if (sessionValid(user, decoded) && user.status !== 'SUSPENDED') {
       req.user = user;
     } else {
       req.user = null;
@@ -72,6 +82,7 @@ async function optionalAuthenticate(req, res, next) {
 }
 
 module.exports = {
+  sessionValid,
   authenticate,
   optionalAuthenticate,
 };

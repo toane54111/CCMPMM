@@ -101,6 +101,8 @@ const ANAPHORIC_START_RE =
 
 function splitSentences(text = '') {
   const paragraphs = String(text || '')
+    // Keep lists that the PDF extractor split after the introduction on the same page.
+    .replace(/((?:gồm|gom|bao gồm|như sau|as follows)[ \t]*:?)\r?\n\s*(?=\(\d+\)|\d+[.)])/gi, '$1 ')
     .split(/\r?\n+/)
     .map((p) => p.replace(/\s+/g, ' ').trim())
     .filter((p) => p.length >= 18 && !/\.{3,}/.test(p));
@@ -2455,7 +2457,7 @@ function buildDeterministicChapterSummary({ doc, chapter, chunks }) {
   for (const chunk of chunks) {
     const lines = String(chunk.content || '').split(/\r?\n/);
     for (const line of lines) {
-      const defMatch = line.match(/^([A-Za-zÀ-ỹ0-9\s\-()/]{3,50})\s*[:\-–]\s*(.{15,180})$/);
+      const defMatch = line.match(/^([A-Za-zÀ-ỹ0-9\s\-()/]{3,50})(?:\s*:\s*|\s+[-–—]\s+)(.{15,180})$/);
       if (defMatch) {
         const term = defMatch[1].trim();
         const key = term.toLowerCase();
@@ -3021,13 +3023,15 @@ async function getEnglishSearchTerms(question, deadlineMs) {
   return Array.isArray(words) ? extractContentTokens(words.slice(0, 8).join(' ')).slice(0, 14) : [];
 }
 
+const PAGE_REFERENCE = /\b(?:trang|page)\s*(?:(pdf|in|printed)\s*)?(?:so\s*)?(\d+)\b/g;
+
 function detectDocumentSummaryIntent(question = '', doc = null) {
   const norm = normalizeText(question);
   if (!norm || !SUMMARY_INTENT_CUE_RE.test(norm)) {
     return { isSummaryIntent: false, mentionedChapterIndex: null, chapterExists: true };
   }
 
-  let remainder = norm;
+  let remainder = norm.replace(PAGE_REFERENCE, ' ');
   let mentionedChapterIndex = null;
   let chapterExists = true;
 
@@ -3103,6 +3107,7 @@ function buildDeterministicDocumentSummaryAnswer({
   doc,
   chunks = [],
   scopedChapter = null,
+  scopedPage = null,
   level = 'INTERMEDIATE',
 }) {
   const safeLevel = normalizeExplanationLevel(level);
@@ -3129,7 +3134,7 @@ function buildDeterministicDocumentSummaryAnswer({
     });
   };
 
-  if (scopedChapter !== null && scopedChapter !== undefined) {
+  if (scopedPage !== null || scopedChapter !== null) {
     const picked = selectRepresentativeSummarySentences(chunks, 4);
     if (picked.length === 0) {
       return {
@@ -3140,7 +3145,7 @@ function buildDeterministicDocumentSummaryAnswer({
       };
     }
     const chMeta = chapterMetaMap.get(Number(scopedChapter));
-    const scopeLabel = chMeta?.title || `Chương ${scopedChapter}`;
+    const scopeLabel = scopedPage !== null ? formatPageLabel(chunks[0]) : chMeta?.title || `Chương ${scopedChapter}`;
     const lines = [];
     if (levelPrefix) lines.push(levelPrefix, '');
     lines.push(`Tóm tắt nội dung chính của **${scopeLabel}** trong tài liệu **"${doc.title}"**:`, '');
@@ -3306,6 +3311,31 @@ function buildDeterministicRagAnswer({
     chunk.printedPageLabel
       ? `Trang PDF ${chunk.pdfPageStart} (trang in ${chunk.printedPageLabel})`
       : `Trang PDF ${chunk.pdfPageStart}`;
+
+  // A named constant needs an explicit assignment, not merely a mention of the algorithm.
+  const variable = normalizeText(question).match(/\b(?:hang so|tham so|constant|parameter)\s+([a-z])\b/)?.[1];
+  if (variable && !factReq) {
+    const assignment = new RegExp('\\b' + variable + '\\s*(?:=|là|bằng|is)\\s*[-+]?\\d', 'i');
+    const topics = activeTokens.filter(t => !['hang','so','tham','constant','parameter','gia','tri','bang','nhieu'].includes(t));
+    for (const item of scoredSentences) {
+      if (!assignment.test(item.sentence)) continue;
+      const previous = item.sentencesOnPage[item.sIdx - 1] || '';
+      const excerpt = [previous, item.sentence].filter(Boolean).join(' ');
+      if (!topics.length || !computeContentOverlap(topics, excerpt).hits) continue;
+      const acronyms = extractTechnicalAcronyms(question, { allowedSet: new Set(topics) }).requiredEntities;
+      if (!acronyms.every(term => tokenize(excerpt).includes(term))) continue;
+      const {chunk} = item;
+      return {
+        isAnsweredInBook: true,
+        answerMarkdown: excerpt + ' *([' + formatPageLabel(chunk) + '])*',
+        citations: [previous, item.sentence].filter(Boolean).map(quoteSnippet => ({
+          pdfPageNumber: chunk.pdfPageStart, printedPageLabel: chunk.printedPageLabel || '', quoteSnippet,
+        })),
+        suggestedFollowUps: buildOnTopicFollowUps(doc, topChunks),
+      };
+    }
+    return { isAnsweredInBook: false, answerMarkdown: 'Không xác định được giá trị này từ tài liệu.', citations: [], suggestedFollowUps: [] };
+  }
 
   // AI6: Multi-entity compound fact queries (e.g. "CPU và GPU có giá bao nhiêu?"):
   // Verify and cite EACH entity group independently at sentence level and synthesize a combined answer.
@@ -3712,7 +3742,34 @@ async function askDocumentQuestion({
   const queryFilter = { documentId: doc._id };
   if (scopedChapter !== null) queryFilter.chapterIndex = scopedChapter;
   let chunks = await DocumentChunk.find(queryFilter).sort({ chunkIndex: 1 }).lean();
-  if (scopedChapter === null && !/\b(index|chi muc|muc tu)\b/.test(normalizeText(question))) {
+  const pageRefs = [...normalizeText(question).matchAll(PAGE_REFERENCE)];
+  let scopedPage = null;
+  if (pageRefs.length) {
+    if (/\b(?:trang|page)\s*(?:pdf|in|printed)?\s*(?:số\s*)?(?:[-−]\d|\d+\.\d)/i.test(question)) {
+      return buildScopeGuardRefusal('Vui lòng kiểm tra lại số trang. Ví dụ, hãy hỏi về trang PDF 7 hoặc trang in 1.');
+    }
+    if (pageRefs.length > 1 || /(?:trang|page)\s*(?:pdf|in|printed)?\s*(?:số\s*)?\d+\s*(?:[-–—,]|đến|den|to|và|va)\s*\d/i.test(question)) {
+      return buildScopeGuardRefusal('Vui lòng hỏi từng trang PDF hoặc trang in để xác định đúng nguồn.');
+    }
+    const [, kind, number] = pageRefs[0];
+    const printed = kind === 'in' || kind === 'printed';
+    const candidates = chunks.filter(c => printed
+      ? String(c.printedPageLabel ?? '').trim() === number
+      : c.pdfPageStart === Number(number));
+    if (new Set(candidates.map(c => c.pdfPageStart)).size !== 1 ||
+        candidates.some(c => c.pdfPageEnd && c.pdfPageEnd !== c.pdfPageStart)) {
+      return buildScopeGuardRefusal('Không xác định được một trang có nội dung trong phạm vi đã chọn. Hãy kiểm tra số trang PDF, trang in và bộ lọc chương.');
+    }
+    chunks = candidates;
+    scopedPage = chunks[0].pdfPageStart;
+  }
+  if (/\bmua\b.*\b(?:o dau|cho nao|noi nao)\b|\b(?:noi mua|dia chi mua|where to buy)\b/.test(normalizeText(question)) &&
+      !chunks.some(c => splitSentences(c.content).some(line =>
+        /\b(mua|cua hang|nha cung cap|diem ban|dai ly)\b/.test(normalizeText(line)) &&
+        computeContentOverlap(questionTopicTokens(question, null).filter(t => !['mua','ban','dau'].includes(t)), line).hits > 0))) {
+    return buildScopeGuardRefusal('Tài liệu không cung cấp thông tin về nơi mua sản phẩm này.');
+  }
+  if (scopedPage === null && scopedChapter === null && !/\b(index|chi muc|muc tu)\b/.test(normalizeText(question))) {
     const body = chunks.filter(c => !isBackOfBookIndexChunk(c, doc.pageCount, chapters));
     if (body.length) chunks = body;
   }
@@ -3766,6 +3823,7 @@ async function askDocumentQuestion({
         doc,
         chunks: effectiveSummaryChunks,
         scopedChapter: scopedChapterForSummary,
+        scopedPage,
         level: safeLevel,
       });
 
@@ -3934,8 +3992,10 @@ async function askDocumentQuestion({
   }
 
   // Chapter numbers select a scope. They are not evidence that the topic exists in it.
-  const topicQuestion = typedChapterNum === null ? question :
-    question.replace(/\b(?:chương|chuong|chapter)\s+\d+\b/iu, ' ').trim() || question;
+  const topicQuestion = question
+    .replace(/\b(?:chương|chuong|chapter)\s+\d+\b/iu, ' ')
+    .replace(/\b(?:trang|page)\s*(?:pdf|in|printed)?\s*(?:số|so)?\s*\d+\b/iu, ' ')
+    .trim() || question;
   const factReq = detectQuestionFactRequirement(topicQuestion);
   const storedDimension = chunks[0]?.embedding?.length || 0;
   const originalTokens = questionTopicTokens(topicQuestion, factReq);
@@ -4974,7 +5034,7 @@ function extractConceptClozeItem(sentence = '', pdfPageNumber = 1) {
     const rawTerm = laMatch[1].replace(/^(?:một|mot|các|cac|việc|viec)\s+/i, '').trim();
     const term = rawTerm ? rawTerm.charAt(0).toUpperCase() + rawTerm.slice(1) : '';
     const desc = laMatch[2].trim();
-    if (term.length >= 3 && term.length <= 52 && !/^(day|no|chung|tai lieu)\b/i.test(normalizeText(term))) {
+    if (term.length >= 3 && term.length <= 52 && !/^(day|no|chung|tai lieu|mau thuong dung)\b|\b(nay|duoc goi|thuong goi|duoc biet den|con goi)\b/i.test(normalizeText(term))) {
       return {
         kind: 'TERM_DEF',
         term,
@@ -5053,6 +5113,20 @@ function buildDeterministicQuiz({ doc, chunks, count }) {
     .map((s) => extractConceptClozeItem(s.text, s.pdfPageNumber))
     .filter(Boolean);
 
+  // Alternate chapters and pages before choosing the first N valid questions.
+  const chapterByPage = new Map(chunks.map(c => [c.pdfPageStart, c.chapterIndex]));
+  const rankWithin = (items, key) => {
+    const counts = new Map();
+    return items.map(item => {
+      const group = key(item);
+      const rank = counts.get(group) || 0;
+      counts.set(group, rank + 1);
+      return { item, rank };
+    }).sort((a,b) => a.rank - b.rank).map(pair => pair.item);
+  };
+  const byPage = rankWithin(conceptItems, item => item.pdfPageNumber);
+  const balancedItems = rankWithin(byPage, item => chapterByPage.get(item.pdfPageNumber));
+
   // Build pool of distinct domain terms from across the document for clean distractors
   const termPool = [];
   const seenTermNorms = new Set();
@@ -5093,7 +5167,7 @@ function buildDeterministicQuiz({ doc, chunks, count }) {
   const usedPrompts = new Set();
 
   // Pass 1: Use high-signal concept/cloze questions with distinct term distractors
-  for (const item of conceptItems) {
+  for (const item of balancedItems) {
     if (questions.length >= count) break;
     const answerNorm = normalizeText(item.answer);
     const sentenceNorm = normalizeText(item.sentence);
@@ -5808,7 +5882,7 @@ function buildDeterministicFlashcards({ doc, chunks, count }) {
     const lines = String(chunk.content || '').split(/\r?\n/);
     for (const line of lines) {
       if (isQuizHeadingOrHeaderLine(line)) continue;
-      const defMatch = line.match(/^([A-Za-zÀ-ỹ0-9\s\-()/]{3,60})\s*[:\-–]\s*(.{15,240})$/);
+      const defMatch = line.match(/^([A-Za-zÀ-ỹ0-9\s\-()/]{3,60})(?:\s*:\s*|\s+[-–—]\s+)(.{15,240})$/);
       if (defMatch) {
         const term = defMatch[1].trim();
         if (/^(?:chapter|chương|chuong|phần|phan|mục|muc|bài|bai|page|trang)\b/i.test(term)) continue;
@@ -5857,7 +5931,7 @@ function buildDeterministicFlashcards({ doc, chunks, count }) {
       const words = entry.sentence.split(/\s+/);
       const topicLead = words.slice(0, Math.min(8, words.length)).join(' ').replace(/[,:;.]+$/, '');
       cards.push({
-        front: `Theo tài liệu "${doc.title}" (Tr. PDF ${entry.pdfPageNumber}), nội dung cốt lõi về "${topicLead}..." là gì?`,
+        front: `Trang PDF ${entry.pdfPageNumber} giải thích thế nào về "${topicLead}..."?`,
         back: entry.sentence,
         hint: `Gợi ý từ khóa mở đầu: "${words.slice(0, Math.min(4, words.length)).join(' ')}..." (Trang PDF ${entry.pdfPageNumber}).`,
         pdfPageNumber: entry.pdfPageNumber,
@@ -6023,7 +6097,7 @@ async function generateFlashcards({ user = null, userId = null, docId, chapterIn
       continue;
     }
 
-    const frontKey = compactClean(frontText).slice(0, 64);
+    const frontKey = compactClean(frontText);
     if (!frontKey || seenCardFronts.has(frontKey)) continue;
     seenCardFronts.add(frontKey);
 
@@ -6053,7 +6127,7 @@ async function generateFlashcards({ user = null, userId = null, docId, chapterIn
     });
     for (const dc of det.cards || []) {
       if (cards.length >= safeCount) break;
-      const fKey = compactClean(dc.front).slice(0, 64);
+      const fKey = compactClean(dc.front);
       if (!fKey || seenCardFronts.has(fKey)) continue;
       seenCardFronts.add(fKey);
       cards.push({
@@ -6295,6 +6369,12 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   const factReq = comparisonFactRequirement(subject);
   const topicTokens = questionTopicTokens(subject, factReq);
   const { requiredEntities } = extractTechnicalAcronyms(subject, { allowedSet: new Set(topicTokens) });
+  // A shared qualifier (e.g. "Two-Phase" or "quản lý") does not establish a shared subject.
+  const subjects = [
+    /\b(two phase locking|2pl)\b/, /\b(two phase commit|2pc)\b/,
+    /\b(tien trinh|process|processes)\b/, /\b(bo nho|memory)\b/,
+    /\b(dong bo hoa|synchronization)\b/, /\b(deadlock|be tac)\b/,
+  ].filter(pattern => pattern.test(normalizeText(subject)));
   // Use the query encoder for each source, even when comparing a local index with a Gemini index.
   const queryByDimension = new Map();
 
@@ -6337,6 +6417,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
       if (!ch) continue;
       for (const sentence of splitSentences(ch.content)) {
         if (!sentenceSatisfiesFactAndEntity(sentence, factReq, entityProfile)) continue;
+        if (subjects.length && !subjects.some(pattern => pattern.test(normalizeText(sentence)))) continue;
         if (!factReq && requiredEntities.length && !requiredEntities.some(entity => tokenize(sentence).includes(entity))) continue;
         const kw = computeKeywordScore(topicTokens.join(' ') || cleanTopic, sentence);
         const ov = computeContentOverlap(topicTokens, sentence);

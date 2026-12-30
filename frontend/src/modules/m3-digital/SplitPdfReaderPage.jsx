@@ -1,3 +1,4 @@
+import { clearPageCache } from './pageCache';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
@@ -99,14 +100,14 @@ export default function SplitPdfReaderPage() {
   const [scrollMode, setScrollMode] = useState('continuous'); // 'continuous' | 'single'
   const [containerWidth, setContainerWidth] = useState(720);
   const [pageAspectRatio, setPageAspectRatio] = useState(1.294);
-  const [tocOpen, setTocOpen] = useState(true);
+  const [tocOpen, setTocOpen] = useState(() => window.innerWidth >= 1200);
 
   const [bookmarks, setBookmarks] = useState([]);
   const [highlights, setHighlights] = useState([]);
   const [progressLoaded, setProgressLoaded] = useState(false);
   const [saveState, setSaveState] = useState('idle'); // 'idle' | 'saving' | 'saved'
 
-  const [previewOnlyMode, setPreviewOnlyMode] = useState(false);
+
   const [selectionPopup, setSelectionPopup] = useState(null);
   const [shelfItem, setShelfItem] = useState(null);
   const [shelfBusy, setShelfBusy] = useState(false);
@@ -160,7 +161,7 @@ export default function SplitPdfReaderPage() {
       const progressPage = progressData ? Math.max(1, Number(progressData.lastReadPage) || 1) : 1;
       const rawStartPage = validQueryPage || progressPage;
       const maxPageCount = Math.max(1, Number(docData?.pageCount) || 1);
-      const startPage = Math.min(Math.max(1, rawStartPage), maxPageCount);
+      const startPage = token ? Math.min(Math.max(1, rawStartPage), maxPageCount) : 1;
 
       setCurrentPage(startPage);
       currentPageRef.current = startPage;
@@ -335,17 +336,13 @@ export default function SplitPdfReaderPage() {
 
   const goToPage = useCallback(
     (targetPage) => {
-      const previewCap =
-        doc?.accessLevel === 'PUBLIC_PREVIEW' && (!token || previewOnlyMode);
-      const maxP = previewCap
-        ? Math.max(1, Math.min(doc?.previewPageLimit || 10, doc?.pageCount || 1))
-        : numPages || doc?.pageCount || 1;
+      const maxP = token ? numPages || doc?.pageCount || 1 : 1;
       const clamped = Math.max(1, Math.min(Number(targetPage) || 1, maxP));
       setCurrentPage(clamped);
       setSelectionPopup(null);
       scrollToPageSlot(clamped, 'smooth');
     },
-    [numPages, doc?.pageCount, doc?.accessLevel, doc?.previewPageLimit, token, previewOnlyMode, scrollToPageSlot]
+    [numPages, doc?.pageCount, token, scrollToPageSlot]
   );
 
   // Sync currentPage smoothly as user scrolls in continuous mode
@@ -511,14 +508,41 @@ export default function SplitPdfReaderPage() {
   };
 
   const isGuest = !token || !user;
-  const isPublicPreview = doc?.accessLevel === 'PUBLIC_PREVIEW';
-  const previewActive = isGuest || (isPublicPreview && previewOnlyMode);
-  const previewLimit = isGuest
-    ? 1
-    : Math.max(1, Math.min(doc?.previewPageLimit || 10, doc?.pageCount || 10));
-  const totalDisplayPages = previewActive
-    ? previewLimit
-    : numPages || doc?.pageCount || 1;
+  const previewActive = isGuest;
+  const totalDisplayPages = isGuest ? 1 : numPages || doc?.pageCount || 1;
+  const blockAccess = useCallback(() => {
+    clearPageCache();
+    setDocError('Quyền truy cập đã thay đổi hoặc hết hạn. Vui lòng mở lại từ kho tài liệu.');
+    setProgressLoaded(false);
+    setSelectionPopup(null);
+  }, []);
+  useEffect(() => {
+    if (docError || !doc || ['LIBRARIAN', 'ADMIN'].includes(user?.role)) return;
+    let active = true;
+    const check = async () => {
+      if (document.hidden) return;
+      try { await getDigitalDoc(id); }
+      catch (err) { if (active && [401, 403, 404].includes(err.statusCode)) blockAccess(); }
+    };
+    const timer = setInterval(check, 60000);
+    const until = Math.min(...[doc.availableUntil, user?.authProvider === 'GOOGLE' && user.cardExpiryDate]
+      .filter(Boolean).map(value => Date.parse(value)).filter(Number.isFinite));
+    let expiry;
+    function schedule() {
+      if (!Number.isFinite(until)) return;
+      const delay = until - Date.now();
+      if (delay <= 0) blockAccess();
+      else expiry = setTimeout(schedule, Math.min(delay, 2147483647));
+    }
+    schedule();
+    document.addEventListener('visibilitychange', check);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      clearTimeout(expiry);
+      document.removeEventListener('visibilitychange', check);
+    };
+  }, [id, doc, docError, user?.role, user?.authProvider, user?.cardExpiryDate, blockAccess]);
   const visiblePagesList = useMemo(() => {
     if (scrollMode === 'single') {
       return [Math.min(currentPage, totalDisplayPages)];
@@ -563,7 +587,7 @@ export default function SplitPdfReaderPage() {
     (v) => v.isLatestVersion && String(v._id) !== String(doc._id)
   );
 
-  const baseFitWidth = Math.max(300, containerWidth - 36);
+  const baseFitWidth = Math.max(120, containerWidth - 36);
   const effectivePageWidth = Math.round(baseFitWidth * zoomFactor);
   const estimatedPageHeight = Math.round(effectivePageWidth * pageAspectRatio);
 
@@ -697,7 +721,7 @@ export default function SplitPdfReaderPage() {
               />
             )}
             <Tag color={isGuest ? 'gold' : accessMeta.color} icon={isGuest ? <EyeOutlined /> : accessMeta.icon} className="m-0! shrink-0 hidden md:inline-flex">
-              {isGuest ? 'Xem trước' : doc.accessLevel === 'STREAM_ONLY' ? 'Đọc trực tuyến' : 'Xem trước'}
+              {isGuest ? 'Xem trang đầu' : 'Đọc trực tuyến'}
             </Tag>
           </div>
 
@@ -1047,6 +1071,7 @@ export default function SplitPdfReaderPage() {
                           </Button>
                         )}
                         registerSlotRef={registerSlotRef}
+                        onAccessDenied={blockAccess}
                         onPageDimensions={(pNum, naturalWidth, naturalHeight) => {
                           if (pNum === 1 && naturalWidth > 0 && naturalHeight > 0) {
                             const nextRatio = naturalHeight / naturalWidth;

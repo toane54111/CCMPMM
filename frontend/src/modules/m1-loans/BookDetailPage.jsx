@@ -466,9 +466,9 @@ export default function BookDetailPage() {
               <Descriptions.Item label="Vị trí đầy đủ">
                 <Text strong>{book.shelfLocationLabel}</Text>
               </Descriptions.Item>
-              {earliestReturnDate && available === 0 && (
+              {available === 0 && (
                 <Descriptions.Item label="Dự kiến có sách lại">
-                  <Text type="warning">{dayjs(earliestReturnDate).format('DD/MM/YYYY')}</Text>
+                  <Text type="warning">{earliestReturnDate ? dayjs(earliestReturnDate).format('DD/MM/YYYY') : 'Chưa có ngày trả dự kiến'}</Text>
                 </Descriptions.Item>
               )}
             </Descriptions>

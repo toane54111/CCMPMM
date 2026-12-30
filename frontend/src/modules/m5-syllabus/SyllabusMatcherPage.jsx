@@ -622,8 +622,8 @@ export default function SyllabusMatcherPage() {
                                 >
                                   Hết bản in
                                   {rec.earliestReturnDate
-                                    ? ` · Có lại ${dayjs(rec.earliestReturnDate).format('DD/MM/YYYY')}`
-                                    : ' · Đang được mượn hết'}
+                                    ? ` · Dự kiến ${dayjs(rec.earliestReturnDate).format('DD/MM/YYYY')}`
+                                    : ' · Chưa có ngày trả dự kiến'}
                                 </Tag>
                               )}
 

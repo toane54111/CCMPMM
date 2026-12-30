@@ -154,5 +154,6 @@ module.exports = {
   checkoutSchema,
   returnCopySchema,
   finePaymentSchema,
+  revertPaymentSchema: finePaymentSchema.extend({ expectedRevision: z.number().int().nonnegative() }),
   aiAutofillBookSchema,
 };

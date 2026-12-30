@@ -21,9 +21,14 @@ const userSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
     },
+    googleSub: { type: String, unique: true, sparse: true, select: false },
+    authProvider: { type: String, enum: ['LOCAL','GOOGLE'], default: 'LOCAL' },
+    sessionVersion: { type: Number, default: 0 },
+    facultyCode: String,
+    programCode: String,
     passwordHash: {
       type: String,
-      required: true,
+      required() { return this.authProvider !== 'GOOGLE'; },
       select: false,
     },
     role: {
@@ -35,7 +40,7 @@ const userSchema = new mongoose.Schema(
     department: {
       type: String,
       trim: true,
-      default: 'Khoa Công nghệ Thông tin',
+      default: '',
     },
     avatarUrl: {
       type: String,

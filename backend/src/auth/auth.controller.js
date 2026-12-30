@@ -1,4 +1,4 @@
-const crypto = require('crypto');
+const school = require('./school');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
@@ -6,7 +6,7 @@ const { z } = require('zod');
 const env = require('../config/env');
 const { User } = require('../models');
 const { AppError, sendSuccess, asyncHandler } = require('../shared/utils/apiResponse');
-const { generateStudentQrToken } = require('../shared/utils/qrToken');
+const { generateStudentQrToken, verifyStudentQrToken } = require('../shared/utils/qrToken');
 const { uploadImageToImageKit } = require('../shared/services/imagekit.service');
 
 const loginSchema = z
@@ -21,17 +21,8 @@ const loginSchema = z
     path: ['emailOrCode'],
   });
 
-const registerSchema = z.object({
-  studentCode: z.string().trim().min(3, 'Mã thư viện phải có ít nhất 3 ký tự').max(30),
-  fullName: z.string().trim().min(2, 'Họ tên phải có ít nhất 2 ký tự').max(100),
-  email: z.string().trim().email('Email không đúng định dạng'),
-  password: z.string().min(6, 'Mật khẩu phải có ít nhất 6 ký tự').max(100),
-  department: z.string().trim().max(120).optional(),
-});
-
 const updateProfileSchema = z.object({
   fullName: z.string().trim().min(2, 'Họ tên tối thiểu 2 ký tự').max(100),
-  department: z.string().trim().max(120).optional().default(''),
 });
 
 const changePasswordSchema = z
@@ -44,10 +35,12 @@ const changePasswordSchema = z
     path: ['newPassword'],
   });
 
-function signAuthJwt(user) {
+function signAuthJwt(user, demo = false) {
   return jwt.sign(
     {
       sub: String(user._id),
+      version: user.sessionVersion || 0,
+      demo,
       role: user.role,
       studentCode: user.studentCode,
     },
@@ -59,6 +52,7 @@ function signAuthJwt(user) {
 function sanitizeUser(userDoc) {
   const obj = typeof userDoc.toObject === 'function' ? userDoc.toObject() : { ...userDoc };
   delete obj.passwordHash;
+  delete obj.googleSub;
   delete obj.qrSecretSeed;
   return obj;
 }
@@ -78,7 +72,8 @@ const login = asyncHandler(async (req, res) => {
     ],
   }).select('+passwordHash');
 
-  if (!user) {
+  if (!user?.passwordHash || user.authProvider === 'GOOGLE' ||
+      user.role === 'READER' || (/@smartlib\.edu\.vn$/i.test(user.email) && !allowDemo(req))) {
     throw new AppError('Email/Mã số hoặc mật khẩu không chính xác', 401, 'INVALID_CREDENTIALS');
   }
 
@@ -91,7 +86,7 @@ const login = asyncHandler(async (req, res) => {
     throw new AppError('Tài khoản đang bị tạm khóa. Vui lòng liên hệ Quản trị viên.', 403, 'ACCOUNT_SUSPENDED');
   }
 
-  const token = signAuthJwt(user);
+  const token = signAuthJwt(user, /@smartlib\.edu\.vn$/i.test(user.email));
   return sendSuccess(
     res,
     {
@@ -102,45 +97,31 @@ const login = asyncHandler(async (req, res) => {
   );
 });
 
-const register = asyncHandler(async (req, res) => {
-  const { studentCode, fullName, email, password, department } = req.body;
-  const normalizedEmail = email.toLowerCase();
-  const normalizedCode = studentCode.toUpperCase();
+const demoAccounts = {
+  admin: ['ADM001','ADMIN'], staff: ['LIB001','LIBRARIAN'], reader: ['23110001','READER'],
+  second: [{ $in: ['GV001','23110004'] },'READER'],
+};
 
-  const existing = await User.findOne({
-    $or: [{ email: normalizedEmail }, { studentCode: normalizedCode }],
-  }).lean();
+function allowDemo(req) {
+  return env.localDemo && env.nodeEnv === 'development' && ['::1','127.0.0.1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress) &&
+    !req.headers['x-forwarded-for'] && (!req.headers.origin || req.headers.origin === env.clientOrigin);
+}
 
-  if (existing) {
-    if (existing.email === normalizedEmail) {
-      throw new AppError('Email đã được đăng ký', 409, 'EMAIL_EXISTS');
-    }
-    throw new AppError('Mã thư viện đã tồn tại', 409, 'STUDENT_CODE_EXISTS');
-  }
+const options = (req, res) => sendSuccess(res, { clientId: env.googleClientId, demo: allowDemo(req) });
 
-  const passwordHash = await bcrypt.hash(password, 10);
-  const qrSecretSeed = crypto.randomBytes(16).toString('hex');
+const demo = asyncHandler(async (req, res) => {
+  const key = req.body?.account;
+  if (!allowDemo(req) || !Object.hasOwn(demoAccounts, key)) throw new AppError('Chỉ dùng trên máy demo', 403, 'DEMO_DISABLED');
+  const [studentCode, role] = demoAccounts[key];
+  const user = await User.findOne({ studentCode, role, email: /@smartlib\.edu\.vn$/i, authProvider: { $ne: 'GOOGLE' } });
+  if (!user) throw new AppError('Không tìm thấy tài khoản mẫu.', 404, 'NO_DEMO');
+  school.ensureActive(user);
+  return sendSuccess(res, { user: sanitizeUser(user), token: signAuthJwt(user, true) }, 'Đăng nhập bản demo');
+});
 
-  const user = await User.create({
-    studentCode: normalizedCode,
-    fullName,
-    email: normalizedEmail,
-    passwordHash,
-    role: 'READER',
-    department: department || 'Khoa Công nghệ Thông tin',
-    qrSecretSeed,
-  });
-
-  const token = signAuthJwt(user);
-  return sendSuccess(
-    res,
-    {
-      token,
-      user: sanitizeUser(user),
-    },
-    'Đăng ký tài khoản thành công',
-    201
-  );
+const googleLogin = asyncHandler(async (req, res) => {
+  const user = await school.signIn(req.body.credential);
+  return sendSuccess(res, { user: sanitizeUser(user), token: signAuthJwt(user) }, 'Đăng nhập thành công');
 });
 
 const getMe = asyncHandler(async (req, res) => {
@@ -149,12 +130,12 @@ const getMe = asyncHandler(async (req, res) => {
 });
 
 const updateMe = asyncHandler(async (req, res) => {
+  if (req.user.authProvider === 'GOOGLE') throw new AppError('Liên hệ thư viện để sửa hồ sơ.', 403, 'SCHOOL_MANAGED');
   const user = await User.findByIdAndUpdate(
     req.user._id,
     {
       $set: {
         fullName: req.body.fullName,
-        department: req.body.department ?? '',
       },
     },
     { new: true }
@@ -204,7 +185,7 @@ const uploadAvatar = asyncHandler(async (req, res) => {
 const getQrToken = asyncHandler(async (req, res) => {
   const ttlSeconds = env.qrTokenTtlSeconds;
   const token = generateStudentQrToken(req.user, ttlSeconds);
-  const decoded = jwt.decode(token);
+  const decoded = verifyStudentQrToken(token);
   const expiresAt = decoded?.exp ? new Date(decoded.exp * 1000).toISOString() : null;
 
   return sendSuccess(
@@ -227,12 +208,14 @@ const changePassword = asyncHandler(async (req, res) => {
     throw new AppError('Không tìm thấy tài khoản', 404, 'USER_NOT_FOUND');
   }
 
+  if (!user.passwordHash || user.role === 'READER' || user.authProvider === 'GOOGLE') throw new AppError('Chỉ tài khoản nhân viên sử dụng mật khẩu thư viện.', 403, 'SCHOOL_MANAGED');
   const isMatch = await bcrypt.compare(currentPassword, user.passwordHash);
   if (!isMatch) {
     throw new AppError('Mật khẩu hiện tại không chính xác', 400, 'INVALID_CURRENT_PASSWORD');
   }
 
   user.passwordHash = await bcrypt.hash(newPassword, 10);
+  user.sessionVersion = (user.sessionVersion || 0) + 1;
   await user.save();
 
   return sendSuccess(res, { updated: true }, 'Đổi mật khẩu thành công');
@@ -240,11 +223,10 @@ const changePassword = asyncHandler(async (req, res) => {
 
 module.exports = {
   loginSchema,
-  registerSchema,
+  options, demo, googleLogin,
   updateProfileSchema,
   changePasswordSchema,
   login,
-  register,
   getMe,
   updateMe,
   changePassword,

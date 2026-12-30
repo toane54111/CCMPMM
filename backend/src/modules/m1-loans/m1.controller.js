@@ -156,7 +156,7 @@ const payFineCash = asyncHandler(async (req, res) => {
 });
 
 const revertFineUnpaid = asyncHandler(async (req, res) => {
-  const data = await loansService.revertFineToUnpaid(req.params.id, req.user, req.body?.notes);
+  const data = await loansService.revertFineToUnpaid(req.params.id, req.user, req.body?.notes, req.body.expectedRevision);
   return sendSuccess(res, data, 'Đã chuyển khoản phạt về chưa thu tiền');
 });
 

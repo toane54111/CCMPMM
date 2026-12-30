@@ -102,9 +102,9 @@ export function AuthProvider({ children }) {
     [persistAuth]
   );
 
-  const register = useCallback(
-    async (payload) => {
-      const res = await axiosClient.post('/auth/register', payload);
+  const enter = useCallback(
+    async (method, payload) => {
+      const res = await axiosClient.post('/auth/' + method, payload);
       const nextToken = res?.data?.token;
       const nextUser = res?.data?.user;
       persistAuth(nextToken, nextUser);
@@ -120,11 +120,11 @@ export function AuthProvider({ children }) {
       loading,
       isAuthenticated: Boolean(token && user),
       login,
-      register,
+      enter,
       logout,
       refreshUser,
     }),
-    [user, token, loading, login, register, logout, refreshUser]
+    [user, token, loading, login, enter, logout, refreshUser]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

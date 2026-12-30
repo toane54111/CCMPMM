@@ -4,7 +4,7 @@ const path = require('path');
 const { PDFDocument } = require('pdf-lib');
 const { acquireResourceLock } = require('../../shared/utils/resourceLock');
 const { withSafeTransaction } = require('../../config/db');
-const { BookTitle, DigitalDocument, ReadingProgress } = require('../../models');
+const { BookTitle, DigitalDocument, ReadingProgress, User } = require('../../models');
 const { AppError } = require('../../shared/utils/apiResponse');
 const { decodeUtf8FileName } = require('../../shared/utils/utf8FileName');
 const { getBookAvailabilityMap } = require('../../shared/services/availability.service');
@@ -150,13 +150,13 @@ function enforceDocumentAccess(doc, user, { allowStaffBypass = true } = {}) {
   if (
     Array.isArray(doc.allowedDepartments) &&
     doc.allowedDepartments.length > 0 &&
-    user?.role === 'READER'
+    (!user || user.role === 'READER')
   ) {
-    const userDept = normalizeText(user.department || '');
+    const userDept = normalizeText(user?.department || '');
     const normalizedAllowed = doc.allowedDepartments
       .map((dept) => normalizeText(dept))
       .filter(Boolean);
-    if (normalizedAllowed.length > 0 && (!userDept || !normalizedAllowed.includes(userDept))) {
+    if (normalizedAllowed.length > 0 && !normalizedAllowed.includes(userDept) && !normalizedAllowed.includes(user?.facultyCode)) {
       throw new AppError(
         'Tài liệu chỉ mở cho khoa/ngành được chỉ định',
         403,
@@ -764,8 +764,8 @@ async function listDocumentVersions(docId, user) {
 }
 
 async function getDocumentAccessLogs(docId) {
-  const exists = await DigitalDocument.exists({ _id: docId });
-  if (!exists) {
+  const doc = await DigitalDocument.findById(docId).lean();
+  if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
@@ -796,7 +796,7 @@ async function resolvePageAccess(docId, pageNumberRaw, { user = null, isPreviewQ
     const guestCoverLimit = 1;
     if (pageNumber > guestCoverLimit) {
       throw new AppError(
-        'Khách chỉ được xem trước Trang 1 (trang bìa). Vui lòng đăng nhập tài khoản bạn đọc để đọc toàn văn.',
+        'Khách chỉ được xem trước trang đầu. Vui lòng đăng nhập tài khoản bạn đọc để đọc toàn văn.',
         401,
         'GUEST_COVER_ONLY',
         { previewPageLimit: guestCoverLimit }
@@ -903,11 +903,12 @@ async function recordDocumentView(docId) {
 }
 
 async function getReadingProgress(docId, userId) {
-  const exists = await DigitalDocument.exists({ _id: docId });
-  if (!exists) {
+  const doc = await DigitalDocument.findById(docId).lean();
+  if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
+  enforceDocumentAccess(doc, await User.findById(userId).lean());
   const progress = await ReadingProgress.findOne({ userId, documentId: docId }).lean();
   if (!progress) {
     return {
@@ -923,11 +924,12 @@ async function getReadingProgress(docId, userId) {
 }
 
 async function upsertReadingProgress(docId, userId, payload = {}) {
-  const doc = await DigitalDocument.findById(docId).select('_id pageCount').lean();
+  const doc = await DigitalDocument.findById(docId).lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
+  enforceDocumentAccess(doc, await User.findById(userId).lean());
   const updateFields = {
     lastReadAt: new Date(),
   };

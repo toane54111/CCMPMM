@@ -72,7 +72,7 @@ const DOC_TYPE_META = {
 
 const ACCESS_LEVEL_META = {
   PUBLIC_PREVIEW: {
-    label: 'Xem trước công khai',
+    label: 'Công khai trang đầu',
     color: 'gold',
     icon: <EyeOutlined />,
   },
@@ -180,14 +180,12 @@ export default function DigitalRepoPage() {
   const [bookOptions, setBookOptions] = useState([]);
   const [duplicateAlert, setDuplicateAlert] = useState(null);
   const [form] = Form.useForm();
-  const selectedAccessLevel = Form.useWatch('accessLevel', form);
 
   // Edit / Permissions / Revoke modal state
   const [editModalOpen, setEditModalOpen] = useState(false);
   const [editingDoc, setEditingDoc] = useState(null);
   const [savingEdit, setSavingEdit] = useState(false);
   const [editForm] = Form.useForm();
-  const editAccessLevel = Form.useWatch('accessLevel', editForm);
   const editIsRevoked = Form.useWatch('isRevoked', editForm);
 
   // New Version (v+1) modal state
@@ -285,7 +283,6 @@ export default function DigitalRepoPage() {
     form.setFieldsValue({
       docType: 'TEXTBOOK',
       accessLevel: 'STREAM_ONLY',
-      previewPageLimit: 10,
       language: 'vi',
       allowedRoles: [],
     });
@@ -320,9 +317,6 @@ export default function DigitalRepoPage() {
       formData.append('accessLevel', isStudentUploader ? 'STREAM_ONLY' : values.accessLevel);
       if (isStudentUploader) {
         formData.append('isPrivate', 'true');
-      }
-      if (values.previewPageLimit) {
-        formData.append('previewPageLimit', String(values.previewPageLimit));
       }
       if (values.isbn?.trim()) formData.append('isbn', values.isbn.trim());
       if (values.publisher?.trim()) formData.append('publisher', values.publisher.trim());
@@ -374,7 +368,6 @@ export default function DigitalRepoPage() {
       publisher: doc.publisher || '',
       language: doc.language || 'vi',
       accessLevel: doc.accessLevel || 'STREAM_ONLY',
-      previewPageLimit: doc.previewPageLimit || 10,
       allowedRoles: Array.isArray(doc.allowedRoles) ? doc.allowedRoles : [],
       availableUntil: toDateTimeLocalValue(doc.availableUntil),
       isRevoked: Boolean(doc.isRevoked),
@@ -393,10 +386,6 @@ export default function DigitalRepoPage() {
         publisher: (values.publisher || '').trim(),
         language: values.language || 'vi',
         accessLevel: values.accessLevel,
-        previewPageLimit:
-          values.accessLevel === 'PUBLIC_PREVIEW'
-            ? Number(values.previewPageLimit) || 10
-            : editingDoc.previewPageLimit || 10,
         allowedRoles: Array.isArray(values.allowedRoles) ? values.allowedRoles : [],
         availableUntil: fromDateTimeLocalValue(values.availableUntil),
         isRevoked: Boolean(values.isRevoked),
@@ -785,10 +774,7 @@ export default function DigitalRepoPage() {
               Array.isArray(doc.authors) && doc.authors.length > 0
                 ? doc.authors.join(', ')
                 : 'Tác giả chưa cập nhật';
-            const accessText =
-              doc.accessLevel === 'PUBLIC_PREVIEW'
-                ? `Xem trước ${doc.previewPageLimit || 10} trang`
-                : accessMeta.label;
+            const accessText = !isLoggedIn ? 'Xem trang đầu' : doc.accessLevel === 'PUBLIC_PREVIEW' ? 'Đọc trực tuyến' : accessMeta.label;
 
             const canManageDoc = isStaff && !doc.isPrivate;
             const versionNum = Number(doc.versionNumber) || 1;
@@ -1077,7 +1063,6 @@ export default function DigitalRepoPage() {
           initialValues={{
             docType: 'TEXTBOOK',
             accessLevel: 'STREAM_ONLY',
-            previewPageLimit: 10,
             language: 'vi',
             allowedRoles: [],
           }}
@@ -1194,16 +1179,6 @@ export default function DigitalRepoPage() {
                     value,
                     label: meta.label,
                   }))}
-                />
-              </Form.Item>
-            </Col>}
-            {isStaff && <Col xs={24} sm={6}>
-              <Form.Item name="previewPageLimit" label="Số trang xem trước">
-                <InputNumber
-                  className="w-full!"
-                  min={1}
-                  max={100}
-                  disabled={selectedAccessLevel !== 'PUBLIC_PREVIEW'}
                 />
               </Form.Item>
             </Col>}
@@ -1326,16 +1301,6 @@ export default function DigitalRepoPage() {
                     value,
                     label: meta.label,
                   }))}
-                />
-              </Form.Item>
-            </Col>
-            <Col xs={24} sm={8}>
-              <Form.Item name="previewPageLimit" label="Số trang xem trước">
-                <InputNumber
-                  className="w-full!"
-                  min={1}
-                  max={100}
-                  disabled={editAccessLevel !== 'PUBLIC_PREVIEW'}
                 />
               </Form.Item>
             </Col>
@@ -1661,7 +1626,7 @@ export default function DigitalRepoPage() {
             <div className="space-y-4 max-h-[58vh] overflow-y-auto pr-1">
               <Divider className="my-2!" />
 
-              {/* Synthesis Markdown */}
+              <Tag color={compareResult.usedFallback ? 'gold' : 'cyan'}>{compareResult.usedFallback || compareResult.aiSource === 'local' ? 'Dự phòng cục bộ' : compareResult.aiSource}</Tag>
               {compareResult.synthesisMarkdown && (
                 <div className="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-4 text-sm text-slate-800 dark:text-slate-100 leading-relaxed [&_ul]:list-disc [&_ul]:pl-5 [&_ol]:list-decimal [&_ol]:pl-5 [&_li]:my-0.5 [&_h1]:text-base [&_h1]:font-semibold [&_h2]:text-sm [&_h2]:font-semibold [&_h3]:text-sm [&_h3]:font-semibold [&_p]:my-1.5">
                   <div className="text-xs font-semibold uppercase tracking-wide text-indigo-600 dark:text-indigo-400 mb-2 flex items-center gap-1.5">

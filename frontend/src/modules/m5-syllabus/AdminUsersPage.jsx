@@ -1,3 +1,4 @@
+import SchoolMemberships from './SchoolMemberships';
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -14,7 +15,6 @@ import {
   Select,
   Space,
   Spin,
-  Switch,
   Table,
   Tag,
   Typography,
@@ -132,14 +132,13 @@ export default function AdminUsersPage() {
     repForm.setFieldsValue({
       delta: 10,
       reason: 'Thủ thư / Quản trị viên điều chỉnh điểm uy tín',
-      clearBan: true,
     });
   };
 
   const handleRenewCard = async (record) => {
     try {
       await axiosClient.patch(`/admin/users/${record._id}/status`, {
-        renewCard: true,
+        ...(record.cardExpiryDate ? { renewCard: true } : { cardExpiryDate: dayjs().add(1, 'year').endOf('day').toISOString() }),
         reason: 'Gia hạn thẻ bạn đọc thêm 1 năm',
       });
       message.success(`Đã gia hạn thẻ bạn đọc cho ${record.fullName}`);
@@ -278,8 +277,9 @@ export default function AdminUsersPage() {
                 {isSuspended ? 'Mở khóa' : 'Khóa'}
               </Button>
             </Popconfirm>
-            <Button size="small" disabled={!record.cardExpiryDate} onClick={() => handleRenewCard(record)}>
-              Gia hạn thẻ
+            {record.authProvider === 'GOOGLE' && <SchoolMemberships record={record} />}
+            <Button size="small" disabled={record.role !== 'READER'} onClick={() => handleRenewCard(record)}>
+              {record.cardExpiryDate ? 'Gia hạn thẻ' : 'Đặt hạn 1 năm'}
             </Button>
           </Space>
         );
@@ -300,6 +300,7 @@ export default function AdminUsersPage() {
           Tra cứu tài khoản người dùng, mở khóa tài khoản và xem công nợ phạt
         </Text>
       </div>
+      <SchoolMemberships />
 
       <Card className="shadow-sm border-slate-200 rounded-xl">
         <div className="flex flex-wrap gap-3 mb-4">
@@ -562,13 +563,6 @@ export default function AdminUsersPage() {
                 <Input.TextArea rows={2} />
               </Form.Item>
 
-              <Form.Item
-                label="Gỡ lệnh khóa đặt chỗ nếu có"
-                name="clearBan"
-                valuePropName="checked"
-              >
-                <Switch />
-              </Form.Item>
             </Form>
 
             <div>

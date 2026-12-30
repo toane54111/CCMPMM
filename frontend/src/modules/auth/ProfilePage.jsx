@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   Avatar,
   Button,
@@ -43,7 +43,7 @@ const STATUS_LABELS = {
 };
 
 export default function ProfilePage() {
-  const { user, refreshUser } = useAuth();
+  const { user, refreshUser, logout } = useAuth();
   const [uploadingAvatar, setUploadingAvatar] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [savingProfile, setSavingProfile] = useState(false);
@@ -51,6 +51,14 @@ export default function ProfilePage() {
   const [pwdOpen, setPwdOpen] = useState(false);
   const [savingPwd, setSavingPwd] = useState(false);
   const [pwdForm] = Form.useForm();
+
+  // Re-read faculty corrections when returning from the admin tab.
+  useEffect(() => {
+    if (user?.authProvider !== 'GOOGLE') return;
+    refreshUser();
+    window.addEventListener('focus', refreshUser);
+    return () => window.removeEventListener('focus', refreshUser);
+  }, [refreshUser, user?.authProvider]);
 
   if (!user) return null;
 
@@ -78,7 +86,6 @@ export default function ProfilePage() {
   const openEditModal = () => {
     form.setFieldsValue({
       fullName: user.fullName || '',
-      department: user.department || '',
     });
     setEditOpen(true);
   };
@@ -107,6 +114,7 @@ export default function ProfilePage() {
       message.success('Đổi mật khẩu thành công!');
       pwdForm.resetFields();
       setPwdOpen(false);
+      logout();
     } catch (err) {
       message.error(err.message || 'Không thể đổi mật khẩu');
     } finally {
@@ -131,10 +139,10 @@ export default function ProfilePage() {
               </Space>
             }
             extra={
-              <Space size="small">
-                <Button size="small" icon={<KeyOutlined />} onClick={() => setPwdOpen(true)}>
+              user.authProvider !== 'GOOGLE' && <Space size="small">
+                {user.role !== 'READER' && <Button size="small" icon={<KeyOutlined />} onClick={() => setPwdOpen(true)}>
                   Đổi mật khẩu
-                </Button>
+                </Button>}
                 <Button size="small" icon={<EditOutlined />} onClick={openEditModal}>
                   Sửa
                 </Button>
@@ -175,7 +183,14 @@ export default function ProfilePage() {
 
             <Descriptions column={1} bordered size="small">
               <Descriptions.Item label="Email">{user.email}</Descriptions.Item>
+              {user.authProvider === 'GOOGLE' && user.studentCode?.startsWith('23') && (
+                <Descriptions.Item label="Khóa / Mã ngành">K23 · {user.studentCode.slice(2, 5)}</Descriptions.Item>
+              )}
               <Descriptions.Item label="Khoa / Đơn vị">{user.department || 'Chưa cập nhật'}</Descriptions.Item>
+              {user.programCode && <Descriptions.Item label="Chương trình">{user.programCode}</Descriptions.Item>}
+              {user.role === 'READER' && <Descriptions.Item label="Hạn thẻ">
+                {user.cardExpiryDate ? new Date(user.cardExpiryDate).toLocaleDateString('vi-VN', {timeZone:'Asia/Ho_Chi_Minh'}) : 'Chưa đặt hạn'}
+              </Descriptions.Item>}
               <Descriptions.Item label="Trạng thái">
                 <Tag color={user.status === 'ACTIVE' ? 'success' : 'error'} className="m-0!">
                   {STATUS_LABELS[user.status] || 'Khác'}
@@ -210,9 +225,7 @@ export default function ProfilePage() {
           >
             <Input />
           </Form.Item>
-          <Form.Item name="department" label="Khoa / Đơn vị">
-            <Input placeholder="VD: Khoa Công nghệ Thông tin" />
-          </Form.Item>
+
         </Form>
       </Modal>
 

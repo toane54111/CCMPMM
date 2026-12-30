@@ -64,6 +64,13 @@ function addDaysYmd(days) {
   return formatLocalDate(d);
 }
 
+// Reader fixtures are signed locally. The public password endpoint is staff-only.
+env.localDemo = true;
+function readerFixtureToken(user) {
+  return jwt.sign({ sub: String(user._id), version: user.sessionVersion || 0, demo: true },
+    env.jwtSecret, { expiresIn: '1h' });
+}
+
 async function loginAs(email, password) {
   const res = await request(app).post('/api/v1/auth/login').send({ email, password });
   assert.equal(res.status, 200, `Login failed for ${email}: ${JSON.stringify(res.body)}`);
@@ -171,7 +178,7 @@ test.before(async () => {
     });
     ctx.users[spec.key] = u;
     if (spec.status !== 'SUSPENDED') {
-      ctx.tokens[spec.key] = await loginAs(spec.email, 'Test@1234');
+      ctx.tokens[spec.key] = spec.role === 'READER' ? readerFixtureToken(u) : await loginAs(spec.email, 'Test@1234');
     }
   }
 
@@ -1352,21 +1359,23 @@ test('[T16] M1 Personalized Recommendations, AI Metadata Autofill, Missing Metad
   const secondRemind = await remindDueSoonLoans(new Date());
   assert.equal(secondRemind.remindedCount, 0, 'Second remindDueSoonLoans call must be idempotent');
 
-  // 5) Auth change password (sv3) & restore original password
+  // 5) Auth change password (librarian) & restore original password
   const changePwRes = await request(app)
     .patch('/api/v1/auth/change-password')
-    .set('Authorization', `Bearer ${ctx.tokens.sv3}`)
+    .set('Authorization', `Bearer ${ctx.tokens.librarian}`)
     .send({ currentPassword: 'Test@1234', newPassword: 'NewPass@1234' });
   assert.equal(changePwRes.status, 200, `Change password failed: ${JSON.stringify(changePwRes.body)}`);
 
-  const newSv3Token = await loginAs('sv3@test.edu', 'NewPass@1234');
-  assert.ok(typeof newSv3Token === 'string' && newSv3Token.length > 0, 'Expected login token with new password');
+  const newLibrarianToken = await loginAs('lib@test.edu', 'NewPass@1234');
+  assert.ok(typeof newLibrarianToken === 'string' && newLibrarianToken.length > 0, 'Expected login token with new password');
 
   const restorePwRes = await request(app)
     .patch('/api/v1/auth/change-password')
-    .set('Authorization', `Bearer ${newSv3Token}`)
+    .set('Authorization', `Bearer ${newLibrarianToken}`)
     .send({ currentPassword: 'NewPass@1234', newPassword: 'Test@1234' });
   assert.equal(restorePwRes.status, 200);
+  await request(app).get('/api/v1/auth/me').set('Authorization', 'Bearer ' + ctx.tokens.librarian).expect(401);
+  ctx.tokens.librarian = await loginAs('lib@test.edu', 'Test@1234');
 });
 
 test('[T17] Personal Shelf: login-only privacy, saved favorites, manual notes & no reservation hold', async () => {
@@ -2189,7 +2198,7 @@ test('[Clock] Refuse backdated returns without changing the loan, stock, fines o
 
 test('[Clock] Refuse early renewals in the reader list and on submit without resetting reminders', async () => {
   const { user, loan } = await createReviewLoan('CLOCK-RENEW', 4);
-  const token = await loginAs(user.email, 'Test@1234');
+  const token = readerFixtureToken(user);
   const list = async () => (await request(app).get('/api/v1/loans/my')
     .set('Authorization', 'Bearer ' + token).expect(200)).body.data[0];
   const renew = () => request(app).post('/api/v1/loans/items/' + loan.id + '/renew')
@@ -2384,4 +2393,242 @@ test('[Reader] Fresh sample data keeps four Vietnamese files and resolves PCB on
     assert.equal(citation.printedPageLabel, '1');
     assert.ok(citation.quoteSnippet.includes(quote));
   }
+});
+
+test('[School] Every shared K23 major defaults to its primary faculty, independent of object key order', () => {
+  const { inferFaculty } = require('../src/auth/school');
+  const { programsByMajorAndFaculty } = require('../src/config/school2023.json');
+  const defaults = { 110:'18', 116:'07', 119:'01', 124:'22', 142:'01', 143:'02',
+    144:'02', 145:'03', 146:'02', 149:'04', 151:'01', 161:'01' };
+  for (const [major, faculties] of Object.entries(programsByMajorAndFaculty)) {
+    const codes = Object.keys(faculties);
+    const expected = codes.length === 1 ? codes[0] : defaults[major];
+    assert.ok(expected, major);
+    assert.equal(inferFaculty('23' + major + '001').facultyCode, expected, major);
+  }
+  assert.equal(inferFaculty('23999000').facultyCode, undefined);
+});
+
+test('[School] Direct sign-in, immediate reader access, faculty, session and expiry', async t => {
+  const old = env.googleClientId;
+  env.googleClientId = 'test-client';
+  t.after(() => { env.googleClientId = old; });
+  const studentCode = '23110999';
+  const profile = { email: studentCode + '@student.hcmute.edu.vn', hd: env.googleHostedDomain,
+    email_verified: true, name: 'Sinh viên thử', sub: 'google-example-22' };
+  t.mock.method(require('google-auth-library').OAuth2Client.prototype, 'verifyIdToken', async ({ idToken, audience }) => {
+    if (idToken === 'invalid' || audience !== 'test-client') throw Error('Bad token');
+    return { getPayload: () => ({ ...profile, ...JSON.parse(idToken) }) };
+  });
+  const signIn = (props = {}) => request(app).post('/api/v1/auth/google').send({ credential: JSON.stringify(props) });
+  await request(app).post('/api/v1/auth/login').send({ email: 'sv1@test.edu', password: 'Test@1234' }).expect(401);
+  await request(app).post('/api/v1/auth/register').send({}).expect(404);
+  await demoRequest('librarian', 'get', '/auth/qr-token').expect(403);
+  await request(app).post('/api/v1/auth/demo').send({ account: 'admin' }).expect(403);
+  await request(app).post('/api/v1/auth/google').send({ credential: 'invalid' }).expect(401);
+  for (const bad of [{ email: studentCode + '@gmail.com' }, { hd: '' }, { email_verified: false },
+    { email: 'admin@student.hcmute.edu.vn' }, { hd: 'another.edu.vn' }]) {
+    assert.equal((await signIn(bad)).body.errorCode, 'SCHOOL_EMAIL_REQUIRED');
+  }
+  assert.equal(await models.User.countDocuments({ studentCode }), 0);
+  const [first, concurrent] = await Promise.all([signIn().expect(200), signIn().expect(200)]);
+  const { user, token } = first.body.data;
+  assert.equal(user.role, 'READER');
+  assert.equal(user.studentCode, studentCode);
+  assert.equal(user.authProvider, 'GOOGLE');
+  assert.equal(user.status, 'ACTIVE');
+  assert.equal(user.fullName, profile.name);
+  assert.ok(new Date(user.cardExpiryDate) > new Date());
+  assert.equal(concurrent.body.data.user._id, user._id);
+  assert.equal(await models.User.countDocuments({ studentCode }), 1);
+  assert.equal(user.facultyCode, '18');
+  assert.equal(user.department, 'Khoa Công nghệ Thông tin');
+  assert.equal(user.programCode, undefined);
+  assert.equal(user.qrSecretSeed, undefined);
+  assert.equal(user.passwordHash, undefined);
+  const key = require('../seeds/samples/vi/textbooks.json')[0].key;
+  const doc = await DigitalDocument.findOne({ fileStorageKey: key });
+  const auth = 'Bearer ' + token;
+  const qr = () => request(app).get('/api/v1/auth/qr-token').set('Authorization', auth);
+  const result = (await qr().expect(200)).body.data;
+  assert.ok(new Date(result.expiresAt) > new Date());
+  const preview = await demoRequest('librarian', 'post', '/loans/preview-student-qr')
+    .send({ studentQrToken: result.token }).expect(200);
+  assert.equal(preview.body.data.user.studentCode, studentCode);
+  assert.equal(preview.body.data.eligibility.eligible, true);
+  await request(app).get('/api/v1/digital-docs/' + doc.id + '/pages/7').set('Authorization', auth).expect(200);
+  const ai = await request(app).post('/api/v1/ai-reader/' + doc.id + '/ask')
+    .set('Authorization', auth).send({ question: 'Tóm tắt trang PDF 7' }).expect(200);
+  assert.ok(ai.body.data.isAnsweredInBook);
+  await demoRequest('sv1', 'get', '/auth/memberships').expect(403);
+  const table = (await demoRequest('admin','get','/auth/memberships').expect(200)).body.data;
+  assert.equal(table.defaultFacultyByMajor['110'], '18');
+  await demoRequest('admin', 'post', '/auth/memberships').send({ studentCode }).expect(404);
+  const assign = (fields, role='admin') => demoRequest(role,'patch','/auth/memberships').send({
+    studentCode, facultyCode:'18', programCode:'23110', ...fields,
+  });
+  await assign({}, 'sv1').expect(403);
+  await assign({ programCode:'23110FIE' }).expect(400);
+  await assign({}).expect(200);
+  const returning = (await signIn().expect(200)).body.data.user;
+  assert.equal(returning.facultyCode, '18');
+  assert.equal(returning.cardExpiryDate, user.cardExpiryDate);
+  assert.equal(user.googleSub, undefined);
+  assert.equal((await signIn().expect(200)).body.data.user._id, user._id);
+  await signIn({ sub: 'other-identity' }).expect(409);
+  await models.User.updateOne({ studentCode }, { status: 'SUSPENDED' });
+  await qr().expect(403);
+  await signIn().expect(403);
+  await models.User.updateOne({ studentCode }, { status: 'ACTIVE', cardExpiryDate: new Date(1) });
+  await qr().expect(401);
+  assert.equal((await signIn()).body.errorCode, 'CARD_EXPIRED');
+
+  const otherCode = '23110159';
+  const identity = { sub: 'second-account-22', email: otherCode + '@student.hcmute.edu.vn' };
+  await signIn(identity).expect(200);
+  await User.updateOne({ studentCode: otherCode }, { $unset: { facultyCode: 1 }, $set: { department: '' } });
+  const repaired = (await signIn(identity).expect(200)).body.data.user;
+  assert.equal(repaired.facultyCode, '18');
+  assert.equal(repaired.department, 'Khoa Công nghệ Thông tin');
+  await assign({ studentCode: otherCode, facultyCode: '09', programCode: '23110FIE' }).expect(200);
+  const other = (await signIn(identity).expect(200)).body.data;
+  assert.equal(other.user.facultyCode, '09');
+  assert.equal(other.user.department, 'Khoa Đào tạo Quốc tế');
+  assert.equal(other.user.programCode, '23110FIE');
+  assert.equal((await signIn(identity).expect(200)).body.data.user._id, other.user._id);
+  const { enforceDocumentAccess } = require('../src/modules/m3-digital/m3.service');
+  assert.doesNotThrow(() => enforceDocumentAccess({ allowedDepartments: ['09'] }, other.user));
+  assert.throws(() => enforceDocumentAccess({ allowedDepartments: ['09'] }, null), {errorCode:'DOC_DEPT_FORBIDDEN'});
+  assert.throws(() => enforceDocumentAccess({ allowedDepartments: ['18'] }, other.user), {errorCode:'DOC_DEPT_FORBIDDEN'});
+  await request(app).patch('/api/v1/auth/me').set('Authorization', 'Bearer ' + other.token)
+    .send({fullName: 'Sinh viên', department:'Khoa Công nghệ Thông tin'}).expect(403);
+  for (const status of ['SUSPENDED','ACTIVE']) {
+    await demoRequest('admin','patch','/admin/users/' + other.user._id + '/status').send({ status }).expect(200);
+  }
+  await request(app).get('/api/v1/auth/me').set('Authorization', 'Bearer ' + other.token).expect(401);
+  await signIn(identity).expect(200);
+
+  const unique = (await signIn({ email:'23133001@student.hcmute.edu.vn', sub:'k23-data' }).expect(200)).body.data.user;
+  assert.equal(unique.facultyCode, '18');
+  const unknown = (await signIn({ email:'24133001@student.hcmute.edu.vn', sub:'other-cohort' }).expect(200)).body.data.user;
+  assert.equal(unknown.facultyCode, undefined);
+  await signIn({ email:'23133001@student.hcmute.edu.vn', sub:'other-cohort' }).expect(409);
+  await User.create({ studentCode:'23110160',email:'23110160@student.hcmute.edu.vn',fullName:'Nhân viên',
+    role:'LIBRARIAN', passwordHash:ctx.users.sv1.passwordHash,qrSecretSeed:crypto.randomUUID() });
+  await signIn({email:'23110160@student.hcmute.edu.vn', sub:'staff-sub'}).expect(409);
+  const legacy = await User.create({ studentCode:'23110161',email:'23110161@student.hcmute.edu.vn',fullName:'Bạn đọc cũ',
+    role:'READER', department:'Tự khai', unpaidFineTotal:12345, passwordHash:ctx.users.sv1.passwordHash,
+    qrSecretSeed:crypto.randomUUID() });
+  const linked = (await signIn({email:legacy.email,sub:'linked-reader'}).expect(200)).body.data.user;
+  assert.equal(linked._id,legacy.id);
+  assert.equal(linked.unpaidFineTotal,12345);
+  assert.equal(linked.department,'Khoa Công nghệ Thông tin');
+  assert.equal((await User.findById(legacy._id).select('+passwordHash')).passwordHash,undefined);
+});
+
+test('[AI22] Preserve editions and distinguish course code from course name', async () => {
+  const analyze = async syllabusText => (await demoRequest('sv1','post','/syllabus/analyze').send({ syllabusText }).expect(201)).body.data;
+  const course = await analyze(fs.readFileSync(path.join(__dirname,'../seeds/samples/syllabus_it301_operating_systems.txt'),'utf8'));
+  assert.equal(course.courseName, 'Hệ điều hành & Kiến trúc Máy tính');
+  assert.equal(course.courseCode, 'IT301');
+  for (const sep of [' ', '\n']) {
+    const report = await analyze('Tên môn học: Hệ điều hành\nTài liệu tham khảo:\nGiáo trình Hệ điều hành' + sep + 'ISBN: 9780262046305');
+    assert.ok(report.extractedReferences.some(r => r.isbn === '9780262046305' && !r.matchedInLibrary), JSON.stringify(report.extractedReferences));
+  }
+});
+
+test('[AI22] Page-specific answers, unavailable pages, local facts and separate subjects', async () => {
+  const rag = require('../src/modules/m4-rag-ai/rag.service');
+  const specs = require('../seeds/samples/vi/textbooks.json');
+  const ids = await Promise.all(specs.map(async spec => String((await DigitalDocument.findOne({ fileStorageKey: spec.key }))._id)));
+  const reader = { user: ctx.users.sv1, userId: ctx.users.sv1._id, docId: ids[0] };
+  const documents = require('../src/modules/m3-digital/m3.service');
+  assert.equal((await documents.getReadingProgress(ids[0], reader.userId)).lastReadPage, 1);
+  const ask = (question, options) => rag.askDocumentQuestion({ ...reader, question, ...options });
+  for (const [q,page] of [['Tóm tắt trang 8',8],['Tóm tắt trang in 1',7],['Tóm tắt trang PDF 10',10]]) {
+    const answer = await ask(q);
+    assert.ok(answer.isAnsweredInBook && answer.citations.length && answer.citations.every(c => c.pdfPageNumber === page), answer.answerMarkdown);
+  }
+  for (const [q,opts] of [['Tóm tắt trang 99'], ['Tóm tắt trang -1'], ['Tóm tắt trang 7-10'],
+    ['Tóm tắt trang 8',{chapterIndex:2}], ['Mua CPU ở đâu?'], ['Tóm tắt giá CPU bao nhiêu tiền ở trang 8']]) {
+    const response = await ask(q,opts);
+    assert.ok(!response.isAnsweredInBook && !response.citations.length, response.answerMarkdown);
+  }
+  for (const [topic, other] of [['Two-Phase Locking',1],['So sánh quản lý tiến trình, bộ nhớ và đồng bộ hóa',2]]) {
+    const result = await rag.compareDocuments({ user: reader.user, documentIds:[ids[0],ids[other]], topic });
+    assert.equal(result.hasSufficientEvidence, false, topic);
+  }
+  const cards = (await rag.generateFlashcards({ ...reader, count: 6, chapterIndex:2 })).cards;
+  const quiz = await rag.generateQuiz({ ...reader, count: 5 });
+  const rrf = await ask('Hằng số k trong RRF là bao nhiêu?', {docId:ids[3]});
+  const coffman = await ask('4 điều kiện Coffman là gì?');
+  assert.ok(cards.length >= 4);
+  assert.ok(new Set(quiz.questions.map(q => q.sourcePdfPage)).size >= 3);
+  assert.match(coffman.answerMarkdown,/Circular Wait/i);
+  assert.match(rrf.answerMarkdown,/\b60\b/);
+});
+
+test('[Reader22] Expiry blocks further reading, bookmarks, new shelf entries and reviews', async () => {
+  const key = require('../seeds/samples/vi/textbooks.json')[0].key;
+  const doc = await DigitalDocument.findOne({ fileStorageKey: key });
+  const target = { itemType: 'DOCUMENT', targetId: String(doc._id) };
+  const engagement = require('../src/modules/m5-syllabus/engagement.service');
+  const progress = '/digital-docs/' + doc._id + '/progress';
+  await demoRequest('sv1','get',progress).expect(200);
+  await DigitalDocument.updateOne({ _id: doc._id }, { availableUntil: new Date(1) });
+  try {
+    await demoRequest('sv1','get',progress).expect(403);
+    await assert.rejects(require('../src/modules/m3-digital/m3.service').upsertReadingProgress(
+      doc._id, ctx.users.sv1._id, { lastReadPage: 2 }), { statusCode: 403 });
+    await assert.rejects(engagement.addToShelf(ctx.users.sv1._id, target), { statusCode: 403 });
+    await assert.rejects(engagement.upsertReview(ctx.users.sv1._id, { ...target, rating: 5 }), { statusCode: 403 });
+  } finally {
+    await DigitalDocument.updateOne({ _id: doc._id }, { availableUntil: doc.availableUntil || null });
+  }
+});
+
+test('[Desk22] Exclude late estimates and lock borrow type until returned', async () => {
+  const books = require('../src/modules/m1-loans/m1.books.service');
+  const availability = require('../src/shared/services/availability.service');
+  const { copy, loan } = await createReviewLoan('LATE22', -2);
+  const book = await BookTitle.create({ title: 'Kho thử dự báo', isbn: '9780306406140',
+    category: 'Kỹ thuật', authors: ['Nhóm thử'], defaultShelfLocation: ctx.books.net.defaultShelfLocation });
+  await BookCopy.updateOne({ _id:copy._id }, { bookTitleId:book._id });
+  await LoanItem.updateOne({ _id:loan._id }, { bookTitleId:book._id });
+  await assert.rejects(books.updateBookCopy(copy.id,{borrowType:'REFERENCE_ONLY'}), {errorCode:'COPY_CURRENTLY_BORROWED'});
+  const check = async expected => {
+    const detail = await books.getBookDetail(book.id);
+    const [summary] = await availability.getBookAvailabilitySummary([book.id]);
+    assert.deepEqual(summary.earliestReturnDate, expected);
+    assert.deepEqual(detail.earliestReturnDate, expected);
+  };
+  await check(null);
+  const future = await createReviewLoan('FUTURE22', 3);
+  await BookCopy.updateOne({ _id:future.copy._id }, { bookTitleId:book._id });
+  await LoanItem.updateOne({ _id:future.loan._id }, { bookTitleId:book._id });
+  await check(future.loan.dueDate);
+});
+
+test('[Desk22] Full-history chart, inventory counts and debts beyond 200 entries', async () => {
+  const { user, loan } = await createReviewLoan('BIG22', 1);
+  const { getAnalyticsDashboard } = require('../src/modules/m5-syllabus/admin.service');
+  const { getAllFines } = require('../src/modules/m1-loans/m1.loans.service');
+  await BookTitle.collection.insertMany(Array.from({ length: 51 }, (_,i) => ({
+    title: 'Stock 22 ' + i, isbn: 'STOCK22-' + i, availableCopies: 0,
+  })));
+  const before = new Date();
+  before.setDate(before.getDate() - 400);
+  await LoanTicket.updateOne({ _id: loan.ticketId }, { borrowedAt: before });
+  await LoanTicket.create({ ticketCode: 'LT-BIG22-TODAY', borrowerId: user._id,
+    issuedByLibrarianId: ctx.users.librarian._id, totalItems: 3 });
+  await FineLedger.collection.insertMany(Array.from({ length:201 }, (_,i) => ({
+    userId: user._id, loanItemId:new mongoose.Types.ObjectId(), amount:1000,
+    reason:'DAMAGED', status:'UNPAID', createdAt:new Date(Date.now()-1000*i),
+  })));
+  assert.equal((await getAllFines({ search:user.studentCode })).length, 201);
+  const all = await getAnalyticsDashboard({ days: 'all' });
+  assert.equal(all.kpis.outOfStockTitlesCount, await BookTitle.countDocuments({availableCopies:0}));
+  assert.ok(all.loanCirculationTrend.length >= 401);
+  assert.ok(all.loanCirculationTrend.at(-1).borrowed >= 3);
+  assert.equal(all.fineSummary.debtors.find(row => row.userId === user.id)?.totalAmount,201000);
 });

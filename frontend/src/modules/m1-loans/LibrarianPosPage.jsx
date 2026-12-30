@@ -34,6 +34,16 @@ import QrScannerModal from '../../shared/components/QrScannerModal';
 
 const { Title, Text } = Typography;
 
+function CardCountdown({expiresAt}) {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 500);
+    return () => clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.ceil((Date.parse(expiresAt) - now) / 1000));
+  return <Tag color={seconds <= 10 ? 'orange' : 'green'}>QR còn {seconds} giây</Tag>;
+}
+
 const COPY_STATUS_LABELS = {
   AVAILABLE: 'Sẵn sàng',
   RESERVED: 'Đang xử lý',
@@ -169,11 +179,23 @@ export default function LibrarianPosPage() {
       clearBasket();
       setStudentPreview(null);
       setStudentQrToken('');
-      message.error(err.message || 'Mã QR sinh viên không hợp lệ hoặc đã hết hạn');
+      message.error(err.message || 'Mã QR bạn đọc không hợp lệ hoặc đã hết hạn');
     } finally {
       if (requestId === previewRequest.current) setPreviewLoading(false);
     }
   };
+
+  useEffect(() => {
+    if (!studentPreview?.expiresAt || !studentQrToken) return;
+    const timer = setTimeout(() => {
+      if (activeCard.current?.token !== studentQrToken) return;
+      activeCard.current = { readerId: activeCard.current.readerId };
+      setStudentQrToken('');
+      setStudentPreview(null);
+      message.warning('QR hết hạn. Quét lại thẻ để tiếp tục.');
+    }, Math.max(0, Date.parse(studentPreview.expiresAt) - Date.now()));
+    return () => clearTimeout(timer);
+  }, [studentPreview, studentQrToken]);
 
   const eligibility = studentPreview?.eligibility;
   const basketLocked = previewLoading || checkoutLoading || !studentQrToken;
@@ -265,6 +287,7 @@ export default function LibrarianPosPage() {
       resetReturn('');
       setLastReturnResult(res?.data || null);
       message.success('Trả sách thành công!');
+      if (studentQrToken) await handleStudentQrScanned(studentQrToken, true);
       await loadPosLists();
     } catch (err) {
       if (err.errorCode === 'LOAN_TIME_CONFLICT') {
@@ -296,10 +319,11 @@ export default function LibrarianPosPage() {
     }
   };
 
-  const handleRevertUnpaid = async (fineId) => {
+  const handleRevertUnpaid = async ({ _id: fineId, paymentRevision = 0 }) => {
     setFineLoadingId(fineId);
     try {
       await axiosClient.post(`/fines/${fineId}/revert-unpaid`, {
+        expectedRevision: paymentRevision,
         notes: 'Hoàn tác về chưa thu tiền tại quầy',
       });
       message.success('Đã chuyển về chưa thu tiền');
@@ -308,6 +332,7 @@ export default function LibrarianPosPage() {
         await handleStudentQrScanned(studentQrToken, true);
       }
     } catch (err) {
+      if (err.statusCode === 409) await loadPosLists();
       message.error(err.message || 'Không thể chuyển về chưa thu tiền');
     } finally {
       setFineLoadingId('');
@@ -404,7 +429,7 @@ export default function LibrarianPosPage() {
           <div className="lg:col-span-6 space-y-4">
             <Card
               size="small"
-              title="Bước 1: Quét thẻ sinh viên (QR 60s)"
+              title="Bước 1: Quét thẻ bạn đọc (QR 60s)"
               extra={
                 <Button
                   type="primary"
@@ -413,7 +438,7 @@ export default function LibrarianPosPage() {
                   disabled={checkoutLoading}
                   onClick={() => setStudentScannerOpen(true)}
                 >
-                  Quét QR Sinh viên
+                  Quét QR Bạn đọc
                 </Button>
               }
             >
@@ -421,8 +446,8 @@ export default function LibrarianPosPage() {
                 <Alert
                   type="info"
                   showIcon
-                  message="Chưa quét thẻ sinh viên"
-                  description="Nhấn “Quét QR Sinh viên” để xác thực bạn đọc trước khi lập phiếu mượn."
+                  message="Chưa quét thẻ bạn đọc"
+                  description="Nhấn “Quét QR Bạn đọc” để xác thực bạn đọc trước khi lập phiếu mượn."
                 />
               ) : (
                 <div className="space-y-3">
@@ -432,6 +457,7 @@ export default function LibrarianPosPage() {
                     </Descriptions.Item>
                     <Descriptions.Item label="Mã SV/CB">
                       <Tag color="geekblue">{studentPreview.user.studentCode}</Tag>
+                      <CardCountdown expiresAt={studentPreview.expiresAt} />
                     </Descriptions.Item>
                     <Descriptions.Item label="Vai trò">
                       <Tag color="purple">
@@ -855,7 +881,7 @@ export default function LibrarianPosPage() {
             scroll={{ x: 760 }}
             columns={[
               {
-                title: 'Sinh viên',
+                title: 'Bạn đọc',
                 key: 'user',
                 render: (_, r) => (
                   <span>
@@ -951,7 +977,7 @@ export default function LibrarianPosPage() {
                     <Button
                       size="small"
                       loading={fineLoadingId === r._id}
-                      onClick={() => handleRevertUnpaid(r._id)}
+                      onClick={() => handleRevertUnpaid(r)}
                     >
                       Chưa thu tiền
                     </Button>
@@ -1099,7 +1125,7 @@ export default function LibrarianPosPage() {
         open={studentScannerOpen}
         onClose={() => setStudentScannerOpen(false)}
         onScanSuccess={(token) => handleStudentQrScanned(token)}
-        title="Quét Thẻ QR Động Sinh viên (60s)"
+        title="Quét Thẻ QR Động Bạn đọc (60s)"
         mode="student"
       />
 
