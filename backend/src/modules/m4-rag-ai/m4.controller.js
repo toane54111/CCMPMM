@@ -1,7 +1,7 @@
 const { DigitalDocument, DocumentChunk } = require('../../models');
 const { AppError, sendSuccess } = require('../../shared/utils/apiResponse');
 const { triggerDocumentIngestion } = require('./ingestion.service');
-const { enforceDocumentAccess } = require('../m3-digital/m3.service');
+const { enforceDocumentAccess, enforceReadingAccess } = require('../m3-digital/m3.service');
 const ragService = require('./rag.service');
 
 async function reindexDocument(req, res) {
@@ -22,13 +22,13 @@ async function getIngestionStatus(req, res) {
   const { docId } = req.params;
   const doc = await DigitalDocument.findById(docId)
     .select(
-      'title pageCount chapters ingestionStatus ingestionError qualityDiagnostics indexMetadata updatedAt accessLevel isRevoked revokedReason availableFrom availableUntil allowedRoles allowedDepartments uploadedById isPrivate'
+      'title pageCount chapters ingestionStatus ingestionError qualityDiagnostics indexMetadata updatedAt accessLevel isRevoked revokedReason availableFrom availableUntil allowedRoles allowedDepartments uploadedById isPrivate loanDurationDays isArchived isLatestVersion'
     )
     .lean();
   if (!doc) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOCUMENT_NOT_FOUND');
   }
-  enforceDocumentAccess(doc, req.user || null);
+  await enforceReadingAccess(doc, req.user || null);
   const chunksCount = await DocumentChunk.countDocuments({ documentId: doc._id });
 
   return sendSuccess(res, {

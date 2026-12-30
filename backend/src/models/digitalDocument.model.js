@@ -116,6 +116,9 @@ const digitalDocumentSchema = new mongoose.Schema(
       default: 'STREAM_ONLY',
       index: true,
     },
+    // Null inherits the library duration. Personal uploads are exempt.
+    loanDurationDays: { type: Number, min: 1, max: 365, default: null },
+    maxConcurrentLoans: { type: Number, min: 1, default: null },
     previewPageLimit: {
       type: Number,
       default: 10,

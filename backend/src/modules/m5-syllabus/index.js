@@ -70,6 +70,7 @@ const uploadTicketImage = multer({
 });
 
 const router = express.Router();
+const { throttleAi } = require('../../shared/middlewares/aiThrottle');
 
 // ==========================================
 // M5 - AI Syllabus Matcher Endpoints
@@ -78,6 +79,7 @@ router.post(
   '/syllabus/analyze',
   authenticate,
   authorize('READER'),
+  throttleAi,
   upload.single('file'),
   asyncHandler(async (req, res) => {
     const result = await syllabusService.analyzeAndMatchSyllabus({

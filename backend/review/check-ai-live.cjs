@@ -4,7 +4,7 @@ const assert = require('node:assert/strict');
 const { test } = require('node:test');
 const provider = require('../src/shared/services/aiProvider.service');
 const reader = require('../src/modules/m4-rag-ai/rag.service');
-const { DigitalDocument, DocumentChunk, AiChapterCache, AiReadingSession } = require('../src/models');
+const { DigitalDocument, DigitalLoan, DocumentChunk, AiChapterCache, AiReadingSession } = require('../src/models');
 
 test('Gemini integration on synthetic library text', { timeout: 150000 }, async (t) => {
   assert.ok(provider.isGeminiConfigured(), 'Set GEMINI_API_KEY to run this optional test.');
@@ -22,6 +22,9 @@ test('Gemini integration on synthetic library text', { timeout: 150000 }, async 
   assert.ok(embedding.vector.length > 0);
   const chunk = { ...chapter, _id: 'sample-page', content, embedding: embedding.vector };
   const opts = { docId: doc._id, user: { _id: 'reader', role: 'READER' } };
+  const loan = { borrowedAt: new Date(), expiresAt: new Date(Date.now() + 86400000) };
+  t.mock.method(DigitalLoan, 'findOne', filter => ({ lean: async () =>
+    filter.userId === opts.user._id && filter.documentId === doc._id && filter.status === 'ACTIVE' ? loan : null }));
   t.mock.method(DigitalDocument,'findById', () => ({ select: () => ({ lean: async () => doc }) }));
   t.mock.method(DocumentChunk,'find', () => ({ sort: () => ({ lean: async () => [chunk] }) }));
   t.mock.method(AiChapterCache,'findOneAndUpdate', (_, update) => ({ lean: async () => update.$set }));

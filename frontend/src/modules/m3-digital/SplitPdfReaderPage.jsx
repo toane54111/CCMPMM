@@ -1,5 +1,6 @@
 import { clearPageCache } from './pageCache';
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { BorrowButton, LoanLabel, RenewButton, ReturnButton } from './DigitalLoanControls';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   Alert,
@@ -120,6 +121,11 @@ export default function SplitPdfReaderPage() {
   const numPagesRef = useRef(0);
   const lastSavedPageRef = useRef(1);
   const currentPageRef = useRef(1);
+  const restorePage = useRef(null);
+  const canSaveProgress = useRef(false);
+  const isGuest = !token || !user;
+  const previewActive = isGuest || Boolean(doc?.accessSummary?.isPreviewOnly);
+  const totalDisplayPages = numPages || 1;
 
   useEffect(() => {
     numPagesRef.current = numPages;
@@ -140,32 +146,46 @@ export default function SplitPdfReaderPage() {
 
   const pageParam = searchParams.get('page');
 
+  const fetchSequence = useRef(0);
   const fetchDocAndProgress = useCallback(async () => {
+    const seq = ++fetchSequence.current;
+    canSaveProgress.current = false;
+    setSaveState('idle');
     setLoadingDoc(true);
     setDocError('');
     setNumPages(0);
     setProgressLoaded(false);
     try {
-      const [docData, progressData, versionsData] = await Promise.all([
-        getDigitalDoc(id),
-        token ? getReadingProgress(id).catch(() => null) : Promise.resolve(null),
+      const docData = await getDigitalDoc(id);
+      if (seq !== fetchSequence.current) return;
+      const preview = isGuest || Boolean(docData.accessSummary?.isPreviewOnly);
+      if (preview) {
+        clearPageCache();
+        clearSelectedSnippet();
+        clearHighlightQuote();
+      }
+      setSelectionPopup(null);
+      const [progressData, versionsData] = await Promise.all([
+        preview ? Promise.resolve(null) : getReadingProgress(id),
         getDocumentVersions(id).catch(() => []),
       ]);
+      if (seq !== fetchSequence.current) return;
       setDoc(docData);
       setVersions(Array.isArray(versionsData) ? versionsData : []);
-      setNumPages(Number(docData?.pageCount) || 0);
+      const limit = Math.max(1, Number(docData.accessSummary?.effectivePageLimit) || (preview ? 1 : docData.pageCount));
+      setNumPages(limit);
 
       const parsedQueryPage = pageParam !== null ? Number(pageParam) : NaN;
       const validQueryPage =
         Number.isInteger(parsedQueryPage) && parsedQueryPage >= 1 ? parsedQueryPage : null;
       const progressPage = progressData ? Math.max(1, Number(progressData.lastReadPage) || 1) : 1;
       const rawStartPage = validQueryPage || progressPage;
-      const maxPageCount = Math.max(1, Number(docData?.pageCount) || 1);
-      const startPage = token ? Math.min(Math.max(1, rawStartPage), maxPageCount) : 1;
-
+      const startPage = Math.min(rawStartPage, limit);
+      restorePage.current = startPage;
+      canSaveProgress.current = !preview;
       setCurrentPage(startPage);
       currentPageRef.current = startPage;
-      lastSavedPageRef.current = startPage;
+      lastSavedPageRef.current = progressPage;
 
       if (progressData) {
         setBookmarks(Array.isArray(progressData.bookmarks) ? progressData.bookmarks : []);
@@ -174,16 +194,17 @@ export default function SplitPdfReaderPage() {
         setBookmarks([]);
         setHighlights([]);
       }
-      setProgressLoaded(true);
+      setProgressLoaded(!preview);
     } catch (err) {
-      setDocError(err.message || 'Không thể tải thông tin tài liệu PDF');
+      if (seq === fetchSequence.current) setDocError(err.message || 'Không thể tải thông tin tài liệu PDF');
     } finally {
-      setLoadingDoc(false);
+      if (seq === fetchSequence.current) setLoadingDoc(false);
     }
-  }, [id, token, pageParam]);
+  }, [id, token, pageParam, isGuest, clearSelectedSnippet, clearHighlightQuote]);
 
   useEffect(() => {
     fetchDocAndProgress();
+    return () => { fetchSequence.current++; };
   }, [fetchDocAndProgress]);
 
   // Join doc socket room for live ingestion/chapter updates
@@ -196,7 +217,8 @@ export default function SplitPdfReaderPage() {
       if (String(payload?.documentId) !== String(id)) return;
       try {
         const refreshed = await getDigitalDoc(id);
-        setDoc(refreshed);
+        if (refreshed.loanSummary?.locked !== doc?.loanSummary?.locked) fetchDocAndProgress();
+        else setDoc(refreshed);
       } catch (err) {
         // ignore
       }
@@ -206,10 +228,10 @@ export default function SplitPdfReaderPage() {
     return () => {
       socket.off('doc:ingestion_updated', handleIngestionUpdate);
     };
-  }, [id, socket, joinDoc]);
+  }, [id, socket, joinDoc, doc?.loanSummary?.locked, fetchDocAndProgress]);
 
   // Observe PDF viewport width so default zoom fits cleanly inside the reader pane
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = pdfScrollRef.current;
     if (!el) return undefined;
     const updateWidth = () => {
@@ -221,7 +243,7 @@ export default function SplitPdfReaderPage() {
     const ro = new ResizeObserver(updateWidth);
     ro.observe(el);
     return () => ro.disconnect();
-  }, [loadingDoc, tocOpen]);
+  }, [loadingDoc, tocOpen, doc?.loanSummary?.locked]);
 
   const registerSlotRef = useCallback((pageNum, el) => {
     if (el) {
@@ -231,37 +253,44 @@ export default function SplitPdfReaderPage() {
     }
   }, []);
 
+  const alignSlot = useCallback((page, behavior = 'auto') => {
+    const container = pdfScrollRef.current;
+    const slot = pageSlotRefs.current.get(page);
+    if (!container || !slot) return;
+    const top = container.scrollTop + slot.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    container.scrollTo({ top: Math.max(0, top - 16), behavior });
+  }, []);
+
+  const releasePage = useCallback(() => {
+    restorePage.current = null;
+    programmaticScrollUntilRef.current = 0;
+  }, []);
+
   const scrollToPageSlot = useCallback((targetPage, behavior = 'smooth') => {
+    releasePage();
     if (scrollMode === 'single') {
-      if (pdfScrollRef.current) {
-        pdfScrollRef.current.scrollTo({ top: 0, behavior });
-      }
+      pdfScrollRef.current?.scrollTo({ top: 0, behavior });
       return;
     }
-    programmaticScrollUntilRef.current = Date.now() + 800;
-    requestAnimationFrame(() => {
-      const slotEl = pageSlotRefs.current.get(Number(targetPage));
-      if (slotEl) {
-        slotEl.scrollIntoView({ behavior, block: 'start' });
-      } else {
-        requestAnimationFrame(() => {
-          const retryEl = pageSlotRefs.current.get(Number(targetPage));
-          if (retryEl) {
-            retryEl.scrollIntoView({ behavior, block: 'start' });
-          }
-        });
-      }
-    });
-  }, [scrollMode]);
+    programmaticScrollUntilRef.current = performance.now() + 800;
+    requestAnimationFrame(() => alignSlot(Number(targetPage), behavior));
+  }, [scrollMode, alignSlot, releasePage]);
 
-  // Restore saved/query page position once the first page images start rendering
-  useEffect(() => {
-    if (loadingDoc || !doc || !numPages) return undefined;
-    const target = Math.min(Math.max(1, Number(currentPageRef.current) || 1), numPages);
-    if (target <= 1 || scrollMode === 'single') return undefined;
-    const timer = setTimeout(() => scrollToPageSlot(target, 'auto'), 200);
-    return () => clearTimeout(timer);
-  }, [loadingDoc, doc, numPages, scrollMode, scrollToPageSlot]);
+  // Keep the saved page pinned through initial sizing and delayed image decoding.
+  // Only scroll this reader, and give control back on the first user interaction.
+  useLayoutEffect(() => {
+    const box = pageBoxRef.current;
+    const container = pdfScrollRef.current;
+    if (loadingDoc || !box || !container || !numPages || scrollMode === 'single') return;
+    const align = () => {
+      if (restorePage.current !== null) alignSlot(restorePage.current);
+    };
+    align();
+    const observer = new ResizeObserver(align);
+    observer.observe(box);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [loadingDoc, numPages, scrollMode, alignSlot]);
 
   // Register PdfReaderBridge jump handler for M4 citations & quiz links
   useEffect(() => {
@@ -276,27 +305,30 @@ export default function SplitPdfReaderPage() {
 
   // Debounced auto-save lastReadPage every 6 seconds
   useEffect(() => {
-    if (!progressLoaded || !token || !id) return undefined;
+    if (!progressLoaded || !token || !id || doc?.loanSummary?.locked) return undefined;
     if (currentPage === lastSavedPageRef.current) return undefined;
+    const seq = fetchSequence.current;
+    setSaveState('idle');
 
     const timer = setTimeout(async () => {
       setSaveState('saving');
       try {
         await saveReadingProgress(id, { lastReadPage: currentPage });
+        if (!canSaveProgress.current || seq !== fetchSequence.current) return;
         lastSavedPageRef.current = currentPage;
-        setSaveState('saved');
+        if (currentPageRef.current === currentPage) setSaveState('saved');
       } catch (err) {
         setSaveState('idle');
       }
     }, 6000);
 
     return () => clearTimeout(timer);
-  }, [currentPage, progressLoaded, token, id]);
+  }, [currentPage, progressLoaded, token, id, doc?.loanSummary?.locked]);
 
   // Flush unsaved lastReadPage when leaving page
   useEffect(() => {
     return () => {
-      if (token && id && currentPageRef.current !== lastSavedPageRef.current) {
+      if (canSaveProgress.current && token && id && currentPageRef.current !== lastSavedPageRef.current) {
         saveReadingProgress(id, { lastReadPage: currentPageRef.current }).catch(() => {});
       }
     };
@@ -336,19 +368,23 @@ export default function SplitPdfReaderPage() {
 
   const goToPage = useCallback(
     (targetPage) => {
-      const maxP = token ? numPages || doc?.pageCount || 1 : 1;
+      const maxP = numPages || 1;
+      if (previewActive && targetPage > maxP) {
+        message.info(isGuest ? 'Đăng nhập và mượn để đọc phần này.' : 'Mượn tài liệu để đọc phần này.');
+        return;
+      }
       const clamped = Math.max(1, Math.min(Number(targetPage) || 1, maxP));
       setCurrentPage(clamped);
       setSelectionPopup(null);
       scrollToPageSlot(clamped, 'smooth');
     },
-    [numPages, doc?.pageCount, token, scrollToPageSlot]
+    [numPages, previewActive, isGuest, scrollToPageSlot]
   );
 
   // Sync currentPage smoothly as user scrolls in continuous mode
   const handleContainerScroll = useCallback(() => {
     if (scrollMode !== 'continuous') return;
-    if (Date.now() < programmaticScrollUntilRef.current) return;
+    if (restorePage.current !== null || performance.now() < programmaticScrollUntilRef.current) return;
     const container = pdfScrollRef.current;
     if (!container) return;
 
@@ -441,9 +477,9 @@ export default function SplitPdfReaderPage() {
       !(node.firstChild === range.startContainer && range.startOffset === node.textContent.length) &&
       !(node.firstChild === range.endContainer && range.endOffset === 0));
     if (!words.length) return;
-    if (!token || words.length > 80) {
+    if (previewActive || words.length > 80) {
       selection.removeAllRanges();
-      message.info(token ? 'Hãy chọn tối đa 80 từ trên cùng một trang.' : 'Đăng nhập để hỏi AI về đoạn này.');
+      message.info(previewActive ? 'Mượn tài liệu để hỏi AI.' : 'Hãy chọn tối đa 80 từ trên cùng một trang.');
       return;
     }
     const first = words[0];
@@ -455,7 +491,7 @@ export default function SplitPdfReaderPage() {
       top: Math.max(6, Math.max(rect.top, pdfScrollRef.current.getBoundingClientRect().top + 44) - page.top - 40),
       left: Math.max(6, Math.min(rect.left - page.left, page.width - 148)),
     });
-  }, [token]);
+  }, [previewActive]);
 
   const handleExplainSelectionClick = () => {
     if (!selectionPopup) return;
@@ -507,31 +543,49 @@ export default function SplitPdfReaderPage() {
     }
   };
 
-  const isGuest = !token || !user;
-  const previewActive = isGuest;
-  const totalDisplayPages = isGuest ? 1 : numPages || doc?.pageCount || 1;
   const blockAccess = useCallback(() => {
+    canSaveProgress.current = false;
     clearPageCache();
     setDocError('Quyền truy cập đã thay đổi hoặc hết hạn. Vui lòng mở lại từ kho tài liệu.');
     setProgressLoaded(false);
     setSelectionPopup(null);
   }, []);
   useEffect(() => {
-    if (docError || !doc || ['LIBRARIAN', 'ADMIN'].includes(user?.role)) return;
+    if (loadingDoc || docError || !doc || ['LIBRARIAN', 'ADMIN'].includes(user?.role)) return;
     let active = true;
     const check = async () => {
       if (document.hidden) return;
-      try { await getDigitalDoc(id); }
+      try {
+        const fresh = await getDigitalDoc(id);
+        if (!active) return;
+        const current = doc.loanSummary;
+        const next = fresh.loanSummary;
+        if (current?.locked !== next?.locked || current?.mine?._id !== next?.mine?._id ||
+            fresh.accessSummary?.effectivePageLimit !== doc.accessSummary?.effectivePageLimit) {
+          fetchDocAndProgress();
+        } else {
+          setDoc(fresh);
+        }
+      }
       catch (err) { if (active && [401, 403, 404].includes(err.statusCode)) blockAccess(); }
     };
-    const timer = setInterval(check, 60000);
-    const until = Math.min(...[doc.availableUntil, user?.authProvider === 'GOOGLE' && user.cardExpiryDate]
+    const changed = event => { if (String(event?.documentId) === String(id)) check(); };
+    socket?.on('doc:loans_changed', changed);
+    const timer = setInterval(check, doc.loanSummary ? 15000 : 60000);
+    const serverNow = Date.parse(doc.loanSummary?.serverNow) || Date.now();
+    const start = performance.now();
+    const until = Math.min(...[doc.availableUntil, doc.loanSummary?.mine?.expiresAt, user?.authProvider === 'GOOGLE' && user.cardExpiryDate]
       .filter(Boolean).map(value => Date.parse(value)).filter(Number.isFinite));
     let expiry;
     function schedule() {
       if (!Number.isFinite(until)) return;
-      const delay = until - Date.now();
-      if (delay <= 0) blockAccess();
+      const delay = until - serverNow - (performance.now() - start);
+      if (delay <= 0) {
+        if (doc.loanSummary?.mine && until === Date.parse(doc.loanSummary.mine.expiresAt)) {
+          clearPageCache();
+          fetchDocAndProgress();
+        } else blockAccess();
+      }
       else expiry = setTimeout(schedule, Math.min(delay, 2147483647));
     }
     schedule();
@@ -540,9 +594,10 @@ export default function SplitPdfReaderPage() {
       active = false;
       clearInterval(timer);
       clearTimeout(expiry);
+      socket?.off('doc:loans_changed', changed);
       document.removeEventListener('visibilitychange', check);
     };
-  }, [id, doc, docError, user?.role, user?.authProvider, user?.cardExpiryDate, blockAccess]);
+  }, [id, loadingDoc, doc, docError, user?.role, user?.authProvider, user?.cardExpiryDate, blockAccess, socket, fetchDocAndProgress]);
   const visiblePagesList = useMemo(() => {
     if (scrollMode === 'single') {
       return [Math.min(currentPage, totalDisplayPages)];
@@ -720,8 +775,8 @@ export default function SplitPdfReaderPage() {
                 }))}
               />
             )}
-            <Tag color={isGuest ? 'gold' : accessMeta.color} icon={isGuest ? <EyeOutlined /> : accessMeta.icon} className="m-0! shrink-0 hidden md:inline-flex">
-              {isGuest ? 'Xem trang đầu' : 'Đọc trực tuyến'}
+            <Tag color={previewActive ? 'gold' : accessMeta.color} icon={previewActive ? <EyeOutlined /> : accessMeta.icon} className="m-0! shrink-0 hidden md:inline-flex">
+              {previewActive ? 'Xem trước' : 'Đọc trực tuyến'}
             </Tag>
           </div>
 
@@ -781,24 +836,12 @@ export default function SplitPdfReaderPage() {
               </>
             )}
 
-            {isGuest && (
-              <Button
-                size="small"
-                type="primary"
-                icon={<LoginOutlined />}
-                onClick={() => navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })}
-              >
-                Đăng nhập để đọc toàn văn ({doc.pageCount || '?'} trang)
-              </Button>
-            )}
-
-
             {saveState === 'saving' && (
               <Tag color="blue" className="m-0!">
                 Đang lưu...
               </Tag>
             )}
-            {saveState === 'saved' && (
+            {saveState === 'saved' && lastSavedPageRef.current === currentPage && (
               <Tag color="green" className="m-0!">
                 Đã lưu tr. {currentPage}
               </Tag>
@@ -807,28 +850,50 @@ export default function SplitPdfReaderPage() {
         </div>
       </Card>
 
-      {/* Guest Cover-Only Notice Banner */}
-      {isGuest && (
-        <Alert
-          type="info"
-          showIcon
-          className="shrink-0 rounded-xl py-2!"
-          message={
-            <span className="text-xs">
-              Vui lòng đăng nhập để đọc toàn bộ {doc.pageCount || '?'} trang tài liệu và sử dụng Trợ lý AI.
-            </span>
-          }
-          action={
-            <Button
-              size="small"
-              type="primary"
-              icon={<LoginOutlined />}
-              onClick={() => navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })}
-            >
+      {doc.loanSummary?.mine && (
+        <div className="flex items-center justify-between gap-2 flex-wrap shrink-0">
+          <LoanLabel doc={doc} />
+          <Space>
+            <RenewButton docId={doc._id} loan={doc.loanSummary.mine} size="small"
+              onChange={async () => {
+                try {
+                  const fresh = await getDigitalDoc(id);
+                  if (fresh.loanSummary?.mine?._id === doc.loanSummary.mine._id) setDoc(fresh);
+                  else fetchDocAndProgress();
+                } catch {
+                  blockAccess();
+                }
+              }} />
+            <ReturnButton docId={doc._id} loanId={doc.loanSummary.mine._id} size="small" cooldown={doc.loanSummary.cooldownHours}
+              beforeReturn={async () => {
+                const page = currentPageRef.current;
+                if (canSaveProgress.current && page !== lastSavedPageRef.current) {
+                  await saveReadingProgress(doc._id, { lastReadPage: page });
+                  lastSavedPageRef.current = page;
+                }
+              }}
+              onChange={fetchDocAndProgress} />
+          </Space>
+        </div>
+      )}
+
+      {previewActive && (
+        <div className="flex flex-wrap items-center gap-2 shrink-0 rounded-xl bg-blue-50 dark:bg-slate-800 px-3 py-2">
+          <span className="text-sm mr-auto">
+            Xem trước {totalDisplayPages}/{doc.pageCount} trang · {isGuest ? 'Đăng nhập và mượn' : 'Mượn tài liệu'} để đọc toàn văn và hỏi AI.
+          </span>
+          {isGuest ? (
+            <Button type="primary" icon={<LoginOutlined />}
+              onClick={() => navigate('/login', { state: { from: { pathname: '/digital/' + id } } })}>
               Đăng nhập
             </Button>
-          }
-        />
+          ) : doc.loanSummary && (
+            <Space wrap>
+              <LoanLabel doc={doc} />
+              <BorrowButton doc={doc} onSuccess={fetchDocAndProgress} onRefresh={fetchDocAndProgress} />
+            </Space>
+          )}
+        </div>
       )}
 
       {/* Old Version Notice Banner */}
@@ -990,6 +1055,7 @@ export default function SplitPdfReaderPage() {
                   size="small"
                   type={isCurrentBookmarked ? 'primary' : 'default'}
                   icon={isCurrentBookmarked ? <PushpinFilled /> : <PushpinOutlined />}
+                  disabled={previewActive}
                   onClick={handleToggleBookmark}
                 >
                   Đánh dấu
@@ -1020,13 +1086,17 @@ export default function SplitPdfReaderPage() {
           <div className="flex flex-1 min-h-0 overflow-hidden">
             {tocOpen && (
               <div className="w-60 xl:w-64 border-r border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 p-2.5 overflow-y-auto shrink-0 hidden sm:block">
-                <Tabs size="small" items={tocTabs} />
+                <Tabs size="small" items={previewActive ? tocTabs.slice(0, 1) : tocTabs} />
               </div>
             )}
 
             <div
               ref={pdfScrollRef}
               onScroll={handleContainerScroll}
+              onWheel={releasePage}
+              onPointerDown={releasePage}
+              onTouchStart={releasePage}
+              onKeyDown={releasePage}
               className="flex-1 bg-slate-200/75 dark:bg-slate-950 overflow-auto p-4"
             >
               <div
@@ -1036,7 +1106,7 @@ export default function SplitPdfReaderPage() {
                 onDragStart={event => event.preventDefault()}
                 onContextMenu={event => {
                   event.preventDefault();
-                  message.info({ key: 'protected-reader', content: 'Bôi đen tối đa 80 từ để hỏi AI về nội dung trang này.' });
+                  message.info({ key: 'protected-reader', content: previewActive ? 'Mượn tài liệu để hỏi AI.' : 'Bôi đen tối đa 80 từ để hỏi AI về nội dung trang này.' });
                 }}
                 className="mx-auto w-fit flex flex-col gap-4"
               >
@@ -1049,7 +1119,7 @@ export default function SplitPdfReaderPage() {
 
                     return (
                       <PdfPageSlot
-                        key={pageNum}
+                        key={doc._id + ':' + pageNum}
                         docId={doc._id}
                         pageNumber={pageNum}
                         pageWidth={effectivePageWidth}
@@ -1083,28 +1153,6 @@ export default function SplitPdfReaderPage() {
                       />
                     );
                   })}
-                    {isGuest && (doc.pageCount || 1) > 1 && (
-                      <Card className="border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 rounded-xl text-center max-w-xl mx-auto shadow-xs">
-                        <div className="space-y-2.5 py-2">
-                          <LockOutlined className="text-2xl text-indigo-600 dark:text-indigo-400" />
-                          <div className="font-semibold text-sm text-slate-900 dark:text-slate-100">
-                            Đăng nhập để đọc tiếp nội dung ({doc.pageCount} trang)
-                          </div>
-                          <div className="text-xs text-slate-600 dark:text-slate-300">
-                            Vui lòng đăng nhập tài khoản bạn đọc để mở toàn bộ tài liệu và hỏi đáp với Trợ lý AI.
-                          </div>
-                          <Button
-                            type="primary"
-                            icon={<LoginOutlined />}
-                            onClick={() =>
-                              navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })
-                            }
-                          >
-                            Đăng nhập ngay
-                          </Button>
-                        </div>
-                      </Card>
-                    )}
                 </div>
               </div>
             </div>
@@ -1113,7 +1161,7 @@ export default function SplitPdfReaderPage() {
 
         {/* RIGHT 30%: M4 AI Assistant Panel */}
         <div className="w-full lg:w-[30%] min-w-[300px] h-full min-h-[460px] flex flex-col bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-xl shadow-xs overflow-hidden">
-          {isGuest ? (
+          {previewActive ? (
             <div className="p-6 flex flex-col items-center justify-center h-full text-center gap-3">
               <div className="w-12 h-12 rounded-full bg-indigo-50 dark:bg-indigo-950/60 flex items-center justify-center">
                 <LockOutlined className="text-2xl text-indigo-600 dark:text-indigo-400" />
@@ -1122,17 +1170,9 @@ export default function SplitPdfReaderPage() {
                 Trợ lý Đọc hiểu AI
               </Title>
               <Text type="secondary" className="text-xs leading-relaxed">
-                Đăng nhập để tóm tắt chương, hỏi đáp kèm trích dẫn nhảy trang và tạo câu hỏi trắc nghiệm ôn tập.
+                Sau khi mượn, bạn có thể bôi đen để hỏi AI, xem trích dẫn, tóm tắt chương, tạo trắc nghiệm và thẻ ghi nhớ.
               </Text>
-              <Button
-                type="primary"
-                icon={<LoginOutlined />}
-                onClick={() =>
-                  navigate('/login', { state: { from: { pathname: `/digital/${doc._id}` } } })
-                }
-              >
-                Đăng nhập
-              </Button>
+              {!isGuest && <Link to="/my-loans?type=digital">Xem các tài liệu đang mượn</Link>}
             </div>
           ) : AiReaderPanel ? (
             <AiReaderPanel key={doc._id} doc={doc} chapters={chapters} />

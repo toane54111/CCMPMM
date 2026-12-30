@@ -29,6 +29,7 @@ for (const key of ['storagePdfsDir', 'storagePagesDir', 'uploadsDir']) {
 const { connectDB, disconnectDB, ensureDefaultPolicy } = require('../src/config/db');
 const models = require('../src/models');
 const app = require('../src/app');
+test.beforeEach(() => { app.locals.aiWindows = new Map(); });
 const { generateStudentQrToken } = require('../src/shared/utils/qrToken');
 const { formatLocalDate } = require('../src/shared/utils/datePolicy');
 const { embedText } = require('../src/shared/services/aiProvider.service');
@@ -328,6 +329,8 @@ test.before(async () => {
   });
   await triggerDocumentIngestion(osDoc._id, { sync: true });
   ctx.docs.osDoc = await DigitalDocument.findById(osDoc._id).lean();
+  await demoRequest('sv1','post','/digital-docs/' + osDoc.id + '/loans').expect(201);
+  await demoRequest('sv3','post','/digital-docs/' + osDoc.id + '/loans').expect(201);
   assert.equal(ctx.docs.osDoc.ingestionStatus, 'READY');
 });
 
@@ -668,14 +671,14 @@ test('[T10] Digital Document serves watermarked page images only (no PDF stream/
   assert.equal(guestPage2.status, 401);
   assert.equal(guestPage2.body.errorCode, 'GUEST_COVER_ONLY');
 
-  // Authenticated reader using preview mode gets previewPageLimit=4
+  // A legacy previewPageLimit of 4 is capped at two pages before checkout.
   const readerPreviewPage1 = await request(app)
     .get(`/api/v1/digital-docs/${uploadedDocId}/pages/1?preview=1`)
     .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
     .buffer(true)
     .parse(collectBinaryBody);
   assert.equal(readerPreviewPage1.status, 200);
-  assert.equal(readerPreviewPage1.headers['x-preview-page-limit'], '4');
+  assert.equal(readerPreviewPage1.headers['x-preview-page-limit'], '2');
 
   const previewPage5 = await request(app)
     .get(`/api/v1/digital-docs/${uploadedDocId}/pages/5?preview=1`)
@@ -917,6 +920,7 @@ test('[T13] M3 Metadata, Non-destructive Versioning, Revocation/Expiry ACL & Aud
   createdTestFiles.push(path.join(env.storagePdfsDir, v1.fileStorageKey));
 
   // 2) Save sv1 reading progress on v1
+  await demoRequest('sv1','post','/digital-docs/' + v1._id + '/loans').expect(201);
   const progRes = await request(app)
     .put(`/api/v1/digital-docs/${v1._id}/progress`)
     .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
@@ -1188,6 +1192,7 @@ test('[T14] M4 Adaptive Level, Grounding Confidence, Feedback, Whole-Book Summar
   assert.equal(unrestrictRes.status, 200);
 
   // 6) Cross-document comparison
+  await demoRequest('sv1','post','/digital-docs/' + ctx.docs.v2DocId + '/loans').expect(201);
   const cmpRes = await request(app)
     .post('/api/v1/ai-reader/compare')
     .set('Authorization', `Bearer ${ctx.tokens.sv1}`)
@@ -1794,6 +1799,7 @@ test('[AI3] PDF without extractable text stays readable but has no fabricated AI
     .attach('file', await createSamplePdfBytes([' ', ' ']), 'no-text.pdf');
   assert.equal(upload.status, 201);
   const id = upload.body.data._id;
+  await demoRequest('sv3','post','/digital-docs/' + id + '/loans').expect(201);
   let state;
   for (let i = 0; i < 60; i++) {
     state = (await aiCall('get', 'status', 'sv3', id)).body.data;
@@ -2381,6 +2387,7 @@ test('[Reader] Fresh sample data keeps four Vietnamese files and resolves PCB on
     assert.equal(doc.fileHashSha256, crypto.createHash('sha256').update(bytes).digest('hex'));
     assert.equal(await models.DocumentChunk.countDocuments({ documentId: doc._id }), spec.pages.length);
     if (doc.pageCount !== 12) continue;
+    await demoRequest('sv1','post','/digital-docs/' + doc._id + '/loans').expect(201);
     const quote = 'Mỗi tiến trình có một khối PCB lưu trạng thái';
     const layout = await demoRequest('sv1', 'post', '/digital-docs/' + doc._id + '/pages/7/text')
       .send({ quote }).expect(200);
@@ -2456,6 +2463,8 @@ test('[School] Direct sign-in, immediate reader access, faculty, session and exp
     .send({ studentQrToken: result.token }).expect(200);
   assert.equal(preview.body.data.user.studentCode, studentCode);
   assert.equal(preview.body.data.eligibility.eligible, true);
+  await request(app).get('/api/v1/digital-docs/' + doc.id + '/pages/7').set('Authorization', auth).expect(403);
+  await request(app).post('/api/v1/digital-docs/' + doc.id + '/loans').set('Authorization', auth).expect(201);
   await request(app).get('/api/v1/digital-docs/' + doc.id + '/pages/7').set('Authorization', auth).expect(200);
   const ai = await request(app).post('/api/v1/ai-reader/' + doc.id + '/ask')
     .set('Authorization', auth).send({ question: 'Tóm tắt trang PDF 7' }).expect(200);
@@ -2479,7 +2488,9 @@ test('[School] Direct sign-in, immediate reader access, faculty, session and exp
   await models.User.updateOne({ studentCode }, { status: 'SUSPENDED' });
   await qr().expect(403);
   await signIn().expect(403);
-  await models.User.updateOne({ studentCode }, { status: 'ACTIVE', cardExpiryDate: new Date(1) });
+  await demoRequest('admin','patch','/admin/users/' + user._id + '/status')
+    .send({status:'ACTIVE',cardExpiryDate:new Date(1).toISOString()}).expect(200);
+  assert.equal(await models.DigitalLoan.countDocuments({userId:user._id,status:'ACTIVE'}),0);
   await qr().expect(401);
   assert.equal((await signIn()).body.errorCode, 'CARD_EXPIRED');
 
@@ -2537,11 +2548,18 @@ test('[AI22] Preserve editions and distinguish course code from course name', as
   }
 });
 
-test('[AI22] Page-specific answers, unavailable pages, local facts and separate subjects', async () => {
+test('[AI22] Page-specific answers, unavailable pages, local facts and separate subjects', async t => {
   const rag = require('../src/modules/m4-rag-ai/rag.service');
   const specs = require('../seeds/samples/vi/textbooks.json');
   const ids = await Promise.all(specs.map(async spec => String((await DigitalDocument.findOne({ fileStorageKey: spec.key }))._id)));
   const reader = { user: ctx.users.sv1, userId: ctx.users.sv1._id, docId: ids[0] };
+  // Set up the remaining titles for comparison in a test library with a larger allowance.
+  await demoRequest('admin','put','/admin/policies').send({maxDigitalLoansPerReader: 10}).expect(200);
+  t.after(async () => {
+    await demoRequest('admin','put','/admin/policies').send({maxDigitalLoansPerReader: 3}).expect(200);
+    await models.DigitalLoan.deleteMany({userId:{$in:[ctx.users.sv1._id,ctx.users.sv3._id]}});
+  });
+  for (const id of ids.slice(1)) await demoRequest('sv1','post','/digital-docs/'+id+'/loans').expect(201);
   const documents = require('../src/modules/m3-digital/m3.service');
   assert.equal((await documents.getReadingProgress(ids[0], reader.userId)).lastReadPage, 1);
   const ask = (question, options) => rag.askDocumentQuestion({ ...reader, question, ...options });
@@ -2574,6 +2592,7 @@ test('[Reader22] Expiry blocks further reading, bookmarks, new shelf entries and
   const target = { itemType: 'DOCUMENT', targetId: String(doc._id) };
   const engagement = require('../src/modules/m5-syllabus/engagement.service');
   const progress = '/digital-docs/' + doc._id + '/progress';
+  const checkout = await demoRequest('sv1','post','/digital-docs/' + doc.id + '/loans').expect(201);
   await demoRequest('sv1','get',progress).expect(200);
   await DigitalDocument.updateOne({ _id: doc._id }, { availableUntil: new Date(1) });
   try {
@@ -2584,6 +2603,7 @@ test('[Reader22] Expiry blocks further reading, bookmarks, new shelf entries and
     await assert.rejects(engagement.upsertReview(ctx.users.sv1._id, { ...target, rating: 5 }), { statusCode: 403 });
   } finally {
     await DigitalDocument.updateOne({ _id: doc._id }, { availableUntil: doc.availableUntil || null });
+    await models.DigitalLoan.deleteOne({ _id: checkout.body.data._id });
   }
 });
 
@@ -2631,4 +2651,255 @@ test('[Desk22] Full-history chart, inventory counts and debts beyond 200 entries
   assert.ok(all.loanCirculationTrend.length >= 401);
   assert.ok(all.loanCirculationTrend.at(-1).borrowed >= 3);
   assert.equal(all.fineSummary.debtors.find(row => row.userId === user.id)?.totalAmount,201000);
+});
+
+// Use the four real Vietnamese PDFs installed by the reader tests above.
+async function lendingSample(index = 0) {
+  const { key } = require('../seeds/samples/vi/textbooks.json')[index];
+  const doc = await DigitalDocument.findOne({ fileStorageKey: key });
+  const path = '/digital-docs/' + doc.id;
+  return {
+    id: doc.id, path, ai: '/ai-reader/' + doc.id,
+    set: body => demoRequest('librarian', 'patch', path).send(body),
+    borrow: reader => demoRequest(reader, 'post', path + '/loans').send({ loanDurationDays: 999 }),
+    giveBack: (reader, id) => demoRequest(reader, 'post', path + '/loans/' + id + '/return'),
+  };
+}
+
+test('[Digital loans] Require checkout before PDF, layout, progress and every AI tool, including comparison', async () => {
+  const d = await lendingSample();
+  const other = await lendingSample(1);
+  await demoRequest('sv1','patch',d.path).send({ loanDurationDays: 1 }).expect(403);
+  await d.set({ loanDurationDays: 0 }).expect(400);
+  await d.set({ maxConcurrentLoans: 0 }).expect(400);
+  await d.set({ loanDurationDays: 7, maxConcurrentLoans: 1 }).expect(200);
+  await request(app).post('/api/v1' + d.path + '/loans').expect(401);
+  await d.borrow('librarian').expect(403);
+  const detail = (await demoRequest('sv1','get',d.path).expect(200)).body.data;
+  assert.equal(detail.loanSummary.locked, true);
+  assert.equal(detail.accessSummary.effectivePageLimit, 2);
+  await request(app).get('/api/v1' + d.path + '/pages/1').expect(200);
+  await request(app).get('/api/v1' + d.path + '/pages/2').expect(401);
+  await demoRequest('sv1','get',d.path + '/pages/2').expect(200);
+  for (const path of ['/pages/3?preview=1', '/pages/3','/pages/7/text', '/progress']) {
+    await demoRequest('sv1','get',d.path + path).expect(403);
+  }
+  await demoRequest('sv1','post',d.path + '/pages/7/text').send({quote:'PCB'}).expect(403);
+  await demoRequest('sv1','put',d.path + '/progress').send({lastReadPage:7}).expect(403);
+  for (const [op, payload] of [
+    ['ask',{question:'PCB là gì?'}], ['summarize-chapter',{chapterIndex:1}], ['summarize-book',{}],
+    ['quiz/generate',{count:2}], ['explain-selection',{selectedText:'PCB'}], ['flashcards',{count:2}],
+  ]) {
+    const res = await demoRequest('sv1','post',d.ai + '/' + op).send(payload).expect(403);
+    assert.equal(res.body.errorCode, 'DIGITAL_LOAN_REQUIRED');
+  }
+  await demoRequest('sv1','get',d.ai + '/history').expect(403);
+  await demoRequest('sv1','post','/ai-reader/compare').send({
+    documentIds:[other.id,d.id], topic:'Đồng bộ hóa',
+  }).expect(403);
+  await demoRequest('librarian','get',d.path + '/pages/7/text').expect(200);
+  await d.set({loanDurationDays:null}).expect(200);
+  await demoRequest('sv1','get',d.path + '/pages/7/text').expect(403);
+});
+
+test('[Digital loans] Last slot is exclusive, return releases it, reborrow resumes, stale and foreign returns fail', async () => {
+  const d = await lendingSample();
+  await d.set({ loanDurationDays: 7, maxConcurrentLoans: 1 }).expect(200);
+  const readers = ['sv1','sv3'];
+  const results = await Promise.all(readers.map(d.borrow));
+  assert.deepEqual(results.map(r=>r.status).sort(), [201,409]);
+  const i = results.findIndex(r=>r.status===201);
+  const who = readers[i], other = readers[1-i], loan = results[i].body.data;
+  assert.equal(results[1-i].body.errorCode,'DIGITAL_NO_SLOTS');
+  assert.equal(Date.parse(loan.expiresAt)-Date.parse(loan.borrowedAt),7*86400000);
+  await d.borrow(who).expect(409);
+  await d.giveBack(other,loan._id).expect(409);
+  const summary = (await demoRequest(other,'get',d.path)).body.data.loanSummary;
+  assert.equal(summary.remaining,0);
+  assert.equal(summary.mine,null);
+  await demoRequest(who,'get',d.path+'/pages/7').expect(200);
+  await demoRequest(who,'put',d.path+'/progress').send({lastReadPage:7,bookmarks:[{pdfPageNumber:7}]}).expect(200);
+  const answer = await demoRequest(who,'post',d.ai+'/ask').send({question:'PCB là gì?'}).expect(200);
+  assert.ok(answer.body.data.citations.some(c=>c.pdfPageNumber===7));
+  await d.giveBack(who,loan._id).expect(200);
+  await demoRequest(who,'get',d.path+'/pages/7').expect(403);
+  await demoRequest(who,'get',d.ai+'/history').expect(403);
+  const next = (await d.borrow(other).expect(201)).body.data;
+  await d.giveBack(other,next._id).expect(200);
+  assert.equal((await d.borrow(who).expect(409)).body.errorCode, 'DIGITAL_COOLDOWN');
+  await models.DigitalLoan.updateOne({_id:loan._id}, {borrowedAt:new Date(Date.now()-90000000),returnedAt:new Date(Date.now()-86400000)});
+  const again = (await d.borrow(who).expect(201)).body.data;
+  await d.giveBack(who,loan._id).expect(409);
+  const progress = (await demoRequest(who,'get',d.path+'/progress').expect(200)).body.data;
+  assert.equal(progress.lastReadPage,7);
+  assert.equal(progress.bookmarks[0].pdfPageNumber,7);
+  await d.giveBack(who,again._id).expect(200);
+  await d.set({loanDurationDays:null}).expect(200);
+});
+
+test('[Digital loans] Hard expiry without cron, cutoff, revocation and clock rollback', async () => {
+  const d = await lendingSample(1);
+  const cutoff = new Date(Date.now()+600000);
+  await d.set({ loanDurationDays: 3, maxConcurrentLoans: 1, availableUntil:cutoff }).expect(200);
+  const { _id, expiresAt } = (await d.borrow('sv1').expect(201)).body.data;
+  assert.equal(expiresAt,cutoff.toISOString());
+  await models.DigitalLoan.updateOne({_id},{borrowedAt:new Date(Date.now()+60000)});
+  await d.giveBack('sv1',_id).expect(409);
+  await demoRequest('sv1','get',d.path+'/pages/1').expect(409);
+  await models.DigitalLoan.updateOne({_id},{borrowedAt:new Date(Date.now()-60000),expiresAt:new Date()});
+  await demoRequest('sv1','post',d.ai+'/ask').send({question:'Cơ sở dữ liệu?'}).expect(403);
+  assert.equal((await models.DigitalLoan.findById(_id)).status,'EXPIRED');
+  await demoRequest('sv1','get',d.path+'/pages/3').expect(403);
+  assert.equal((await d.borrow('sv1').expect(409)).body.errorCode, 'DIGITAL_COOLDOWN');
+  const next = (await d.borrow('sv3').expect(201)).body.data;
+  await d.set({isRevoked:true}).expect(200);
+  await demoRequest('sv3','get',d.path+'/pages/1').expect(403);
+  assert.equal((await models.DigitalLoan.findById(next._id)).status,'EXPIRED');
+  await d.set({loanDurationDays:null,availableUntil:null,isRevoked:false}).expect(200);
+});
+
+test('[Digital loans] Independent per-reader cap across documents and unlimited concurrent readers', async () => {
+  const docs = await Promise.all([lendingSample(2),lendingSample(3)]);
+  const policy = n => demoRequest('admin','put','/admin/policies').send({maxDigitalLoansPerReader:n});
+  await policy(1).expect(200);
+  for (const d of docs) await d.set({loanDurationDays:2,maxConcurrentLoans:null}).expect(200);
+  const pair = await Promise.all(docs.map(d=>d.borrow('sv1')));
+  assert.deepEqual(pair.map(r=>r.status).sort(),[201,409]);
+  assert.equal(pair.find(r=>r.status===409).body.errorCode,'DIGITAL_READER_LIMIT');
+  const active = docs[pair.findIndex(r=>r.status===201)];
+  await active.borrow('sv3').expect(201);
+  await active.set({maxConcurrentLoans:1}).expect(409);
+  const mine = (await demoRequest('sv1','get','/digital-loans/mine').expect(200)).body.data;
+  assert.equal(mine.limit,1);
+  assert.equal(mine.items.length,1);
+  assert.equal(mine.items[0].documentId._id,active.id);
+  for (const d of docs) {
+    await d.set({isRevoked:true}).expect(200);
+    await d.set({isRevoked:false,loanDurationDays:null}).expect(200);
+  }
+  assert.equal((await demoRequest('sv1','get','/digital-loans/mine')).body.data.items.length,0);
+  await policy(3).expect(200);
+});
+
+test('[Digital loans] Only owner can renew once in final day, from previous expiry, with separate history', async () => {
+  const d = await lendingSample();
+  await d.set({loanDurationDays:null, maxConcurrentLoans:null}).expect(200);
+  const loan = (await d.borrow('sv5').expect(201)).body.data;
+  assert.equal(Date.parse(loan.expiresAt)-Date.parse(loan.borrowedAt),7*86400000);
+  const renew = who => demoRequest(who,'post',d.path+'/loans/'+loan._id+'/renew');
+  const edit = changes => models.DigitalLoan.updateOne({_id:loan._id},{$set:changes});
+  const detail = async () => (await demoRequest('sv5','get',d.path).expect(200)).body.data.loanSummary;
+  assert.equal((await detail()).mine.renewal.canRenew,false);
+  assert.equal((await renew('sv5').expect(409)).body.errorCode,'DIGITAL_RENEW_DENIED');
+  const expiresAt = new Date(Date.now()+3600000);
+  await edit({borrowedAt:new Date(expiresAt-7*86400000),expiresAt});
+  assert.equal((await detail()).mine.renewal.canRenew,true);
+  await renew('sv6').expect(409);
+  const answers = await Promise.all([renew('sv5'), renew('sv5')]);
+  assert.deepEqual(answers.map(r=>r.status).sort(),[200,409]);
+  const renewed = answers.find(r=>r.status===200).body.data;
+  assert.equal(renewed.renewalCount,1);
+  assert.equal(Date.parse(renewed.expiresAt),+expiresAt+7*86400000);
+  await edit({renewedAt:new Date(Date.now()+120000)});
+  for (const action of [renew('sv5'), d.giveBack('sv5',loan._id), demoRequest('sv5','get',d.path+'/progress')]) {
+    assert.equal((await action.expect(409)).body.errorCode,'DIGITAL_TIME_CONFLICT');
+  }
+  await edit({expiresAt,renewedAt:new Date(Date.now()-60000)});
+  assert.equal((await renew('sv5').expect(409)).body.errorCode,'DIGITAL_RENEW_DENIED');
+  const returned = (await d.giveBack('sv5',loan._id).expect(200)).body.data;
+  const history = (await demoRequest('sv5','get','/digital-loans/mine').expect(200)).body.data.history;
+  assert.equal(history[0]._id,loan._id);
+  assert.equal(history[0].status,'RETURNED');
+  assert.equal(Date.parse(history[0].borrowAgainAt),Date.parse(returned.returnedAt)+86400000);
+  assert.equal((await detail()).borrowAgainAt,history[0].borrowAgainAt);
+  const foreign = (await demoRequest('sv6','get','/digital-loans/mine').expect(200)).body.data;
+  assert.ok(!foreign.history.some(row=>row._id===loan._id));
+});
+
+test('[AI spam] Duplicate is throttled per reader, access failures and reading are independent', async () => {
+  const d = await lendingSample();
+  const ask = who => demoRequest(who,'post',d.ai+'/ask').send({question:'PCB là gì?'});
+  await ask('sv6').expect(403);
+  const loan = (await d.borrow('sv6').expect(201)).body.data;
+  await ask('sv6').expect(200);
+  const duplicate = await ask('sv6').expect(429);
+  assert.equal(duplicate.body.errorCode,'AI_DUPLICATE');
+  assert.ok(Number(duplicate.headers['retry-after'])>0);
+  await ask('sv5').expect(403);
+  await demoRequest('sv6','get',d.ai+'/history').expect(200);
+  await demoRequest('sv6','get',d.path+'/pages/7').expect(200);
+  await d.giveBack('sv6',loan._id).expect(200);
+});
+
+test('[AI spam] Concurrent calls, burst across books and automatic recovery without daily quota', () => {
+  const { throttleAi } = require('../src/shared/middlewares/aiThrottle');
+  const { EventEmitter } = require('node:events');
+  function call(n) {
+    const res = Object.assign(new EventEmitter(),{statusCode:200,writableFinished:true,set(){}});
+    const req = { app, user:{_id:'test'}, path:'/ai-reader/'+n+'/ask', body:{question:'Hệ điều hành'} };
+    throttleAi(req,res,err=>{ res.failure=err; });
+    return res;
+  }
+  const first = call(0);
+  assert.ok(!first.failure);
+  assert.equal(call(1).failure.statusCode,429);
+  first.emit('finish');
+  for (let n=1;n<8;n++) {
+    const next = call(n);
+    assert.ok(!next.failure);
+    next.emit('finish');
+  }
+  assert.equal(call(8).failure.statusCode,429);
+  const state = app.locals.aiWindows.get('test');
+  state.starts = state.starts.map(start=>start-10001);
+  const recovered = call(8);
+  assert.ok(!recovered.failure);
+  recovered.emit('finish');
+});
+
+test('[Digital loans] A detail view closes an expired loan, and zero cooldown allows an immediate new checkout', async t => {
+  const d = await lendingSample(2);
+  const update = body => demoRequest('admin','put','/admin/policies').send(body);
+  await update({digitalCooldownHours:-1}).expect(400);
+  await update({digitalCooldownHours:0, digitalMaxRenewals:0, digitalLoanDays:1}).expect(200);
+  t.after(async () => {
+    await update({digitalCooldownHours:24, digitalMaxRenewals:1, digitalLoanDays:7}).expect(200);
+  });
+  const first = (await d.borrow('sv5').expect(201)).body.data;
+  assert.equal(Date.parse(first.expiresAt)-Date.parse(first.borrowedAt),86400000);
+  await demoRequest('sv5','post',d.path+'/loans/'+first._id+'/renew').expect(409);
+  await models.DigitalLoan.updateOne({_id:first._id},{borrowedAt:new Date(Date.now()-86400001),expiresAt:new Date()});
+  const detail = (await demoRequest('sv5','get',d.path).expect(200)).body.data;
+  assert.ok(detail.loanSummary.locked && detail.accessSummary.isPreviewOnly);
+  assert.equal(detail.loanSummary.borrowAgainAt,null);
+  assert.equal((await models.DigitalLoan.findById(first._id)).status,'EXPIRED');
+  const next = (await d.borrow('sv5').expect(201)).body.data;
+  await d.giveBack('sv5',first._id).expect(409);
+  await d.giveBack('sv5',next._id).expect(200);
+  const again = (await d.borrow('sv5').expect(201)).body.data;
+  await d.giveBack('sv5',again._id).expect(200);
+});
+
+test('[Digital loans] A library card deadline caps the loan and disallows extensions beyond that date', async t => {
+  const d = await lendingSample(3);
+  const filter = {_id:ctx.users.sv5._id};
+  const previous = (await User.findOne(filter).lean()).cardExpiryDate;
+  t.after(async () => {
+    await User.updateOne(filter,previous ? {cardExpiryDate:previous} : {$unset:{cardExpiryDate:1}});
+  });
+  const deadline = new Date(Date.now()+3600000);
+  await User.updateOne(filter,{cardExpiryDate:deadline});
+  const loan = (await d.borrow('sv5').expect(201)).body.data;
+  assert.equal(loan.expiresAt,deadline.toISOString());
+  const renew = await demoRequest('sv5','post',d.path+'/loans/'+loan._id+'/renew').expect(409);
+  assert.equal(renew.body.errorCode,'DIGITAL_RENEW_DENIED');
+  const card = date => demoRequest('admin','patch','/admin/users/' + filter._id + '/status')
+    .send({cardExpiryDate:date.toISOString()}).expect(200);
+  const earlier = new Date(Date.now()+600000);
+  await card(earlier);
+  assert.equal(+(await models.DigitalLoan.findById(loan._id)).expiresAt,+earlier);
+  await card(new Date(Date.now()-1000));
+  await card(deadline);
+  assert.equal((await models.DigitalLoan.findById(loan._id)).status,'EXPIRED');
+  await demoRequest('sv5','get',d.path + '/pages/3').expect(403);
 });

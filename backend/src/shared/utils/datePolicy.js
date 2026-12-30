@@ -42,6 +42,11 @@ async function getPolicy() {
     );
     policy = created.toObject();
   }
+  // Older installations may have a policy predating digital lending.
+  for (const key of ['maxDigitalLoansPerReader', 'digitalLoanDays', 'digitalRenewalDays',
+    'digitalMaxRenewals', 'digitalRenewalWindowHours', 'digitalCooldownHours']) {
+    policy[key] ??= SystemPolicy.schema.path(key).defaultValue;
+  }
   return policy;
 }
 

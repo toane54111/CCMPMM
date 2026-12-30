@@ -59,6 +59,7 @@ router.post(
   authenticate,
   authorize('LIBRARIAN'),
   validate(validator.aiAutofillBookSchema),
+  require('../../shared/middlewares/aiThrottle').throttleAi,
   controller.aiAutofillBookMetadata
 );
 router.get('/books/:id', optionalAuthenticate, controller.getBookDetail);

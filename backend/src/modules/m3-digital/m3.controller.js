@@ -1,6 +1,31 @@
 const { sendSuccess, asyncHandler } = require('../../shared/utils/apiResponse');
 const { logAudit } = require('../../shared/services/audit.service');
 const m3Service = require('./m3.service');
+const digitalLoans = require('./digitalLoan.service');
+
+const borrowDoc = asyncHandler(async (req, res) => {
+  const loan = await m3Service.borrowDigitalDoc(req.params.id, req.user, req);
+  return sendSuccess(res, loan, 'Đã mượn tài liệu số', 201);
+});
+
+const returnDoc = asyncHandler(async (req, res) => {
+  const { id, loanId } = req.params;
+  const loan = await digitalLoans.withDocumentLock(id, () => digitalLoans.returnEarly(id, loanId, req.user, req));
+  return sendSuccess(res, loan, 'Đã trả tài liệu số');
+});
+
+const renewDoc = asyncHandler(async (req, res) => {
+  const { id, loanId } = req.params;
+  const loan = await digitalLoans.withDocumentLock(id, doc => {
+    m3Service.enforceDocumentAccess(doc, req.user, { allowStaffBypass: false });
+    return digitalLoans.renew(doc, loanId, req.user, req);
+  });
+  return sendSuccess(res, loan, 'Đã gia hạn mượn tài liệu số');
+});
+
+const myLoans = asyncHandler(async (req, res) => {
+  return sendSuccess(res, await digitalLoans.myLoans(req.user, req.query.page));
+});
 
 const listDocs = asyncHandler(async (req, res) => {
   const result = await m3Service.listDigitalDocs(req.query, req.user);
@@ -128,6 +153,7 @@ const updateProgress = asyncHandler(async (req, res) => {
 });
 
 module.exports = {
+  borrowDoc, returnDoc, renewDoc, myLoans,
   listDocs,
   getBookOptions,
   getDocDetail,

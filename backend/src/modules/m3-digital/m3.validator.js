@@ -18,6 +18,9 @@ const docPageParamSchema = z.object({
 });
 
 const optionalDateSchema = z.union([z.null(), z.literal(''), z.coerce.date()]).optional();
+const loanNumber = max => z.union([z.number(), z.string().trim().regex(/^\d+$/)])
+  .pipe(z.coerce.number().int().min(1).max(max)).nullable().optional();
+const lendingFields = { loanDurationDays: loanNumber(365), maxConcurrentLoans: loanNumber(100000) };
 
 const DOC_TYPE_ENUM = z.enum([
   'TEXTBOOK',
@@ -63,6 +66,7 @@ const updateProgressSchema = z.object({
 });
 
 const createDocBodySchema = z.object({
+  ...lendingFields,
   title: z.string().trim().min(2, 'Tiêu đề tài liệu phải có ít nhất 2 ký tự').max(300),
   authors: z.any().optional(),
   docType: DOC_TYPE_ENUM.default('TEXTBOOK'),
@@ -91,6 +95,7 @@ const createDocBodySchema = z.object({
 });
 
 const updateDocBodySchema = z.object({
+  ...lendingFields,
   title: z.string().trim().min(2, 'Tiêu đề tài liệu phải có ít nhất 2 ký tự').max(300).optional(),
   authors: z.any().optional(),
   docType: DOC_TYPE_ENUM.optional(),
@@ -131,6 +136,7 @@ const createVersionBodySchema = z.object({
 
 module.exports = {
   docIdParamSchema,
+  returnLoanParamSchema: docIdParamSchema.extend({ loanId: objectIdSchema }),
   docPageParamSchema,
   listDocsQuerySchema,
   updateProgressSchema,

@@ -331,7 +331,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   const [asking, setAsking] = useState(false);
   const [explaining, setExplaining] = useState(false);
   const [clearingHistory, setClearingHistory] = useState(false);
-  const chatEndRef = useRef(null);
+  const chatListRef = useRef(null);
 
   // Feedback state
   const [feedbackSubmittingIdx, setFeedbackSubmittingIdx] = useState(null);
@@ -503,7 +503,9 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
   }, [effectiveChapters, selectedChapterIdx]);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Loading chat history on reopen must not pull the entire PDF off screen.
+    const list = chatListRef.current;
+    if (list) list.scrollTo({ top: list.scrollHeight, behavior: 'smooth' });
   }, [messages, asking, explaining]);
 
   const handleReindex = async () => {
@@ -1105,7 +1107,7 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0">
+      <div ref={chatListRef} className="flex-1 overflow-y-auto space-y-3 pr-1 min-h-0">
         {messages.length === 0 ? (
           <div className="py-6 text-center">
             <RobotOutlined className="text-3xl text-indigo-400 mb-2" />
@@ -1292,7 +1294,6 @@ export function AiReaderPanel({ doc, chapters: propChapters = [] }) {
             <span>AI đang đối chiếu trang tài liệu...</span>
           </div>
         )}
-        <div ref={chatEndRef} />
       </div>
 
       <div className="pt-2 mt-2 border-t border-slate-200 dark:border-slate-700 flex gap-2 items-end">

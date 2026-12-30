@@ -7,6 +7,7 @@ const controller = require('./m4.controller');
 const validator = require('./m4.validator');
 const { triggerDocumentIngestion } = require('./ingestion.service');
 
+const { throttleAi } = require('../../shared/middlewares/aiThrottle');
 const router = express.Router();
 
 // Register static /ai-reader/compare BEFORE parameterized /ai-reader/:docId/... routes
@@ -14,6 +15,7 @@ router.post(
   '/ai-reader/compare',
   authenticate,
   validate(validator.compareDocsSchema, 'body'),
+  throttleAi,
   asyncHandler(controller.compareDocs)
 );
 
@@ -38,6 +40,7 @@ router.post(
   authenticate,
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.summarizeChapterSchema, 'body'),
+  throttleAi,
   asyncHandler(controller.summarizeChapter)
 );
 
@@ -45,6 +48,7 @@ router.post(
   '/ai-reader/:docId/summarize-book',
   authenticate,
   validate(validator.docIdParamsSchema, 'params'),
+  throttleAi,
   asyncHandler(controller.summarizeBook)
 );
 
@@ -53,6 +57,7 @@ router.post(
   authenticate,
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.askSchema, 'body'),
+  throttleAi,
   asyncHandler(controller.askQuestion)
 );
 
@@ -61,6 +66,7 @@ router.post(
   authenticate,
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.explainSelectionSchema, 'body'),
+  throttleAi,
   asyncHandler(controller.explainSelection)
 );
 
@@ -79,6 +85,7 @@ router.post(
   authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.flashcardsSchema, 'body'),
+  throttleAi,
   asyncHandler(controller.generateFlashcards)
 );
 
@@ -88,6 +95,7 @@ router.post(
   authorize('READER'),
   validate(validator.docIdParamsSchema, 'params'),
   validate(validator.generateQuizSchema, 'body'),
+  throttleAi,
   asyncHandler(controller.generateQuiz)
 );
 

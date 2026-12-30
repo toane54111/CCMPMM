@@ -47,6 +47,7 @@ import {
 import { useAuth } from '../../shared/context/AuthContext';
 import { useSocket } from '../../shared/context/SocketContext';
 import BookCoverArt from '../../shared/components/BookCoverArt';
+import { BorrowButton, LoanLabel, LoanPolicyFields, ReturnButton } from './DigitalLoanControls';
 import {
   compareDigitalDocs,
   getBookOptions,
@@ -115,6 +116,9 @@ const COMPARE_QUICK_PROMPTS = [
 ];
 
 const AUDIT_ACTION_META = {
+  DIGITAL_BORROW: { label: 'Mượn tài liệu số', color: 'blue' },
+  DIGITAL_RENEW: { label: 'Gia hạn mượn số', color: 'gold' },
+  DIGITAL_RETURN: { label: 'Trả sớm tài liệu số', color: 'green' },
   DOC_CREATE: { label: 'Tải lên mới', color: 'purple' },
   DOC_UPDATE: { label: 'Cập nhật / Phân quyền', color: 'geekblue' },
   DOC_NEW_VERSION: { label: 'Phiên bản mới', color: 'blue' },
@@ -210,8 +214,8 @@ export default function DigitalRepoPage() {
   const [compareError, setCompareError] = useState('');
   const [compareResult, setCompareResult] = useState(null);
 
-  const fetchDocs = useCallback(async () => {
-    setLoading(true);
+  const fetchDocs = useCallback(async (silent = false) => {
+    if (silent !== true) setLoading(true);
     try {
       const data = await listDigitalDocs({
         search: searchQuery || undefined,
@@ -239,6 +243,16 @@ export default function DigitalRepoPage() {
   useEffect(() => {
     fetchDocs();
   }, [fetchDocs]);
+
+  useEffect(() => {
+    const refresh = () => fetchDocs(true);
+    socket?.on('doc:loans_changed', refresh);
+    const timer = docs.some(d => d.loanSummary?.activeCount || d.loanSummary?.borrowAgainAt) ? setInterval(refresh, 30000) : null;
+    return () => {
+      socket?.off('doc:loans_changed', refresh);
+      clearInterval(timer);
+    };
+  }, [socket, fetchDocs, docs]);
 
   // Debounce search input
   useEffect(() => {
@@ -283,6 +297,7 @@ export default function DigitalRepoPage() {
     form.setFieldsValue({
       docType: 'TEXTBOOK',
       accessLevel: 'STREAM_ONLY',
+      loanDurationDays: null,
       language: 'vi',
       allowedRoles: [],
     });
@@ -315,6 +330,10 @@ export default function DigitalRepoPage() {
       formData.append('category', values.category.trim());
       if (values.publishYear) formData.append('publishYear', String(values.publishYear));
       formData.append('accessLevel', isStudentUploader ? 'STREAM_ONLY' : values.accessLevel);
+      if (isStaff) {
+        if (values.loanDurationDays) formData.append('loanDurationDays', String(values.loanDurationDays));
+        if (values.maxConcurrentLoans) formData.append('maxConcurrentLoans', String(values.maxConcurrentLoans));
+      }
       if (isStudentUploader) {
         formData.append('isPrivate', 'true');
       }
@@ -363,6 +382,8 @@ export default function DigitalRepoPage() {
     setEditingDoc(doc);
     editForm.resetFields();
     editForm.setFieldsValue({
+      loanDurationDays: doc.loanDurationDays ?? null,
+      maxConcurrentLoans: doc.maxConcurrentLoans ?? null,
       title: doc.title || '',
       isbn: doc.isbn || '',
       publisher: doc.publisher || '',
@@ -386,6 +407,10 @@ export default function DigitalRepoPage() {
         publisher: (values.publisher || '').trim(),
         language: values.language || 'vi',
         accessLevel: values.accessLevel,
+        ...(!editingDoc.isArchived && editingDoc.isLatestVersion !== false && {
+          loanDurationDays: values.loanDurationDays ?? null,
+          maxConcurrentLoans: values.maxConcurrentLoans ?? null,
+        }),
         allowedRoles: Array.isArray(values.allowedRoles) ? values.allowedRoles : [],
         availableUntil: fromDateTimeLocalValue(values.availableUntil),
         isRevoked: Boolean(values.isRevoked),
@@ -492,7 +517,7 @@ export default function DigitalRepoPage() {
       for (let pageNumber = 1; ; pageNumber += 1) {
         const data = await listDigitalDocs({ limit: 100, page: pageNumber });
         const items = data?.items || [];
-        available.push(...items.filter(d => d.ingestionStatus === 'READY' && !d.isRevoked && !d.isArchived));
+        available.push(...items.filter(d => d.ingestionStatus === 'READY' && !d.isRevoked && !d.isArchived && !d.loanSummary?.locked));
         if (!items.length || pageNumber * 100 >= (data.total || 0)) break;
       }
       setReadyCompareDocs(available);
@@ -611,6 +636,7 @@ export default function DigitalRepoPage() {
         </Title>
 
         <Space wrap>
+          {user?.role === 'READER' && <Button icon={<HistoryOutlined />} onClick={() => navigate('/my-loans?type=digital')}>Tài liệu đang mượn</Button>}
           {isLoggedIn && (
             <Button
               icon={<SwapOutlined />}
@@ -774,7 +800,7 @@ export default function DigitalRepoPage() {
               Array.isArray(doc.authors) && doc.authors.length > 0
                 ? doc.authors.join(', ')
                 : 'Tác giả chưa cập nhật';
-            const accessText = !isLoggedIn ? 'Xem trang đầu' : doc.accessLevel === 'PUBLIC_PREVIEW' ? 'Đọc trực tuyến' : accessMeta.label;
+            const accessText = doc.loanSummary ? 'Mượn có thời hạn' : accessMeta.label;
 
             const canManageDoc = isStaff && !doc.isPrivate;
             const versionNum = Number(doc.versionNumber) || 1;
@@ -947,15 +973,15 @@ export default function DigitalRepoPage() {
                   </div>
 
                   <div className="space-y-2">
+                    <LoanLabel doc={doc} />
                     <div className="pt-2.5 border-t border-slate-100 dark:border-slate-700/80 flex items-center gap-2">
-                      <Button
-                        type="primary"
-                        icon={<ReadOutlined />}
-                        className="flex-1"
-                        onClick={() => navigate(`/digital/${doc._id}`)}
-                      >
-                        {isLoggedIn ? 'Đọc trực tuyến' : 'Xem tài liệu'}
+                      <Button type={doc.loanSummary?.locked ? 'default' : 'primary'} icon={<ReadOutlined />} className="flex-1"
+                        onClick={() => navigate('/digital/' + doc._id)}>
+                        {doc.loanSummary?.locked ? 'Xem trước' : doc.loanSummary?.mine ? 'Đọc tiếp' : 'Đọc trực tuyến'}
                       </Button>
+                      {doc.loanSummary?.locked && user?.role === 'READER' &&
+                        <BorrowButton doc={doc} onSuccess={() => navigate('/digital/' + doc._id)} onRefresh={fetchDocs} />}
+                      {doc.loanSummary?.mine && <ReturnButton docId={doc._id} loanId={doc.loanSummary.mine._id} cooldown={doc.loanSummary.cooldownHours} onChange={fetchDocs} />}
                     </div>
 
                     {canManageDoc && (
@@ -1214,6 +1240,7 @@ export default function DigitalRepoPage() {
                 </Col>
               </Row>
 
+              <LoanPolicyFields />
               <Form.Item name="linkedBookTitleId" label="Liên kết đầu sách giấy tại thư viện (nếu có)">
                 <Select
                   allowClear
@@ -1332,6 +1359,7 @@ export default function DigitalRepoPage() {
             </Col>
           </Row>
 
+          {!editingDoc?.isArchived && editingDoc?.isLatestVersion !== false && <LoanPolicyFields />}
           <div className="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/50 dark:bg-rose-950/30 p-3.5 mb-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div>
@@ -1552,7 +1580,8 @@ export default function DigitalRepoPage() {
                 }))}
               />
               <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-1">
-                Đã chọn {compareDocIds.length}/4 tài liệu (tối thiểu 2 tài liệu đã xử lý xong).
+                Đã chọn {compareDocIds.length}/4 tài liệu. Chỉ những tài liệu đã sẵn sàng và bạn có quyền đọc toàn văn mới xuất hiện trong danh sách.
+                {user?.role === 'READER' && readyCompareDocs.length < 2 && ' Hãy mượn thêm tài liệu trong kho để có đủ hai tài liệu đối chiếu.'}
               </div>
             </div>
 

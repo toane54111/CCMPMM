@@ -21,7 +21,11 @@ const reader = require('../src/modules/m4-rag-ai/rag.service');
 require.cache[sdk].exports = original;
 const { DigitalDocument, DocumentChunk, AiChapterCache } = require('../src/models');
 
-const student = { user: { role: 'READER' }, docId: 'sample' };
+const student = { user: { _id: 'fixture-reader', role: 'READER' }, docId: 'sample' };
+// Synthetic documents have no MongoDB backing. Give the fixture reader a valid checkout.
+test.beforeEach(t => t.mock.method(require('../src/models').DigitalLoan, 'findOne', () => ({
+  lean: async () => ({ borrowedAt: new Date(Date.now()-1000), expiresAt: new Date(Date.now()+60000) }),
+})));
 const chapter = { chapterIndex: 1, title: 'Computer systems', pdfPageStart: 1, pdfPageEnd: 1 };
 function fixture(t, content) {
   const doc = { _id: student.docId, title: 'Sample', ingestionStatus: 'READY', chapters: [chapter] };

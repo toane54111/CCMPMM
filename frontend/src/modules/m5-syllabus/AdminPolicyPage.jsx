@@ -113,12 +113,12 @@ export default function AdminPolicyPage() {
           >
             <Row gutter={16}>
               <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số sách tối đa (Bạn đọc)" name="maxBorrowBooksStudent" rules={[{ required: true }]}>
+                <Form.Item label="Số sách giấy tối đa" name="maxBorrowBooksStudent" rules={[{ required: true }]}>
                   <InputNumber min={1} max={50} className="w-full!" addonAfter="cuốn" />
                 </Form.Item>
               </Col>
               <Col xs={24} sm={12} md={6}>
-                <Form.Item label="Số ngày mượn (Bạn đọc)" name="loanDurationDaysStudent" rules={[{ required: true }]}>
+                <Form.Item label="Số ngày mượn sách giấy" name="loanDurationDaysStudent" rules={[{ required: true }]}>
                   <InputNumber min={1} max={180} className="w-full!" addonAfter="ngày" />
                 </Form.Item>
               </Col>
@@ -158,12 +158,31 @@ export default function AdminPolicyPage() {
             </Row>
           </Card>
 
+          <Card title="2. Mượn tài liệu số" className="shadow-sm">
+            <p className="mb-4">Bạn đọc bấm mượn hoặc gia hạn, hệ thống duyệt ngay khi đủ điều kiện. Thời hạn tính liên tục cả ngày nghỉ, mỗi ngày là 24 giờ. Thủ thư có thể đặt thời hạn riêng cho từng tài liệu.</p>
+            <Row gutter={16}>
+              {[
+                ['maxDigitalLoansPerReader', 'Số tài liệu mượn cùng lúc', 1, 50, 'tài liệu'],
+                ['digitalLoanDays', 'Thời hạn mặc định', 1, 365, 'ngày'],
+                ['digitalMaxRenewals', 'Số lần gia hạn tối đa', 0, 10, 'lần'],
+                ['digitalRenewalDays', 'Cộng thêm từ hạn cũ', 1, 365, 'ngày'],
+                ['digitalRenewalWindowHours', 'Cho gia hạn trong khoảng cuối', 1, 168, 'giờ'],
+                ['digitalCooldownHours', 'Chờ mượn lại sau khi trả hoặc hết hạn', 0, 168, 'giờ'],
+              ].map(([name, label, min, max, unit]) => (
+                <Col key={name} xs={24} sm={12} lg={8}>
+                  <Form.Item name={name} label={label} rules={[{ required: true }]}>
+                    <InputNumber min={min} max={max} precision={0} className="w-full!" addonAfter={unit} />
+                  </Form.Item>
+                </Col>
+              ))}
+            </Row>
+          </Card>
           <Card
             className="shadow-sm border-slate-200 rounded-xl"
             title={
               <Space>
                 <CalendarOutlined className="text-indigo-600" />
-                <span>2. Giờ Mở cửa & Danh sách Ngày nghỉ lễ</span>
+                <span>3. Giờ Mở cửa & Danh sách Ngày nghỉ lễ</span>
               </Space>
             }
           >

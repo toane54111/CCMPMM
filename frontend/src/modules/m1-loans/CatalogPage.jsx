@@ -508,7 +508,7 @@ export default function CatalogPage() {
 
                         <div className="flex items-center gap-1.5 shrink-0">
                           {book.linkedDigitalDocument?._id && (
-                            <Tooltip title="Đọc trực tuyến">
+                            <Tooltip title="Mở bản số để xem trước, mượn hoặc đọc tiếp">
                               <Link to={`/digital/${book.linkedDigitalDocument._id}`}>
                                 <Button
                                   size="small"

@@ -505,7 +505,7 @@ export default function BookDetailPage() {
                       icon={<FilePdfOutlined />}
                       className="bg-teal-600! hover:bg-teal-500! border-teal-600! text-white!"
                     >
-                      Đọc trực tuyến ({linkedDigitalDocument.pageCount || '?'} trang)
+                      Mở bản số ({linkedDigitalDocument.pageCount || '?'} trang)
                     </Button>
                   </Link>
                 </div>

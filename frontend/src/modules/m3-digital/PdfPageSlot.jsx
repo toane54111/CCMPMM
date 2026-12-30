@@ -22,6 +22,9 @@ export default function PdfPageSlot({
   const [layout, setLayout] = useState(null);
   const [highlight, setHighlight] = useState(null);
   const [loadError, setLoadError] = useState(false);
+  // Reserve space even between URL assignment and image decode, and after virtualization.
+  const [aspectRatio, setAspectRatio] = useState(null);
+  const slotHeight = aspectRatio ? Math.round(pageWidth * aspectRatio) + 2 : estimatedHeight;
   const [retry, setRetry] = useState(0);
 
   useEffect(() => {
@@ -87,7 +90,8 @@ export default function PdfPageSlot({
       data-pdf-page={pageNumber}
       style={{
         width: `${pageWidth}px`,
-        minHeight: shouldRender && pageUrl ? undefined : `${estimatedHeight}px`,
+        height: `${slotHeight}px`,
+        flexShrink: 0,
       }}
       className="smartlib-pdf-page relative mx-auto bg-white shadow-md rounded-sm overflow-hidden select-none border border-slate-200/80"
     >
@@ -102,6 +106,7 @@ export default function PdfPageSlot({
             onLoad={(e) => {
               const img = e.currentTarget;
               if (img.naturalWidth > 0 && img.naturalHeight > 0) {
+                setAspectRatio(img.naturalHeight / img.naturalWidth);
                 onPageDimensions?.(pageNumber, img.naturalWidth, img.naturalHeight);
               }
             }}
@@ -117,7 +122,7 @@ export default function PdfPageSlot({
           />
         ) : loadError ? (
           <div
-            style={{ width: `${pageWidth}px`, height: `${estimatedHeight}px` }}
+            style={{ width: `${pageWidth}px`, height: `${slotHeight}px` }}
             className="flex flex-col items-center justify-center bg-white gap-2 text-rose-500 text-xs px-4 text-center"
           >
             <span>Không thể tải trang {pageNumber}</span>
@@ -125,7 +130,7 @@ export default function PdfPageSlot({
           </div>
         ) : (
           <div
-            style={{ width: `${pageWidth}px`, height: `${estimatedHeight}px` }}
+            style={{ width: `${pageWidth}px`, height: `${slotHeight}px` }}
             className="flex flex-col items-center justify-center bg-white gap-2 text-slate-400"
           >
             <Spin size="small" />
@@ -134,7 +139,7 @@ export default function PdfPageSlot({
         )
       ) : (
         <div
-          style={{ width: `${pageWidth}px`, height: `${estimatedHeight}px` }}
+          style={{ width: `${pageWidth}px`, height: `${slotHeight}px` }}
           className="flex flex-col items-center justify-center bg-white/90 text-slate-400 text-xs select-none"
         >
           <span>Trang {pageNumber}</span>

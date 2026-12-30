@@ -13,6 +13,12 @@ const holidayItemSchema = z.object({
 
 const updatePoliciesSchema = z.object({
   maxBorrowBooksStudent: z.coerce.number().int().min(1).max(50).optional(),
+  maxDigitalLoansPerReader: z.coerce.number().int().min(1).max(50).optional(),
+  digitalLoanDays: z.number().int().min(1).max(365).optional(),
+  digitalRenewalDays: z.number().int().min(1).max(365).optional(),
+  digitalMaxRenewals: z.number().int().min(0).max(10).optional(),
+  digitalRenewalWindowHours: z.number().int().min(1).max(168).optional(),
+  digitalCooldownHours: z.number().int().min(0).max(168).optional(),
 
   loanDurationDaysStudent: z.coerce.number().int().min(1).max(180).optional(),
 

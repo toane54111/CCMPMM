@@ -10,6 +10,7 @@ const { authorize } = require('../../shared/middlewares/rbac.middleware');
 const { validate } = require('../../shared/middlewares/validate.middleware');
 const {
   docIdParamSchema,
+  returnLoanParamSchema,
   docPageParamSchema,
   listDocsQuerySchema,
   updateProgressSchema,
@@ -92,6 +93,14 @@ function rateLimitPdfAccess(req, res, next) {
 }
 
 const router = express.Router();
+
+router.get('/digital-loans/mine', authenticate, authorize('READER'), controller.myLoans);
+router.post('/digital-docs/:id/loans', authenticate, authorize('READER'),
+  validate(docIdParamSchema, 'params'), controller.borrowDoc);
+router.post('/digital-docs/:id/loans/:loanId/return', authenticate, authorize('READER'),
+  validate(returnLoanParamSchema, 'params'), controller.returnDoc);
+router.post('/digital-docs/:id/loans/:loanId/renew', authenticate, authorize('READER'),
+  validate(returnLoanParamSchema, 'params'), controller.renewDoc);
 
 router.get(
   '/digital-docs',
@@ -196,5 +205,11 @@ router.put(
 
 module.exports = {
   router,
+  registerCronJobs() {
+    const { expireLoans } = require('./digitalLoan.service');
+    require('node-cron').schedule('* * * * *', () => {
+      expireLoans().catch(err => console.error('[Digital loans] Expiration failed', err.message));
+    });
+  },
   rateLimitPdfAccess,
 };

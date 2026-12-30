@@ -12,6 +12,7 @@ const { normalizeText } = require('../../shared/services/vectorSearch.service');
 const { buildTaxonomy, resolveFaculty, resolveBookFields, inferFacultyFromCategory } = require('../../shared/utils/academicTaxonomy');
 const { logAudit, listAuditLogs } = require('../../shared/services/audit.service');
 const { renderWatermarkedPage, extractPageTextLayout } = require('./m3.pages.service');
+const digitalLoans = require('./digitalLoan.service');
 const {
   createDocBodySchema,
   updateDocBodySchema,
@@ -128,7 +129,7 @@ function enforceDocumentAccess(doc, user, { allowStaffBypass = true } = {}) {
     );
   }
 
-  if (doc.availableUntil && new Date(doc.availableUntil) < now) {
+  if (doc.availableUntil && new Date(doc.availableUntil) <= now) {
     throw new AppError(
       'Tài liệu đã hết thời hạn mở quyền truy cập',
       403,
@@ -164,6 +165,23 @@ function enforceDocumentAccess(doc, user, { allowStaffBypass = true } = {}) {
       );
     }
   }
+}
+
+// Catalog visibility is independent of the right to fetch content.
+async function enforceReadingAccess(doc, user, options) {
+  enforceDocumentAccess(doc, user, options);
+  return digitalLoans.requireDigitalLoan(doc, user);
+}
+
+async function borrowDigitalDoc(docId, user, req) {
+  return digitalLoans.withDocumentLock(docId, doc => {
+    enforceDocumentAccess(doc, user, { allowStaffBypass: false });
+    return digitalLoans.borrow(doc, user, req);
+  });
+}
+
+function previewPages(doc, user) {
+  return Math.min(user ? 2 : 1, doc.pageCount || 1, doc.previewPageLimit || 2);
 }
 
 function canViewMetadata(doc, user) {
@@ -270,6 +288,7 @@ async function listDigitalDocs(query = {}, user = null) {
   const total = docs.length;
   const start = (page - 1) * limit;
   const pagedDocs = docs.slice(start, start + limit);
+  await digitalLoans.attachLoans(pagedDocs, user);
 
   const linkedIds = pagedDocs
     .map((d) => d.linkedBookTitleId)
@@ -327,10 +346,9 @@ async function getDigitalDocById(docId, user = null) {
     linkedBook = book ? { ...book, ...resolveBookFields(book) } : null;
   }
 
-  const isPreviewOnly = !user;
-  const effectivePageLimit = isPreviewOnly
-    ? 1
-    : doc.pageCount;
+  await digitalLoans.attachLoans([doc], user);
+  const isPreviewOnly = !user || Boolean(doc.loanSummary?.locked);
+  const effectivePageLimit = isPreviewOnly ? previewPages(doc, user) : doc.pageCount;
 
   return {
     ...doc,
@@ -412,7 +430,10 @@ async function createDigitalDoc({ file, body, user, req = null }) {
         ? undefined
         : Number(validated.publishYear);
 
+    await digitalLoans.validatePolicyChange({ isPrivate }, validated);
     const created = await DigitalDocument.create({
+      loanDurationDays: validated.loanDurationDays ?? null,
+      maxConcurrentLoans: validated.maxConcurrentLoans ?? null,
       title: validated.title,
       authors,
       docType: validated.docType,
@@ -469,11 +490,11 @@ async function createDigitalDoc({ file, body, user, req = null }) {
 }
 
 async function updateDigitalDoc(docId, body, user, req = null) {
-  const prevDoc = await DigitalDocument.findById(docId).select('-embedding').lean();
-  if (!prevDoc) {
-    throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
-  }
+  return digitalLoans.withDocumentLock(docId, doc => updateLockedDoc(doc, body, user, req));
+}
 
+async function updateLockedDoc(prevDoc, body, user, req) {
+  const docId = prevDoc._id;
   enforceDocumentAccess(prevDoc, user);
   const parsedResult = updateDocBodySchema.safeParse(body || {});
   if (!parsedResult.success) {
@@ -486,6 +507,8 @@ async function updateDigitalDoc(docId, body, user, req = null) {
   const validated = parsedResult.data;
 
   const updateFields = {};
+  if (validated.loanDurationDays !== undefined) updateFields.loanDurationDays = validated.loanDurationDays;
+  if (validated.maxConcurrentLoans !== undefined) updateFields.maxConcurrentLoans = validated.maxConcurrentLoans;
   if (validated.title !== undefined) updateFields.title = validated.title;
   if (validated.docType !== undefined) updateFields.docType = validated.docType;
   if (validated.faculty !== undefined) {
@@ -553,6 +576,7 @@ async function updateDigitalDoc(docId, body, user, req = null) {
     updateFields.revokedReason = validated.revokedReason;
   }
 
+  await digitalLoans.validatePolicyChange(prevDoc, updateFields);
   const updated = await DigitalDocument.findByIdAndUpdate(
     docId,
     { $set: updateFields },
@@ -561,6 +585,7 @@ async function updateDigitalDoc(docId, body, user, req = null) {
     .select('-embedding')
     .lean();
 
+  if (!updated.isPrivate) await digitalLoans.syncPolicy(updated);
   const auditAction =
     validated.isRevoked === true && !prevDoc.isRevoked ? 'DOC_REVOKE' : 'DOC_UPDATE';
   await logAudit({
@@ -669,6 +694,8 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
       pageCount,
       isPrivate: Boolean(prevDoc.isPrivate),
       accessLevel: nextAccessLevel,
+      loanDurationDays: prevDoc.loanDurationDays ?? null,
+      maxConcurrentLoans: prevDoc.maxConcurrentLoans ?? null,
       previewPageLimit: nextPreviewPageLimit,
       availableFrom: prevDoc.availableFrom || null,
       availableUntil: prevDoc.availableUntil || null,
@@ -716,6 +743,7 @@ async function createDocumentVersion({ docId, file, body, user, req = null }) {
     });
     createdDoc = created;
 
+    if (!prevDoc.isPrivate) await digitalLoans.syncPolicy({ ...prevDoc, isArchived: true });
     triggerM4IngestionAsync(created._id);
 
     await logAudit({
@@ -796,7 +824,7 @@ async function resolvePageAccess(docId, pageNumberRaw, { user = null, isPreviewQ
     const guestCoverLimit = 1;
     if (pageNumber > guestCoverLimit) {
       throw new AppError(
-        'Khách chỉ được xem trước trang đầu. Vui lòng đăng nhập tài khoản bạn đọc để đọc toàn văn.',
+        'Khách chỉ được xem trang đầu. Hãy đăng nhập và mượn để đọc toàn văn.',
         401,
         'GUEST_COVER_ONLY',
         { previewPageLimit: guestCoverLimit }
@@ -805,15 +833,22 @@ async function resolvePageAccess(docId, pageNumberRaw, { user = null, isPreviewQ
     return { doc, pageNumber, isPreviewOnly: true, previewLimit: guestCoverLimit };
   }
 
-  const isPreviewOnly = doc.accessLevel === 'PUBLIC_PREVIEW' && Boolean(isPreviewQuery);
-  const previewLimit = Math.max(
-    1,
-    Math.min(doc.previewPageLimit || 10, doc.pageCount || 10)
-  );
+  // Never trust a browser flag as proof of a checkout. Apply the same boundary
+  // to the JPEG, word positions and citation highlighting requests.
+  const previewLimit = previewPages(doc, user);
+  let isPreviewOnly = Boolean(isPreviewQuery) && !doc.isPrivate;
+  if (!isPreviewOnly) {
+    try {
+      await digitalLoans.requireDigitalLoan(doc, user);
+    } catch (err) {
+      if (!['DIGITAL_LOAN_REQUIRED', 'DIGITAL_LOAN_EXPIRED'].includes(err.errorCode)) throw err;
+      isPreviewOnly = true;
+    }
+  }
 
   if (isPreviewOnly && pageNumber > previewLimit) {
     throw new AppError(
-      `Tài liệu xem trước chỉ cho phép đọc tối đa ${previewLimit} trang đầu tiên`,
+      `Chỉ được xem trước ${previewLimit} trang đầu. Hãy mượn tài liệu để đọc tiếp.`,
       403,
       'PREVIEW_PAGE_LIMIT',
       { previewPageLimit: previewLimit }
@@ -908,7 +943,7 @@ async function getReadingProgress(docId, userId) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
-  enforceDocumentAccess(doc, await User.findById(userId).lean());
+  await enforceReadingAccess(doc, await User.findById(userId).lean());
   const progress = await ReadingProgress.findOne({ userId, documentId: docId }).lean();
   if (!progress) {
     return {
@@ -929,7 +964,7 @@ async function upsertReadingProgress(docId, userId, payload = {}) {
     throw new AppError('Không tìm thấy tài liệu số', 404, 'DOC_NOT_FOUND');
   }
 
-  enforceDocumentAccess(doc, await User.findById(userId).lean());
+  await enforceReadingAccess(doc, await User.findById(userId).lean());
   const updateFields = {
     lastReadAt: new Date(),
   };
@@ -983,6 +1018,8 @@ async function getBookTitleOptions() {
 
 module.exports = {
   enforceDocumentAccess,
+  enforceReadingAccess,
+  borrowDigitalDoc,
   canViewMetadata,
   listDigitalDocs,
   getDigitalDocById,

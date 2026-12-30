@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
+import { MyDigitalLoans } from '../m3-digital/DigitalLoanControls';
 import {
   Alert,
   Button,
@@ -65,6 +66,20 @@ const FINE_REASON_COLOR = {
 const PAGE_SIZE = 6;
 
 export default function MyLoansPage() {
+  const [params, setParams] = useSearchParams();
+  const digital = params.get('type') === 'digital';
+  return (
+    <div className="max-w-6xl mx-auto">
+      <Title level={3} className="m-0!">Mượn sách</Title>
+      <Tabs activeKey={digital ? 'digital' : 'paper'}
+        onChange={key => setParams(key === 'digital' ? { type: key } : {})}
+        items={[{ key: 'paper', label: 'Sách giấy' }, { key: 'digital', label: 'Tài liệu số' }]} />
+      {digital ? <MyDigitalLoans /> : <PaperLoans />}
+    </div>
+  );
+}
+
+function PaperLoans() {
   const { refreshUser } = useAuth();
 
   const [loans, setLoans] = useState([]);
@@ -552,9 +567,7 @@ export default function MyLoansPage() {
   return (
     <div className="max-w-6xl mx-auto space-y-5">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <Title level={3} className="m-0!">
-          Mượn sách
-        </Title>
+        <Title level={4} className="m-0!">Phiếu mượn sách giấy</Title>
         <Button icon={<ReloadOutlined />} loading={loading} onClick={loadAll}>
           Làm mới
         </Button>

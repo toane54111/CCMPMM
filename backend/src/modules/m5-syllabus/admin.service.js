@@ -441,6 +441,9 @@ async function updateAdminUserStatus(userId, { status, reason = '', cardExpiryDa
     user.cardExpiryDate = cardExpiryDate ? new Date(cardExpiryDate) : null;
   }
   await user.save();
+  if (cardExpiryDate !== undefined && user.role === 'READER') {
+    await require('../m3-digital/digitalLoan.service').syncCardDeadline(user._id, user.cardExpiryDate);
+  }
 
   await notifyUser(user._id, {
     type: 'SYSTEM',
@@ -1247,6 +1250,9 @@ const EXPORT_AUDIT_ACTION_VI = {
   DOC_UNREVOKE: 'Khôi phục quyền tài liệu',
   DOC_STREAM: 'Đọc trực tuyến tài liệu',
   DOC_VIEW: 'Xem tài liệu số',
+  DIGITAL_BORROW: 'Mượn tài liệu số',
+  DIGITAL_RENEW: 'Gia hạn mượn số',
+  DIGITAL_RETURN: 'Trả sớm tài liệu số',
   LOAN_CHECKOUT: 'Xuất phiếu mượn sách',
   LOAN_RETURN: 'Nhận hoàn trả sách',
   FINE_PAY_CASH: 'Thu phạt tiền mặt',

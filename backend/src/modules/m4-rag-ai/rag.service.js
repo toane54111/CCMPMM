@@ -15,7 +15,7 @@ const {
   checkVectorCompatibility,
   tokenize,
 } = require('../../shared/services/vectorSearch.service');
-const { enforceDocumentAccess, resolveSelectedWords } = require('../m3-digital/m3.service');
+const { enforceReadingAccess, resolveSelectedWords } = require('../m3-digital/m3.service');
 const { CURRENT_INDEX_VERSION } = require('./ingestion.service');
 
 const VIETNAMESE_STOPWORDS = new Set([
@@ -42,10 +42,10 @@ async function getAccessibleDocOrThrow(docId, { user = null, userId = null, allo
   }
   let effectiveUser = user;
   if (!effectiveUser && userId) {
-    effectiveUser = await User.findById(userId).select('_id role department status').lean();
+    effectiveUser = await User.findById(userId).select('_id role department facultyCode status cardExpiryDate').lean();
   }
   if (!effectiveUser) throw new AppError('Vui lòng đăng nhập để dùng trợ lý AI', 401, 'UNAUTHORIZED');
-  enforceDocumentAccess(doc, effectiveUser, {
+  await enforceReadingAccess(doc, effectiveUser, {
     allowStaffBypass: Boolean(effectiveUser && allowStaffBypass),
   });
   return { doc, effectiveUser };
@@ -6167,10 +6167,6 @@ async function generateFlashcards({ user = null, userId = null, docId, chapterIn
   };
 }
 
-function enforceCompareDocumentAccess(doc, user) {
-  enforceDocumentAccess(doc, user, { allowStaffBypass: true });
-}
-
 // Comparison topics often omit the question verb and the unit. Keep the
 // attribute separate so "CPU" alone cannot satisfy "nhiệt độ CPU".
 function comparisonFactRequirement(topic) {
@@ -6360,7 +6356,7 @@ async function compareDocuments({ user, documentIds = [], topic }) {
   const docs = uniqueIds.map((id) => docMap.get(id)).filter(Boolean);
 
   for (const doc of docs) {
-    enforceCompareDocumentAccess(doc, user);
+    await enforceReadingAccess(doc, user);
   }
 
   const cleanTopic = String(topic || '').trim();

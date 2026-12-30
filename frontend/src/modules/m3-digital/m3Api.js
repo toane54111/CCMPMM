@@ -1,5 +1,21 @@
 import axiosClient from '../../shared/api/axiosClient';
 
+export async function borrowDigitalDoc(docId) {
+  return (await axiosClient.post(`/digital-docs/${docId}/loans`)).data;
+}
+
+export async function returnDigitalDoc(docId, loanId) {
+  return (await axiosClient.post(`/digital-docs/${docId}/loans/${loanId}/return`)).data;
+}
+
+export async function renewDigitalDoc(docId, loanId) {
+  return (await axiosClient.post(`/digital-docs/${docId}/loans/${loanId}/renew`)).data;
+}
+
+export async function getMyDigitalLoans(page = 1) {
+  return (await axiosClient.get('/digital-loans/mine', { params: { page } })).data;
+}
+
 export async function listDigitalDocs(params = {}) {
   const cleanParams = {};
   Object.entries(params).forEach(([key, val]) => {

@@ -6,6 +6,7 @@ const LoanTicket = require('./loanTicket.model');
 const LoanItem = require('./loanItem.model');
 const FineLedger = require('./fineLedger.model');
 const DigitalDocument = require('./digitalDocument.model');
+const DigitalLoan = require('./digitalLoan.model');
 const ReadingProgress = require('./readingProgress.model');
 const DocumentChunk = require('./documentChunk.model');
 const AiChapterCache = require('./aiChapterCache.model');
@@ -26,6 +27,7 @@ module.exports = {
   LoanItem,
   FineLedger,
   DigitalDocument,
+  DigitalLoan,
   ReadingProgress,
   DocumentChunk,
   AiChapterCache,

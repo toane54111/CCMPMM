@@ -18,6 +18,12 @@ const systemPolicySchema = new mongoose.Schema(
     },
     // Loan rules
     maxBorrowBooksStudent: { type: Number, default: 5, min: 1 },
+    maxDigitalLoansPerReader: { type: Number, default: 3, min: 1, max: 50 },
+    digitalLoanDays: { type: Number, default: 7, min: 1, max: 365 },
+    digitalRenewalDays: { type: Number, default: 7, min: 1, max: 365 },
+    digitalMaxRenewals: { type: Number, default: 1, min: 0, max: 10 },
+    digitalRenewalWindowHours: { type: Number, default: 24, min: 1, max: 168 },
+    digitalCooldownHours: { type: Number, default: 24, min: 0, max: 168 },
     loanDurationDaysStudent: { type: Number, default: 14, min: 1 },
     maxRenewals: { type: Number, default: 2, min: 0 },
     finePerDay: { type: Number, default: 5000, min: 0 },
